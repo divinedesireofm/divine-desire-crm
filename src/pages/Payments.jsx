@@ -604,6 +604,15 @@ function PagosAdmin({ area = 'chatting' }) {
     const fm = perfilId && idsManager.has(perfilId) ? mgrDe(perfilId, p.fecha) : null
     return r2(calcPago(p) + (fm ? fm.total : 0) + sumaT(tareasInfo.porPago[p.id]?.pend || []) + sumaT(bonosExtraDe(p)))
   }
+  // Desglose del total de una fila: pago · manager · tareas y bonos del día (la suma es igual a totalFila)
+  const partesFila = (fila) => {
+    if (fila.tipo === 'tar') return { pago: 0, manager: 0, extras: sumaT(fila.lista) }
+    if (fila.tipo === 'mgr') return { pago: 0, manager: num(fila.f.total), extras: 0 }
+    const p = fila.p
+    const perfilId = cuentaDe(p.account_id)?.profile_id
+    const fm = perfilId && idsManager.has(perfilId) ? mgrDe(perfilId, p.fecha) : null
+    return { pago: calcPago(p), manager: fm ? fm.total : 0, extras: r2(sumaT(tareasInfo.porPago[p.id]?.pend || []) + sumaT(bonosExtraDe(p))) }
+  }
   // ¿esta fila ya está cobrada? (pago marcado como Pagado, pago de manager registrado o tareas ya cobradas)
   const filaPagada = (fila) => (fila.tipo === 'tar' ? fila.lista.every((t) => t.pagado_at) : fila.tipo === 'mgr' ? !!fila.f.p : fila.p.estado === 'Pagado')
   const totalesDia = {}
@@ -734,7 +743,7 @@ function PagosAdmin({ area = 'chatting' }) {
             {WALLETS.filter(([, , dir, qr]) => cuentaSel[dir] || cuentaSel[qr]).map(([k, etiqueta, dir, qr]) => (
               <div key={k} className="flex items-center gap-3 text-xs rounded-md px-2.5 py-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
                 {cuentaSel[qr] && (
-                  <button type="button" onClick={() => setQrGrande({ src: cuentaSel[qr], titulo: `${cuentaSel.nombre} · ${etiqueta}` })} title="Ampliar QR" className="shrink-0 rounded" style={{ background: '#fff', padding: 2 }}>
+                  <button type="button" onClick={() => setQrGrande({ src: cuentaSel[qr], titulo: `${cuentaSel.nombre} · ${etiqueta}`, cuentaId: cuentaSel.id })} title="Ampliar QR" className="shrink-0 rounded" style={{ background: '#fff', padding: 2 }}>
                     <img src={cuentaSel[qr]} alt={`QR ${etiqueta}`} style={{ width: 64, height: 64, objectFit: 'contain', display: 'block' }} />
                   </button>
                 )}
@@ -1048,10 +1057,49 @@ function PagosAdmin({ area = 'chatting' }) {
       )}
       {qrGrande && (
         <div onClick={() => setQrGrande(null)} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.75)' }}>
-          <div className="rounded-lg p-4 text-center" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }} onClick={(e) => e.stopPropagation()}>
-            <p className="text-sm mb-3">{qrGrande.titulo}</p>
-            <img src={qrGrande.src} alt="QR" style={{ width: 'min(88vw, 520px)', background: '#fff', padding: 8, borderRadius: 6 }} />
-            <div className="mt-3"><Button variant="ghost" onClick={() => setQrGrande(null)}>Cerrar</Button></div>
+          <div className="rounded-lg p-4" style={{ background: 'var(--panel)', border: '1px solid var(--border)', maxHeight: '94vh', overflowY: 'auto', maxWidth: '96vw' }} onClick={(e) => e.stopPropagation()}>
+            <p className="text-sm mb-3 text-center">{qrGrande.titulo}</p>
+            <div className="flex flex-wrap gap-4 justify-center items-start">
+              <img src={qrGrande.src} alt="QR" style={{ width: 'min(88vw, 440px)', background: '#fff', padding: 8, borderRadius: 6 }} />
+              {qrGrande.cuentaId && (() => {
+                // Lo que queda por pagar a esta persona, fecha a fecha (pago + manager + tareas y bonos de ese día)
+                const porFecha = {}
+                filasTabla.forEach((f) => {
+                  if (filaPagada(f)) return
+                  const t = totalFila(f); if (!(t > 0)) return
+                  const x = (porFecha[f.fecha] = porFecha[f.fecha] || { pago: 0, manager: 0, extras: 0, total: 0 }); const pt = partesFila(f)
+                  x.pago = r2(x.pago + pt.pago); x.manager = r2(x.manager + pt.manager); x.extras = r2(x.extras + pt.extras); x.total = r2(x.total + t)
+                })
+                const fechas = Object.keys(porFecha).sort()
+                const suma = r2(fechas.reduce((s, d) => s + porFecha[d].total, 0))
+                return (
+                  <div className="text-left rounded-lg p-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', minWidth: 250, maxWidth: 340, flex: '1 1 250px' }} data-qr-pendientes>
+                    <p className="text-sm font-medium mb-2">💸 Pendiente de pago</p>
+                    {fechas.length === 0 ? <p className="text-sm" style={{ color: 'var(--success)' }}>✓ No tiene nada pendiente.</p> : (
+                      <>
+                        {fechas.map((d) => {
+                          const x = porFecha[d]; const vencido = d < hoyISO()
+                          const det = [x.pago > 0 && `pago ${money(x.pago)}`, x.manager > 0 && `manager ${money(x.manager)}`, x.extras > 0 && `tareas/bonos ${money(x.extras)}`].filter(Boolean)
+                          return (
+                            <div key={d} className="py-1.5" style={{ borderTop: '1px solid var(--border)' }} data-qr-fecha={d}>
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="text-sm">{fmtF(d)}{vencido && <span className="text-[11px] ml-1.5 px-1.5 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--danger) 15%, transparent)', color: 'var(--danger)' }}>vencido</span>}</span>
+                                <strong className="tabular-nums gold-text">{money(x.total)}</strong>
+                              </div>
+                              {det.length > 1 && <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{det.join(' · ')}</p>}
+                            </div>
+                          )
+                        })}
+                        <div className="flex items-baseline justify-between pt-2 mt-1" style={{ borderTop: '2px solid var(--border)' }}>
+                          <span className="text-sm font-medium">Total pendiente</span><strong className="tabular-nums text-base gold-text" data-qr-total>{money(suma)}</strong>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
+            </div>
+            <div className="mt-3 text-center"><Button variant="ghost" onClick={() => setQrGrande(null)}>Cerrar</Button></div>
           </div>
         </div>
       )}
