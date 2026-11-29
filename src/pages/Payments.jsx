@@ -223,6 +223,7 @@ function PagosAdmin({ area = 'chatting' }) {
   const [selEx, setSelEx] = useState('todas')
   const creandoCuentas = useRef(false)
   const [qrGrande, setQrGrande] = useState(null) // { src, titulo }
+  const [qrPagando, setQrPagando] = useState(false) // marcando como pagado desde el recuadro del QR
   const [qrInfo, setQrInfo] = useState(null)   // { ok, texto } resultado de leer un QR
   const [qrPend, setQrPend] = useState(null)   // { dato, direccion } dirección EVM sin red: hay que elegir
 
@@ -455,6 +456,29 @@ function PagosAdmin({ area = 'chatting' }) {
       if (pend.length) await supabase.from('pay_task_items').update({ pagado_at: new Date().toISOString() }).in('id', pend.map((t) => t.id))
       refrescarMgr()
     } catch { /* el pago principal ya está guardado */ }
+  }
+
+  // Marca como pagadas varias filas de la tabla a la vez (las mismas acciones que sus botones: pago, pago de manager y tareas sueltas)
+  async function pagarFilasQr(filas, texto) {
+    if (!filas.length || qrPagando) return
+    if (!confirm(texto)) return
+    setQrPagando(true); setMsg('')
+    try {
+      for (const f of filas) {
+        if (f.tipo === 'pago') {
+          const r = await supabase.from('chatter_payouts').update({ estado: 'Pagado' }).eq('id', f.p.id)
+          if (r.error) { setMsg('No se pudo marcar el pago como pagado: ' + r.error.message); break }
+          await pagarElResto(f.p)
+        } else if (f.tipo === 'mgr') {
+          const r = await registrarPagoManager(f.f)
+          if (r.error) { setMsg('No se pudo registrar el pago de manager: ' + r.error.message); break }
+          if (r.aviso) setMsg(r.aviso)
+        } else if (f.tipo === 'tar') {
+          const r = await supabase.from('pay_task_items').update({ pagado_at: new Date().toISOString() }).in('id', f.lista.filter((t) => !t.pagado_at).map((t) => t.id))
+          if (r.error) { setMsg('No se pudieron marcar las tareas: ' + r.error.message); break }
+        }
+      }
+    } finally { setQrPagando(false); cargar(); refrescarMgr() }
   }
 
   // ---------- cuenta ----------
@@ -1067,7 +1091,7 @@ function PagosAdmin({ area = 'chatting' }) {
                 filasTabla.forEach((f) => {
                   if (filaPagada(f)) return
                   const t = totalFila(f); if (!(t > 0)) return
-                  const x = (porFecha[f.fecha] = porFecha[f.fecha] || { pago: 0, manager: 0, extras: 0, total: 0 }); const pt = partesFila(f)
+                  const x = (porFecha[f.fecha] = porFecha[f.fecha] || { pago: 0, manager: 0, extras: 0, total: 0, filas: [] }); const pt = partesFila(f); x.filas.push(f)
                   x.pago = r2(x.pago + pt.pago); x.manager = r2(x.manager + pt.manager); x.extras = r2(x.extras + pt.extras); x.total = r2(x.total + t)
                 })
                 const fechas = Object.keys(porFecha).sort()
@@ -1087,12 +1111,18 @@ function PagosAdmin({ area = 'chatting' }) {
                                 <strong className="tabular-nums gold-text">{money(x.total)}</strong>
                               </div>
                               {det.length > 1 && <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{det.join(' · ')}</p>}
+                              <button type="button" data-qr-pagar-fecha={d} disabled={qrPagando} onClick={() => pagarFilasQr(x.filas, `¿Marcar como pagado ${money(x.total)} a ${qrGrande.titulo.split(' · ')[0]} (${fmtF(d)})?`)}
+                                className="mt-1 text-xs px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', opacity: qrPagando ? 0.6 : 1 }}>{qrPagando ? 'Guardando…' : '✓ Marcar como pagado'}</button>
                             </div>
                           )
                         })}
                         <div className="flex items-baseline justify-between pt-2 mt-1" style={{ borderTop: '2px solid var(--border)' }}>
                           <span className="text-sm font-medium">Total pendiente</span><strong className="tabular-nums text-base gold-text" data-qr-total>{money(suma)}</strong>
                         </div>
+                        {fechas.length > 1 && (
+                          <button type="button" data-qr-pagar-todo disabled={qrPagando} onClick={() => pagarFilasQr(fechas.flatMap((d) => porFecha[d].filas), `¿Marcar como pagado TODO lo pendiente (${money(suma)}, ${fechas.length} fechas) a ${qrGrande.titulo.split(' · ')[0]}?`)}
+                            className="mt-2 w-full text-sm px-3 py-1.5 rounded-md font-medium" style={{ background: 'var(--accent)', color: '#fff', opacity: qrPagando ? 0.6 : 1 }}>{qrPagando ? 'Guardando…' : `✓ Marcar todo como pagado (${money(suma)})`}</button>
+                        )}
                       </>
                     )}
                   </div>
