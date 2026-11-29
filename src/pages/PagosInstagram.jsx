@@ -11,12 +11,16 @@ import { getProfilesByRoles } from '../lib/roles'
 
 const r2 = (n) => Math.round(n * 100) / 100
 const lbl = { color: 'var(--text-muted)' }
-const NCUENTAS = 8
 const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtN = (n) => (n == null || n === '' ? '' : String(n))
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const sumarDias = (fecha, n) => { const d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d) }
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+const ESTILO_SCROLL = `.ig-scroll{scrollbar-width:auto;scrollbar-color:var(--text-muted) var(--panel-alt)}
+.ig-scroll::-webkit-scrollbar{width:14px;height:14px}
+.ig-scroll::-webkit-scrollbar-track{background:var(--panel-alt)}
+.ig-scroll::-webkit-scrollbar-thumb{background:var(--text-muted);border-radius:8px;border:3px solid var(--panel-alt)}
+.ig-scroll::-webkit-scrollbar-corner{background:var(--panel-alt)}`
 const MSG_TABLAS = 'Faltan tablas o columnas de Pagos Instagram: ejecuta en Supabase el SQL 152 y el 155 (y después, si quieres tus datos, el 153).'
 
 // Como en Excel: se puede escribir un número o una suma («75+15», «=32+12+12»). Devuelve número, null (vacío) o undefined (no válido)
@@ -68,6 +72,7 @@ function Excel() {
   const [tab, setTab] = useState(null) // id de persona | 'views'
   const [perfiles, setPerfiles] = useState([]) // asistentes y managers de Instagram registrados en Equipo
   const [eligiendo, setEligiendo] = useState(false)
+  const [cuentasIG, setCuentasIG] = useState([]) // cuentas registradas en «Cuentas de Instagram»
 
   async function cargar() {
     const [a, b] = await Promise.all([
@@ -89,7 +94,24 @@ function Excel() {
         if (!e2) { pe.profile_id = cand[0].id; pe.nombre = cand[0].full_name }
       }
     }
-    setPersonas(lista); setFilas(b.data || [])
+    const { data: cu } = await supabase.from('instagram_accounts').select('id, username, archivada, assigned_to').order('username')
+    const cuentas = (cu || []).filter((c) => !c.archivada)
+    setCuentasIG(cuentas)
+    // Las cuentas escritas en el Excel se enlazan solas con la cuenta registrada que se llame igual
+    const filasData = b.data || []
+    await Promise.all(filasData.map(async (f) => {
+      const antes = JSON.stringify(f.cuentas || [])
+      const nuevas = sinVaciasFinales(normCuentas(f.cuentas)).map((c) => {
+        if (c.cuenta_id) return c
+        const reg = c.nombre && cuentas.find((x) => norm(x.username) === norm(c.nombre))
+        return reg ? { ...c, cuenta_id: reg.id, nombre: reg.username } : c
+      })
+      if (JSON.stringify(nuevas) !== antes) {
+        const { error: e3 } = await supabase.from('ig_pagos_filas').update({ cuentas: nuevas }).eq('id', f.id)
+        if (!e3) f.cuentas = nuevas
+      }
+    }))
+    setPersonas(lista); setFilas(filasData)
     setTab((t) => t || (a.data && a.data[0] ? a.data[0].id : 'views'))
     setCargando(false)
   }
@@ -107,6 +129,7 @@ function Excel() {
 
   return (
     <div>
+      <style>{ESTILO_SCROLL}</style>
       <PageHeader title="Pagos Instagram" subtitle="Misma estructura que tu Excel «Contabilidad Asistentes Instagram»: una pestaña por asistente y la pestaña Views reels." />
       {msg && <p className="text-sm mb-3 rounded px-3 py-2" style={{ background: 'color-mix(in srgb, var(--danger) 12%, transparent)', color: 'var(--danger)' }}>{msg}</p>}
       {cargando ? <p style={lbl}>Cargando…</p> : (
@@ -126,7 +149,7 @@ function Excel() {
               style={tab === 'views' ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>📈 Views reels</button>
           </div>
           {tab === 'views' ? <ViewsReels setMsg={setMsg} />
-            : persona ? <HojaPersona key={persona.id} persona={persona} perfiles={perfiles} personas={personas} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
+            : persona ? <HojaPersona key={persona.id} persona={persona} cuentasIG={cuentasIG} perfiles={perfiles} personas={personas} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
               : <Panel className="p-6"><p style={lbl}>No hay personas todavía. Pulsa «+ Asistente» para crear la primera pestaña, o ejecuta el SQL 153 para importar tu Excel.</p></Panel>}
         </>
       )}
@@ -137,12 +160,14 @@ function Excel() {
 // =====================================================================================
 // Hoja de una persona (una pestaña del Excel)
 // =====================================================================================
-const normCuentas = (c) => Array.from({ length: NCUENTAS }, (_, i) => ({ nombre: (c && c[i] && c[i].nombre) || '', dias: c && c[i] && c[i].dias != null ? c[i].dias : null }))
+// Cada fila tiene tantas cuentas como necesite: [{ cuenta_id, nombre, dias }]. Se descartan las vacías del final.
+const normCuentas = (c) => (Array.isArray(c) ? c : []).map((x) => ({ cuenta_id: (x && x.cuenta_id) || null, nombre: (x && x.nombre) || '', dias: x && x.dias != null ? x.dias : null }))
+const sinVaciasFinales = (l) => { const r = [...l]; while (r.length && !r[r.length - 1].cuenta_id && !r[r.length - 1].nombre && r[r.length - 1].dias == null) r.pop(); return r }
 const pagoPorDia = (f) => (Number(f.pago_cuenta) || 0) / 2 / 12
 // «Cuantía próximo pago» = Σ(días de cada cuenta × pago por día) + bonos + adelanto + penalización + deuda
 const cuantia = (f) => r2(normCuentas(f.cuentas).reduce((s, c) => s + (Number(c.dias) || 0), 0) * pagoPorDia(f) + (Number(f.bonos) || 0) + (Number(f.adelanto) || 0) + (Number(f.penalizacion) || 0) + (Number(f.deuda) || 0))
 
-function HojaPersona({ persona, perfiles, personas, filas, setPersonas, setFilas, setMsg, onBorrada }) {
+function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersonas, setFilas, setMsg, onBorrada }) {
   async function guardarPersona(campos) {
     setPersonas((l) => l.map((p) => (p.id === persona.id ? { ...p, ...campos } : p)))
     const { error } = await supabase.from('ig_pagos_personas').update(campos).eq('id', persona.id)
@@ -158,7 +183,7 @@ function HojaPersona({ persona, perfiles, personas, filas, setPersonas, setFilas
     const fila = {
       persona_id: persona.id,
       fecha_pago: ult && ult.fecha_pago ? sumarDias(ult.fecha_pago, 14) : null,
-      cuentas: normCuentas(ult && ult.cuentas).map((c) => ({ nombre: c.nombre, dias: null })),
+      cuentas: sinVaciasFinales(normCuentas(ult && ult.cuentas)).map((c) => ({ cuenta_id: c.cuenta_id, nombre: c.nombre, dias: null })),
       pago_cuenta: ult ? ult.pago_cuenta : null,
       orden: filas.length ? Math.max(...filas.map((f) => f.orden)) + 1 : 0,
     }
@@ -182,7 +207,28 @@ function HojaPersona({ persona, perfiles, personas, filas, setPersonas, setFilas
     const cs = normCuentas(f.cuentas).map((c, j) => (j === i ? { ...c, ...campos } : c))
     guardarFila(f, { cuentas: cs })
   }
+  const añadirCuenta = (f) => guardarFila(f, { cuentas: [...normCuentas(f.cuentas), { cuenta_id: null, nombre: '', dias: null }] })
+  function quitarCuenta(f, i) {
+    const c = normCuentas(f.cuentas)[i]
+    if (c.dias != null && !confirm(`Esta cuenta tiene ${c.dias} días anotados. ¿Quitarla de esta fila? La cuantía se recalcula.`)) return
+    guardarFila(f, { cuentas: normCuentas(f.cuentas).filter((_, j) => j !== i) })
+  }
+  const asignarCuenta = (f, i, id) => { const c = cuentasIG.find((x) => x.id === id); if (c) cambiarCuenta(f, i, { cuenta_id: c.id, nombre: c.username }) }
 
+  const maxCuentas = Math.max(1, ...filas.map((f) => normCuentas(f.cuentas).length))
+  const opcionesCuenta = (f, i, c) => {
+    const usadas = new Set(normCuentas(f.cuentas).filter((_, j) => j !== i).map((x) => x.cuenta_id).filter(Boolean))
+    const libres = cuentasIG.filter((x) => !usadas.has(x.id))
+    const mias = libres.filter((x) => persona.profile_id && x.assigned_to === persona.profile_id)
+    const otras = libres.filter((x) => !mias.includes(x))
+    return (
+      <>
+        {!c.cuenta_id && <option value="">{c.nombre ? '⚠ ' + c.nombre + ' (asignar)' : 'Elige cuenta…'}</option>}
+        {mias.length > 0 && <optgroup label="Asignadas a este asistente">{mias.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}</optgroup>}
+        {otras.length > 0 && <optgroup label="Otras cuentas registradas">{otras.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}</optgroup>}
+      </>
+    )
+  }
   const th = { background: 'color-mix(in srgb, var(--text-muted) 10%, transparent)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }
   const pendiente = r2(filas.filter((f) => f.estado === 'Pendiente').reduce((s, f) => s + cuantia(f), 0))
   return (
@@ -207,8 +253,8 @@ function HojaPersona({ persona, perfiles, personas, filas, setPersonas, setFilas
       </Panel>
 
       <Panel className="p-0 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="text-sm" style={{ borderCollapse: 'collapse', minWidth: 1900 }} data-ig-tabla>
+        <div className="ig-scroll" data-ig-scroll style={{ overflow: 'scroll', maxHeight: '68vh' }}>
+          <table className="text-sm" style={{ borderCollapse: 'collapse', minWidth: 1050 + maxCuentas * 175 }} data-ig-tabla>
             <tbody>
               {filas.length === 0 && <tr><td className="p-4" style={lbl}>Sin filas todavía. Pulsa «+ Añadir fila».</td></tr>}
               {filas.map((f) => {
@@ -217,19 +263,24 @@ function HojaPersona({ persona, perfiles, personas, filas, setPersonas, setFilas
                 return [
                   <tr key={f.id + 'h'} data-ig-cabecera style={{ borderTop: '3px solid color-mix(in srgb, var(--text-muted) 40%, var(--border))' }}>
                     <td className="px-2 py-1 text-xs font-medium" style={{ ...th, position: 'sticky', left: 0, zIndex: 1, background: 'var(--panel-alt)' }}>Fecha pago</td>
-                    {cs.map((c, i) => (
-                      <td key={i} className="px-2 py-1 text-xs" style={th}>
-                        <span>cuenta {i + 1}:</span>
-                        <input defaultValue={c.nombre} key={f.id + i + c.nombre} onBlur={(e) => e.target.value !== c.nombre && cambiarCuenta(f, i, { nombre: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                          data-ig-cuenta-nombre className="ml-1 rounded px-1 py-0.5 text-xs" style={{ width: 118, background: 'transparent', border: '1px solid transparent', color: 'var(--text)' }}
-                          onFocus={(e) => (e.target.style.border = '1px solid var(--border)')} onBlurCapture={(e) => (e.target.style.border = '1px solid transparent')} />
-                      </td>
-                    ))}
-                    {['Pago por día', 'Pago por cuenta mensual', 'Bonos', 'Adelanto', 'Penalización', 'Deuda', 'Notas', 'Cuantía próximo pago', 'Estado', ''].map((h, i) => <td key={i} className="px-2 py-1 text-xs font-medium" style={th}>{h}</td>)}
+                    {Array.from({ length: maxCuentas }, (_, i) => {
+                      const c = cs[i]
+                      if (!c) return <td key={i} style={th} />
+                      return (
+                        <td key={i} className="px-2 py-1 text-xs" style={th}>
+                          <span>cuenta {i + 1}:</span>
+                          <select value={c.cuenta_id || ''} data-ig-cuenta-sel onChange={(e) => e.target.value && asignarCuenta(f, i, e.target.value)} className="ml-1 rounded px-1 py-0.5 text-xs"
+                            style={{ width: 130, background: 'var(--panel-alt)', border: '1px solid ' + (c.cuenta_id ? 'var(--border)' : 'var(--danger)'), color: 'var(--text)' }}>{opcionesCuenta(f, i, c)}</select>
+                          <button onClick={() => quitarCuenta(f, i)} title="Quitar esta cuenta de la fila" data-ig-quitar-cuenta className="ml-1" style={{ color: 'var(--danger)' }}>✕</button>
+                        </td>
+                      )
+                    })}
+                    {['Pago por día', 'Pago por cuenta mensual', 'Bonos', 'Adelanto', 'Penalización', 'Deuda', 'Notas', 'Cuantía próximo pago', 'Estado'].map((h, i) => <td key={i} className="px-2 py-1 text-xs font-medium" style={th}>{h}</td>)}
+                    <td className="px-2 py-1 text-xs" style={th}><button onClick={() => añadirCuenta(f)} data-ig-add-cuenta className="whitespace-nowrap" style={{ color: 'var(--accent)' }}>＋ cuenta</button></td>
                   </tr>,
                   <tr key={f.id} data-ig-fila={f.id} style={{ borderBottom: '1px solid var(--border)' }}>
                     <td className="px-2 py-1.5" style={{ position: 'sticky', left: 0, zIndex: 1, background: 'var(--panel)' }}><Celda tipo="date" valor={f.fecha_pago} onGuardar={(v) => guardarFila(f, { fecha_pago: v })} ancho={138} /></td>
-                    {cs.map((c, i) => <td key={i} className="px-2 py-1.5"><Celda valor={c.dias} onGuardar={(v) => cambiarCuenta(f, i, { dias: v })} ancho={118} data-ig-dias /></td>)}
+                    {Array.from({ length: maxCuentas }, (_, i) => (cs[i] ? <td key={i} className="px-2 py-1.5"><Celda valor={cs[i].dias} onGuardar={(v) => cambiarCuenta(f, i, { dias: v })} ancho={118} data-ig-dias /></td> : <td key={i} />))}
                     <td className="px-2 py-1.5 tabular-nums" style={lbl} data-ig-pago-dia>{money(pagoPorDia(f))}</td>
                     <td className="px-2 py-1.5"><Celda valor={f.pago_cuenta} onGuardar={(v) => guardarFila(f, { pago_cuenta: v })} data-ig-pago-cuenta /></td>
                     <td className="px-2 py-1.5"><Celda valor={f.bonos} onGuardar={(v) => guardarFila(f, { bonos: v })} data-ig-bonos /></td>
@@ -392,7 +443,7 @@ function ViewsReels({ setMsg }) {
       {!bloque ? <Panel className="p-6"><p style={lbl}>No hay cuentas todavía. Pulsa «+ Cuenta» (eliges entre las registradas) o ejecuta el SQL 153 para importar tu Excel.</p></Panel>
         : periodos.length === 0 ? <Panel className="p-6"><p style={lbl}>Esta cuenta aún no tiene quincenas. Pulsa «+ Quincena».</p></Panel>
           : (
-            <div className="flex gap-3 overflow-x-auto pb-3 items-start">
+            <div className="flex gap-3 pb-3 items-start ig-scroll" data-ig-scroll-views style={{ overflow: 'scroll', maxHeight: '75vh' }}>
               {periodos.map((p) => {
                 const rs = reels.filter((r) => r.periodo_id === p.id)
                 const porN = Object.fromEntries(rs.map((r) => [r.n, r]))
