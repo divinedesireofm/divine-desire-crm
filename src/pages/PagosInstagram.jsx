@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, PageHeader } from '../components/ui'
 import Payments from './Payments'
+import { getProfilesByRoles } from '../lib/roles'
 
 // Pagos Instagram con la estructura de tu Excel «Contabilidad Asistentes Instagram»:
 //  · una pestaña por asistente (filas quincenales: días por cuenta, pago por día, bonos, adelanto, penalización, deuda, estado…)
@@ -15,7 +16,8 @@ const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(Number(n) || 0).toLoc
 const fmtN = (n) => (n == null || n === '' ? '' : String(n))
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const sumarDias = (fecha, n) => { const d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d) }
-const MSG_TABLAS = 'Faltan las tablas de Pagos Instagram: ejecuta en Supabase el SQL 152_pagos_instagram_excel.sql (y después, si quieres tus datos, el 153).'
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+const MSG_TABLAS = 'Faltan tablas o columnas de Pagos Instagram: ejecuta en Supabase el SQL 152 y el 155 (y después, si quieres tus datos, el 153).'
 
 // Como en Excel: se puede escribir un número o una suma («75+15», «=32+12+12»). Devuelve número, null (vacío) o undefined (no válido)
 function leerNumero(texto) {
@@ -64,6 +66,8 @@ function Excel() {
   const [cargando, setCargando] = useState(true)
   const [msg, setMsg] = useState('')
   const [tab, setTab] = useState(null) // id de persona | 'views'
+  const [perfiles, setPerfiles] = useState([]) // asistentes y managers de Instagram registrados en Equipo
+  const [eligiendo, setEligiendo] = useState(false)
 
   async function cargar() {
     const [a, b] = await Promise.all([
@@ -72,7 +76,20 @@ function Excel() {
     ])
     const error = a.error || b.error
     if (error) { setMsg(/ig_pagos|relation|schema cache|does not exist/i.test(error.message || '') ? MSG_TABLAS : error.message); setCargando(false); return }
-    setPersonas(a.data || []); setFilas(b.data || [])
+    const pf = await getProfilesByRoles(['ig_assistant', 'ig_manager']).catch(() => [])
+    setPerfiles(pf)
+    // Las pestañas importadas del Excel se enlazan solas con el asistente registrado que se llame igual (solo si hay uno claro)
+    const lista = a.data || []
+    for (const pe of lista) {
+      if (pe.profile_id) continue
+      const n = norm(pe.nombre)
+      const cand = pf.filter((x) => norm(x.full_name) === n || norm(String(x.full_name || '').split(/\s+/)[0]) === n)
+      if (cand.length === 1 && !lista.some((o) => o.profile_id === cand[0].id)) {
+        const { error: e2 } = await supabase.from('ig_pagos_personas').update({ profile_id: cand[0].id, nombre: cand[0].full_name }).eq('id', pe.id)
+        if (!e2) { pe.profile_id = cand[0].id; pe.nombre = cand[0].full_name }
+      }
+    }
+    setPersonas(lista); setFilas(b.data || [])
     setTab((t) => t || (a.data && a.data[0] ? a.data[0].id : 'views'))
     setCargando(false)
   }
@@ -80,12 +97,12 @@ function Excel() {
 
   const persona = personas.find((p) => p.id === tab)
 
-  async function nuevaPersona() {
-    const nombre = (prompt('Nombre de la persona (como la pestaña del Excel):') || '').trim()
-    if (!nombre) return
-    const { data, error } = await supabase.from('ig_pagos_personas').insert({ nombre, orden: personas.length }).select().single()
+  const libres = perfiles.filter((x) => x.active !== false && !personas.some((p) => p.profile_id === x.id))
+  async function nuevaPersona(perfilId) {
+    const pf = perfiles.find((x) => x.id === perfilId); if (!pf) return
+    const { data, error } = await supabase.from('ig_pagos_personas').insert({ nombre: pf.full_name, profile_id: pf.id, orden: personas.length }).select().single()
     if (error) return setMsg(error.message)
-    setPersonas((l) => [...l, data]); setTab(data.id); setMsg('')
+    setPersonas((l) => [...l, data]); setTab(data.id); setEligiendo(false); setMsg('')
   }
 
   return (
@@ -97,15 +114,20 @@ function Excel() {
           <div className="flex flex-wrap gap-2 mb-4 items-center">
             {personas.map((p) => (
               <button key={p.id} data-ig-persona-tab={p.nombre} onClick={() => setTab(p.id)} className="px-4 py-1.5 rounded-md text-sm font-medium"
-                style={tab === p.id ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>{p.nombre}</button>
+                style={tab === p.id ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>{p.profile_id ? (perfiles.find((x) => x.id === p.profile_id)?.full_name || p.nombre) : '⚠ ' + p.nombre}</button>
             ))}
-            <button onClick={nuevaPersona} data-ig-add-persona className="px-3 py-1.5 rounded-md text-sm" style={{ border: '1px dashed var(--border)', color: 'var(--accent)' }}>+ Persona</button>
+            {eligiendo ? (
+              <select autoFocus data-ig-elegir-persona defaultValue="" onChange={(e) => e.target.value && nuevaPersona(e.target.value)} onBlur={() => setEligiendo(false)} className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+                <option value="">{libres.length ? 'Elige un asistente registrado…' : 'No quedan asistentes sin pestaña'}</option>
+                {libres.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+              </select>
+            ) : <button onClick={() => setEligiendo(true)} data-ig-add-persona className="px-3 py-1.5 rounded-md text-sm" style={{ border: '1px dashed var(--border)', color: 'var(--accent)' }}>+ Asistente</button>}
             <button data-ig-tab-views onClick={() => setTab('views')} className="px-4 py-1.5 rounded-md text-sm font-medium ml-auto"
               style={tab === 'views' ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>📈 Views reels</button>
           </div>
           {tab === 'views' ? <ViewsReels setMsg={setMsg} />
-            : persona ? <HojaPersona key={persona.id} persona={persona} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
-              : <Panel className="p-6"><p style={lbl}>No hay personas todavía. Pulsa «+ Persona» para crear la primera, o ejecuta el SQL 153 para importar tu Excel.</p></Panel>}
+            : persona ? <HojaPersona key={persona.id} persona={persona} perfiles={perfiles} personas={personas} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
+              : <Panel className="p-6"><p style={lbl}>No hay personas todavía. Pulsa «+ Asistente» para crear la primera pestaña, o ejecuta el SQL 153 para importar tu Excel.</p></Panel>}
         </>
       )}
     </div>
@@ -120,7 +142,7 @@ const pagoPorDia = (f) => (Number(f.pago_cuenta) || 0) / 2 / 12
 // «Cuantía próximo pago» = Σ(días de cada cuenta × pago por día) + bonos + adelanto + penalización + deuda
 const cuantia = (f) => r2(normCuentas(f.cuentas).reduce((s, c) => s + (Number(c.dias) || 0), 0) * pagoPorDia(f) + (Number(f.bonos) || 0) + (Number(f.adelanto) || 0) + (Number(f.penalizacion) || 0) + (Number(f.deuda) || 0))
 
-function HojaPersona({ persona, filas, setPersonas, setFilas, setMsg, onBorrada }) {
+function HojaPersona({ persona, perfiles, personas, filas, setPersonas, setFilas, setMsg, onBorrada }) {
   async function guardarPersona(campos) {
     setPersonas((l) => l.map((p) => (p.id === persona.id ? { ...p, ...campos } : p)))
     const { error } = await supabase.from('ig_pagos_personas').update(campos).eq('id', persona.id)
@@ -167,7 +189,14 @@ function HojaPersona({ persona, filas, setPersonas, setFilas, setMsg, onBorrada 
     <div className="space-y-4">
       <Panel className="p-4">
         <div className="flex flex-wrap gap-x-5 gap-y-3 items-end">
-          <div><label className="text-xs block mb-1" style={lbl}>Nombre</label><Celda tipo="text" valor={persona.nombre} onGuardar={(v) => v.trim() && guardarPersona({ nombre: v.trim() })} ancho={130} className="font-medium" /></div>
+          <div>
+            <label className="text-xs block mb-1" style={lbl}>Asistente de Instagram</label>
+            <select value={persona.profile_id || ''} data-ig-asignar onChange={(e) => { const pf = perfiles.find((x) => x.id === e.target.value); if (pf) guardarPersona({ profile_id: pf.id, nombre: pf.full_name }) }}
+              className="rounded px-2 py-1 text-sm font-medium" style={{ background: 'var(--panel-alt)', border: '1px solid ' + (persona.profile_id ? 'var(--border)' : 'var(--danger)'), color: 'var(--text)', minWidth: 190 }}>
+              {!persona.profile_id && <option value="">⚠ Sin asignar ({persona.nombre})</option>}
+              {perfiles.filter((x) => x.id === persona.profile_id || (x.active !== false && !personas.some((o) => o.profile_id === x.id))).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+            </select>
+          </div>
           <div><label className="text-xs block mb-1" style={lbl}>Fecha de inicio</label><Celda tipo="date" valor={persona.fecha_inicio} onGuardar={(v) => guardarPersona({ fecha_inicio: v })} ancho={140} /></div>
           <div><label className="text-xs block mb-1" style={lbl}>ID Binance</label><Celda tipo="text" valor={persona.id_binance} onGuardar={(v) => guardarPersona({ id_binance: v.trim() })} ancho={130} /></div>
           <div><label className="text-xs block mb-1" style={lbl}>Dirección USDC ETH</label><Celda tipo="text" valor={persona.wallet_usdc_eth} onGuardar={(v) => guardarPersona({ wallet_usdc_eth: v.trim() })} ancho={190} /></div>
@@ -242,11 +271,30 @@ function ViewsReels({ setMsg }) {
   const [reels, setReels] = useState([])
   const [extra, setExtra] = useState({}) // periodo_id → filas visibles adicionales
   const [cargando, setCargando] = useState(true)
+  const [cuentasIG, setCuentasIG] = useState([]) // cuentas registradas en «Cuentas de Instagram»
+  const [eligiendo, setEligiendo] = useState(false)
 
   useEffect(() => {
     supabase.from('ig_views_bloques').select('*').order('orden').order('created_at').then(({ data, error }) => {
       if (error) setMsg(/ig_views|relation|schema cache|does not exist/i.test(error.message || '') ? MSG_TABLAS : error.message)
-      setBloques(data || []); setSel((data && data[0] && data[0].id) || null); setCargando(false)
+      ;(async () => {
+        const { data: cu } = await supabase.from('instagram_accounts').select('id, username, archivada').order('username')
+        const cuentas = (cu || []).filter((c) => !c.archivada)
+        setCuentasIG(cuentas)
+        // Los bloques importados se enlazan solos con la cuenta registrada cuyo @usuario aparece en su nombre (solo si hay una clara)
+        const lista = data || []
+        for (const b of lista) {
+          if (b.instagram_account_id) continue
+          const n = norm(b.nombre)
+          const cand = cuentas.filter((c) => norm(c.username).length >= 5 && n.includes(norm(c.username)) && !lista.some((o) => o.instagram_account_id === c.id))
+          const mejor = cand.sort((x, y) => norm(y.username).length - norm(x.username).length)[0]
+          if (mejor && (cand.length === 1 || norm(mejor.username).length > norm(cand[1].username).length)) {
+            const { error: e2 } = await supabase.from('ig_views_bloques').update({ instagram_account_id: mejor.id, nombre: mejor.username }).eq('id', b.id)
+            if (!e2) { b.instagram_account_id = mejor.id; b.nombre = mejor.username }
+          }
+        }
+        setBloques(lista); setSel((lista[0] && lista[0].id) || null); setCargando(false)
+      })()
     })
   }, [])
   useEffect(() => {
@@ -262,16 +310,18 @@ function ViewsReels({ setMsg }) {
   }, [sel])
 
   const bloque = bloques.find((b) => b.id === sel)
-  async function nuevoBloque() {
-    const nombre = (prompt('Nombre de la cuenta (como en la columna «Cuenta» del Excel):') || '').trim()
-    if (!nombre) return
-    const { data, error } = await supabase.from('ig_views_bloques').insert({ nombre, orden: bloques.length }).select().single()
+  const cuentasLibres = cuentasIG.filter((c) => !bloques.some((b) => b.instagram_account_id === c.id))
+  const etiquetaBloque = (b) => { const c = cuentasIG.find((x) => x.id === b.instagram_account_id); return c ? '@' + c.username : '⚠ ' + (b.nombre || 'sin asignar') }
+  async function nuevoBloque(cuentaId) {
+    const c = cuentasIG.find((x) => x.id === cuentaId); if (!c) return
+    const { data, error } = await supabase.from('ig_views_bloques').insert({ nombre: c.username, instagram_account_id: c.id, orden: bloques.length }).select().single()
     if (error) return setMsg(error.message)
-    setBloques((l) => [...l, data]); setSel(data.id)
+    setBloques((l) => [...l, data]); setSel(data.id); setEligiendo(false); setMsg('')
   }
-  async function renombrar(nombre) {
-    setBloques((l) => l.map((b) => (b.id === sel ? { ...b, nombre } : b)))
-    const { error } = await supabase.from('ig_views_bloques').update({ nombre }).eq('id', sel); if (error) setMsg(error.message)
+  async function asignarCuenta(cuentaId) {
+    const c = cuentasIG.find((x) => x.id === cuentaId); if (!c) return
+    setBloques((l) => l.map((b) => (b.id === sel ? { ...b, instagram_account_id: c.id, nombre: c.username } : b)))
+    const { error } = await supabase.from('ig_views_bloques').update({ instagram_account_id: c.id, nombre: c.username }).eq('id', sel); if (error) setMsg(error.message)
   }
   async function borrarBloque() {
     if (!confirm(`¿Eliminar la cuenta «${bloque.nombre || 'sin nombre'}» con todas sus quincenas y reels? No se puede deshacer.`)) return
@@ -317,16 +367,29 @@ function ViewsReels({ setMsg }) {
           <div>
             <label className="text-xs block mb-1" style={lbl}>Cuenta</label>
             <select value={sel || ''} onChange={(e) => setSel(e.target.value)} data-ig-bloque-select className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', minWidth: 260 }}>
-              {bloques.map((b) => <option key={b.id} value={b.id}>{b.nombre || '(sin nombre)'}</option>)}
+              {bloques.map((b) => <option key={b.id} value={b.id}>{etiquetaBloque(b)}</option>)}
             </select>
           </div>
-          {bloque && <div><label className="text-xs block mb-1" style={lbl}>Nombre de la cuenta</label><Celda tipo="text" key={bloque.id} valor={bloque.nombre} onGuardar={renombrar} ancho={260} /></div>}
-          <Button variant="ghost" onClick={nuevoBloque}>+ Cuenta</Button>
+          {bloque && (
+            <div>
+              <label className="text-xs block mb-1" style={lbl}>Cuenta de Instagram registrada</label>
+              <select value={bloque.instagram_account_id || ''} data-ig-asignar-cuenta onChange={(e) => asignarCuenta(e.target.value)} className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid ' + (bloque.instagram_account_id ? 'var(--border)' : 'var(--danger)'), color: 'var(--text)', minWidth: 230 }}>
+                {!bloque.instagram_account_id && <option value="">⚠ Sin asignar ({bloque.nombre || '—'})</option>}
+                {cuentasIG.filter((c) => c.id === bloque.instagram_account_id || cuentasLibres.some((l) => l.id === c.id)).map((c) => <option key={c.id} value={c.id}>@{c.username}</option>)}
+              </select>
+            </div>
+          )}
+          {eligiendo ? (
+            <select autoFocus data-ig-elegir-cuenta defaultValue="" onChange={(e) => e.target.value && nuevoBloque(e.target.value)} onBlur={() => setEligiendo(false)} className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+              <option value="">{cuentasLibres.length ? 'Elige una cuenta registrada…' : 'No quedan cuentas sin bloque'}</option>
+              {cuentasLibres.map((c) => <option key={c.id} value={c.id}>@{c.username}</option>)}
+            </select>
+          ) : <Button variant="ghost" onClick={() => setEligiendo(true)} data-ig-add-bloque>+ Cuenta</Button>}
           {bloque && <Button variant="ghost" onClick={nuevoPeriodo} data-ig-add-periodo>+ Quincena</Button>}
           {bloque && <button onClick={borrarBloque} className="text-xs ml-auto" style={{ color: 'var(--danger)' }}>Eliminar cuenta</button>}
         </div>
       </Panel>
-      {!bloque ? <Panel className="p-6"><p style={lbl}>No hay cuentas todavía. Pulsa «+ Cuenta» o ejecuta el SQL 153 para importar tu Excel.</p></Panel>
+      {!bloque ? <Panel className="p-6"><p style={lbl}>No hay cuentas todavía. Pulsa «+ Cuenta» (eliges entre las registradas) o ejecuta el SQL 153 para importar tu Excel.</p></Panel>
         : periodos.length === 0 ? <Panel className="p-6"><p style={lbl}>Esta cuenta aún no tiene quincenas. Pulsa «+ Quincena».</p></Panel>
           : (
             <div className="flex gap-3 overflow-x-auto pb-3 items-start">
