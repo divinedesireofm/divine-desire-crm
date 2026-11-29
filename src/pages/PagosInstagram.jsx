@@ -1,0 +1,380 @@
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
+import { Panel, Button, PageHeader } from '../components/ui'
+import Payments from './Payments'
+
+// Pagos Instagram con la estructura de tu Excel «Contabilidad Asistentes Instagram»:
+//  · una pestaña por asistente (filas quincenales: días por cuenta, pago por día, bonos, adelanto, penalización, deuda, estado…)
+//  · la pestaña «Views reels» (visitas por reel y quincena, bonificación y cuantía)
+
+const r2 = (n) => Math.round(n * 100) / 100
+const lbl = { color: 'var(--text-muted)' }
+const NCUENTAS = 8
+const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtN = (n) => (n == null || n === '' ? '' : String(n))
+const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+const sumarDias = (fecha, n) => { const d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d) }
+const MSG_TABLAS = 'Faltan las tablas de Pagos Instagram: ejecuta en Supabase el SQL 152_pagos_instagram_excel.sql (y después, si quieres tus datos, el 153).'
+
+// Como en Excel: se puede escribir un número o una suma («75+15», «=32+12+12»). Devuelve número, null (vacío) o undefined (no válido)
+function leerNumero(texto) {
+  const t = String(texto ?? '').trim().replace(/^=/, '').replace(',', '.')
+  if (t === '') return null
+  if (!/^[0-9+\-*/().\s]+$/.test(t)) return undefined
+  try { const v = Function('"use strict"; return (' + t + ')')(); return Number.isFinite(v) ? r2(v) : undefined } catch { return undefined }
+}
+
+// Celda editable: guarda al salir de ella (o al pulsar Intro)
+function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', align, ...rest }) {
+  const [txt, setTxt] = useState(fmtN(valor))
+  const [editando, setEditando] = useState(false)
+  useEffect(() => { if (!editando) setTxt(fmtN(valor)) }, [valor, editando])
+  const confirmar = () => {
+    setEditando(false)
+    if (tipo === 'num') {
+      const v = leerNumero(txt)
+      if (v === undefined) { setTxt(fmtN(valor)); return }
+      setTxt(fmtN(v))
+      if ((v ?? null) !== (valor ?? null)) onGuardar(v)
+    } else if (tipo === 'date') {
+      const v = txt || null
+      if (v !== (valor || null)) onGuardar(v)
+    } else if (txt !== (valor ?? '')) onGuardar(txt)
+  }
+  return (
+    <input type={tipo === 'date' ? 'date' : 'text'} inputMode={tipo === 'num' ? 'decimal' : undefined} value={tipo === 'date' ? (valor || '') : txt}
+      onChange={(e) => { setEditando(true); if (tipo === 'date') { setTxt(e.target.value); onGuardar(e.target.value || null) } else setTxt(e.target.value) }}
+      onBlur={() => (tipo === 'date' ? setEditando(false) : confirmar())}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+      className={'rounded px-1.5 py-1 text-sm tabular-nums ' + className}
+      style={{ width: ancho, background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', textAlign: align }} {...rest} />
+  )
+}
+
+export default function PagosInstagram() {
+  const { hasRole } = useAuth()
+  // Solo el admin ve el Excel completo; el resto de roles mantiene su vista personal de siempre
+  return hasRole('admin') ? <Excel /> : <Payments area="instagram" />
+}
+
+function Excel() {
+  const [personas, setPersonas] = useState([])
+  const [filas, setFilas] = useState([])
+  const [cargando, setCargando] = useState(true)
+  const [msg, setMsg] = useState('')
+  const [tab, setTab] = useState(null) // id de persona | 'views'
+
+  async function cargar() {
+    const [a, b] = await Promise.all([
+      supabase.from('ig_pagos_personas').select('*').order('orden').order('created_at'),
+      supabase.from('ig_pagos_filas').select('*').order('orden').order('created_at').limit(5000),
+    ])
+    const error = a.error || b.error
+    if (error) { setMsg(/ig_pagos|relation|schema cache|does not exist/i.test(error.message || '') ? MSG_TABLAS : error.message); setCargando(false); return }
+    setPersonas(a.data || []); setFilas(b.data || [])
+    setTab((t) => t || (a.data && a.data[0] ? a.data[0].id : 'views'))
+    setCargando(false)
+  }
+  useEffect(() => { cargar() }, [])
+
+  const persona = personas.find((p) => p.id === tab)
+
+  async function nuevaPersona() {
+    const nombre = (prompt('Nombre de la persona (como la pestaña del Excel):') || '').trim()
+    if (!nombre) return
+    const { data, error } = await supabase.from('ig_pagos_personas').insert({ nombre, orden: personas.length }).select().single()
+    if (error) return setMsg(error.message)
+    setPersonas((l) => [...l, data]); setTab(data.id); setMsg('')
+  }
+
+  return (
+    <div>
+      <PageHeader title="Pagos Instagram" subtitle="Misma estructura que tu Excel «Contabilidad Asistentes Instagram»: una pestaña por asistente y la pestaña Views reels." />
+      {msg && <p className="text-sm mb-3 rounded px-3 py-2" style={{ background: 'color-mix(in srgb, var(--danger) 12%, transparent)', color: 'var(--danger)' }}>{msg}</p>}
+      {cargando ? <p style={lbl}>Cargando…</p> : (
+        <>
+          <div className="flex flex-wrap gap-2 mb-4 items-center">
+            {personas.map((p) => (
+              <button key={p.id} data-ig-persona-tab={p.nombre} onClick={() => setTab(p.id)} className="px-4 py-1.5 rounded-md text-sm font-medium"
+                style={tab === p.id ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>{p.nombre}</button>
+            ))}
+            <button onClick={nuevaPersona} data-ig-add-persona className="px-3 py-1.5 rounded-md text-sm" style={{ border: '1px dashed var(--border)', color: 'var(--accent)' }}>+ Persona</button>
+            <button data-ig-tab-views onClick={() => setTab('views')} className="px-4 py-1.5 rounded-md text-sm font-medium ml-auto"
+              style={tab === 'views' ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>📈 Views reels</button>
+          </div>
+          {tab === 'views' ? <ViewsReels setMsg={setMsg} />
+            : persona ? <HojaPersona key={persona.id} persona={persona} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
+              : <Panel className="p-6"><p style={lbl}>No hay personas todavía. Pulsa «+ Persona» para crear la primera, o ejecuta el SQL 153 para importar tu Excel.</p></Panel>}
+        </>
+      )}
+    </div>
+  )
+}
+
+// =====================================================================================
+// Hoja de una persona (una pestaña del Excel)
+// =====================================================================================
+const normCuentas = (c) => Array.from({ length: NCUENTAS }, (_, i) => ({ nombre: (c && c[i] && c[i].nombre) || '', dias: c && c[i] && c[i].dias != null ? c[i].dias : null }))
+const pagoPorDia = (f) => (Number(f.pago_cuenta) || 0) / 2 / 12
+// «Cuantía próximo pago» = Σ(días de cada cuenta × pago por día) + bonos + adelanto + penalización + deuda
+const cuantia = (f) => r2(normCuentas(f.cuentas).reduce((s, c) => s + (Number(c.dias) || 0), 0) * pagoPorDia(f) + (Number(f.bonos) || 0) + (Number(f.adelanto) || 0) + (Number(f.penalizacion) || 0) + (Number(f.deuda) || 0))
+
+function HojaPersona({ persona, filas, setPersonas, setFilas, setMsg, onBorrada }) {
+  async function guardarPersona(campos) {
+    setPersonas((l) => l.map((p) => (p.id === persona.id ? { ...p, ...campos } : p)))
+    const { error } = await supabase.from('ig_pagos_personas').update(campos).eq('id', persona.id)
+    if (error) setMsg(error.message)
+  }
+  async function guardarFila(f, campos) {
+    setFilas((l) => l.map((x) => (x.id === f.id ? { ...x, ...campos } : x)))
+    const { error } = await supabase.from('ig_pagos_filas').update(campos).eq('id', f.id)
+    if (error) setMsg(error.message); else setMsg('')
+  }
+  async function añadirFila() {
+    const ult = filas[filas.length - 1]
+    const fila = {
+      persona_id: persona.id,
+      fecha_pago: ult && ult.fecha_pago ? sumarDias(ult.fecha_pago, 14) : null,
+      cuentas: normCuentas(ult && ult.cuentas).map((c) => ({ nombre: c.nombre, dias: null })),
+      pago_cuenta: ult ? ult.pago_cuenta : null,
+      orden: filas.length ? Math.max(...filas.map((f) => f.orden)) + 1 : 0,
+    }
+    const { data, error } = await supabase.from('ig_pagos_filas').insert(fila).select().single()
+    if (error) return setMsg(error.message)
+    setFilas((l) => [...l, data]); setMsg('')
+  }
+  async function borrarFila(f) {
+    if (!confirm('¿Eliminar esta fila' + (f.fecha_pago ? ' del ' + f.fecha_pago.split('-').reverse().join('/') : '') + '?')) return
+    const { error } = await supabase.from('ig_pagos_filas').delete().eq('id', f.id)
+    if (error) return setMsg(error.message)
+    setFilas((l) => l.filter((x) => x.id !== f.id))
+  }
+  async function borrarPersona() {
+    if (!confirm(`¿Eliminar a ${persona.nombre} y sus ${filas.length} filas de pago? No se puede deshacer.`)) return
+    const { error } = await supabase.from('ig_pagos_personas').delete().eq('id', persona.id)
+    if (error) return setMsg(error.message)
+    onBorrada()
+  }
+  function cambiarCuenta(f, i, campos) {
+    const cs = normCuentas(f.cuentas).map((c, j) => (j === i ? { ...c, ...campos } : c))
+    guardarFila(f, { cuentas: cs })
+  }
+
+  const th = { background: 'color-mix(in srgb, var(--text-muted) 10%, transparent)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }
+  const pendiente = r2(filas.filter((f) => f.estado === 'Pendiente').reduce((s, f) => s + cuantia(f), 0))
+  return (
+    <div className="space-y-4">
+      <Panel className="p-4">
+        <div className="flex flex-wrap gap-x-5 gap-y-3 items-end">
+          <div><label className="text-xs block mb-1" style={lbl}>Nombre</label><Celda tipo="text" valor={persona.nombre} onGuardar={(v) => v.trim() && guardarPersona({ nombre: v.trim() })} ancho={130} className="font-medium" /></div>
+          <div><label className="text-xs block mb-1" style={lbl}>Fecha de inicio</label><Celda tipo="date" valor={persona.fecha_inicio} onGuardar={(v) => guardarPersona({ fecha_inicio: v })} ancho={140} /></div>
+          <div><label className="text-xs block mb-1" style={lbl}>ID Binance</label><Celda tipo="text" valor={persona.id_binance} onGuardar={(v) => guardarPersona({ id_binance: v.trim() })} ancho={130} /></div>
+          <div><label className="text-xs block mb-1" style={lbl}>Dirección USDC ETH</label><Celda tipo="text" valor={persona.wallet_usdc_eth} onGuardar={(v) => guardarPersona({ wallet_usdc_eth: v.trim() })} ancho={190} /></div>
+          <div><label className="text-xs block mb-1" style={lbl}>Dirección USDC BSC</label><Celda tipo="text" valor={persona.wallet_usdc_bsc} onGuardar={(v) => guardarPersona({ wallet_usdc_bsc: v.trim() })} ancho={190} /></div>
+          <div><label className="text-xs block mb-1" style={lbl}>Dirección USDT BSC</label><Celda tipo="text" valor={persona.wallet_usdt_bsc} onGuardar={(v) => guardarPersona({ wallet_usdt_bsc: v.trim() })} ancho={190} /></div>
+          <button onClick={borrarPersona} className="text-xs ml-auto" style={{ color: 'var(--danger)' }}>Eliminar persona</button>
+        </div>
+      </Panel>
+
+      <Panel className="p-0 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="text-sm" style={{ borderCollapse: 'collapse', minWidth: 1900 }} data-ig-tabla>
+            <tbody>
+              {filas.length === 0 && <tr><td className="p-4" style={lbl}>Sin filas todavía. Pulsa «+ Añadir fila».</td></tr>}
+              {filas.map((f) => {
+                const cs = normCuentas(f.cuentas)
+                const est = f.estado
+                return [
+                  <tr key={f.id + 'h'} data-ig-cabecera style={{ borderTop: '3px solid color-mix(in srgb, var(--text-muted) 40%, var(--border))' }}>
+                    <td className="px-2 py-1 text-xs font-medium" style={{ ...th, position: 'sticky', left: 0, zIndex: 1, background: 'var(--panel-alt)' }}>Fecha pago</td>
+                    {cs.map((c, i) => (
+                      <td key={i} className="px-2 py-1 text-xs" style={th}>
+                        <span>cuenta {i + 1}:</span>
+                        <input defaultValue={c.nombre} key={f.id + i + c.nombre} onBlur={(e) => e.target.value !== c.nombre && cambiarCuenta(f, i, { nombre: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                          data-ig-cuenta-nombre className="ml-1 rounded px-1 py-0.5 text-xs" style={{ width: 118, background: 'transparent', border: '1px solid transparent', color: 'var(--text)' }}
+                          onFocus={(e) => (e.target.style.border = '1px solid var(--border)')} onBlurCapture={(e) => (e.target.style.border = '1px solid transparent')} />
+                      </td>
+                    ))}
+                    {['Pago por día', 'Pago por cuenta mensual', 'Bonos', 'Adelanto', 'Penalización', 'Deuda', 'Notas', 'Cuantía próximo pago', 'Estado', ''].map((h, i) => <td key={i} className="px-2 py-1 text-xs font-medium" style={th}>{h}</td>)}
+                  </tr>,
+                  <tr key={f.id} data-ig-fila={f.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td className="px-2 py-1.5" style={{ position: 'sticky', left: 0, zIndex: 1, background: 'var(--panel)' }}><Celda tipo="date" valor={f.fecha_pago} onGuardar={(v) => guardarFila(f, { fecha_pago: v })} ancho={138} /></td>
+                    {cs.map((c, i) => <td key={i} className="px-2 py-1.5"><Celda valor={c.dias} onGuardar={(v) => cambiarCuenta(f, i, { dias: v })} ancho={118} data-ig-dias /></td>)}
+                    <td className="px-2 py-1.5 tabular-nums" style={lbl} data-ig-pago-dia>{money(pagoPorDia(f))}</td>
+                    <td className="px-2 py-1.5"><Celda valor={f.pago_cuenta} onGuardar={(v) => guardarFila(f, { pago_cuenta: v })} data-ig-pago-cuenta /></td>
+                    <td className="px-2 py-1.5"><Celda valor={f.bonos} onGuardar={(v) => guardarFila(f, { bonos: v })} data-ig-bonos /></td>
+                    <td className="px-2 py-1.5"><Celda valor={f.adelanto} onGuardar={(v) => guardarFila(f, { adelanto: v })} data-ig-adelanto /></td>
+                    <td className="px-2 py-1.5"><Celda valor={f.penalizacion} onGuardar={(v) => guardarFila(f, { penalizacion: v })} data-ig-penalizacion /></td>
+                    <td className="px-2 py-1.5"><Celda valor={f.deuda} onGuardar={(v) => guardarFila(f, { deuda: v })} data-ig-deuda /></td>
+                    <td className="px-2 py-1.5"><Celda tipo="text" valor={f.notas} onGuardar={(v) => guardarFila(f, { notas: v })} ancho={230} data-ig-notas /></td>
+                    <td className="px-2 py-1.5 tabular-nums font-semibold gold-text whitespace-nowrap" data-ig-cuantia>{money(cuantia(f))}</td>
+                    <td className="px-2 py-1.5">
+                      <select value={est} data-ig-estado onChange={(e) => guardarFila(f, { estado: e.target.value })} className="rounded px-2 py-1 text-xs"
+                        style={{ background: est === 'Pagado' ? 'color-mix(in srgb, var(--success) 15%, transparent)' : est === 'Pendiente' ? 'color-mix(in srgb, var(--gold) 18%, transparent)' : 'var(--panel-alt)', border: '1px solid var(--border)', color: est === 'Pagado' ? 'var(--success)' : est === 'Pendiente' ? 'var(--gold)' : 'var(--text)' }}>
+                        <option value="">—</option><option value="Pendiente">Pendiente</option><option value="Pagado">Pagado</option>
+                      </select>
+                    </td>
+                    <td className="px-2 py-1.5"><button onClick={() => borrarFila(f)} title="Eliminar fila" style={{ color: 'var(--danger)' }}>✕</button></td>
+                  </tr>,
+                ]
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <div className="flex items-center gap-4 flex-wrap">
+        <Button onClick={añadirFila} data-ig-add-fila>+ Añadir fila</Button>
+        <span className="text-xs" style={lbl}>Pago por día = (pago por cuenta mensual ÷ 2) ÷ 12 · Cuantía = Σ(días × pago por día) + bonos + adelanto + penalización + deuda · en penalización/deuda escribe negativo para restar.</span>
+        {pendiente > 0 && <span className="ml-auto text-sm">Marcado «Pendiente»: <strong className="gold-text tabular-nums" data-ig-pendiente>{money(pendiente)}</strong></span>}
+      </div>
+    </div>
+  )
+}
+
+// =====================================================================================
+// Views reels (la hoja VIEWS REELS)
+// =====================================================================================
+function ViewsReels({ setMsg }) {
+  const [bloques, setBloques] = useState([])
+  const [sel, setSel] = useState(null)
+  const [periodos, setPeriodos] = useState([])
+  const [reels, setReels] = useState([])
+  const [extra, setExtra] = useState({}) // periodo_id → filas visibles adicionales
+  const [cargando, setCargando] = useState(true)
+
+  useEffect(() => {
+    supabase.from('ig_views_bloques').select('*').order('orden').order('created_at').then(({ data, error }) => {
+      if (error) setMsg(/ig_views|relation|schema cache|does not exist/i.test(error.message || '') ? MSG_TABLAS : error.message)
+      setBloques(data || []); setSel((data && data[0] && data[0].id) || null); setCargando(false)
+    })
+  }, [])
+  useEffect(() => {
+    if (!sel) { setPeriodos([]); setReels([]); return }
+    let vivo = true
+    ;(async () => {
+      const { data: ps } = await supabase.from('ig_views_periodos').select('*').eq('bloque_id', sel).order('orden').order('created_at')
+      const ids = (ps || []).map((p) => p.id)
+      const { data: rs } = ids.length ? await supabase.from('ig_views_reels').select('*').in('periodo_id', ids).order('n').limit(5000) : { data: [] }
+      if (vivo) { setPeriodos(ps || []); setReels(rs || []) }
+    })()
+    return () => { vivo = false }
+  }, [sel])
+
+  const bloque = bloques.find((b) => b.id === sel)
+  async function nuevoBloque() {
+    const nombre = (prompt('Nombre de la cuenta (como en la columna «Cuenta» del Excel):') || '').trim()
+    if (!nombre) return
+    const { data, error } = await supabase.from('ig_views_bloques').insert({ nombre, orden: bloques.length }).select().single()
+    if (error) return setMsg(error.message)
+    setBloques((l) => [...l, data]); setSel(data.id)
+  }
+  async function renombrar(nombre) {
+    setBloques((l) => l.map((b) => (b.id === sel ? { ...b, nombre } : b)))
+    const { error } = await supabase.from('ig_views_bloques').update({ nombre }).eq('id', sel); if (error) setMsg(error.message)
+  }
+  async function borrarBloque() {
+    if (!confirm(`¿Eliminar la cuenta «${bloque.nombre || 'sin nombre'}» con todas sus quincenas y reels? No se puede deshacer.`)) return
+    const { error } = await supabase.from('ig_views_bloques').delete().eq('id', sel)
+    if (error) return setMsg(error.message)
+    const resto = bloques.filter((b) => b.id !== sel); setBloques(resto); setSel(resto[0] ? resto[0].id : null)
+  }
+  async function nuevoPeriodo() {
+    const etiqueta = (prompt('Fechas de la quincena (por ejemplo 30/11/2026-14/12/2026):', '') || '').trim()
+    if (!etiqueta) return
+    const { data, error } = await supabase.from('ig_views_periodos').insert({ bloque_id: sel, etiqueta, orden: periodos.length ? Math.max(...periodos.map((p) => p.orden)) + 1 : 0 }).select().single()
+    if (error) return setMsg(error.message)
+    setPeriodos((l) => [...l, data])
+  }
+  async function etiquetar(p, etiqueta) {
+    setPeriodos((l) => l.map((x) => (x.id === p.id ? { ...x, etiqueta } : x)))
+    const { error } = await supabase.from('ig_views_periodos').update({ etiqueta }).eq('id', p.id); if (error) setMsg(error.message)
+  }
+  async function borrarPeriodo(p) {
+    if (!confirm(`¿Eliminar la quincena ${p.etiqueta || ''} con sus reels?`)) return
+    const { error } = await supabase.from('ig_views_periodos').delete().eq('id', p.id)
+    if (error) return setMsg(error.message)
+    setPeriodos((l) => l.filter((x) => x.id !== p.id)); setReels((l) => l.filter((r) => r.periodo_id !== p.id))
+  }
+  async function guardarReel(p, n, actual, campos) {
+    const fila = { periodo_id: p.id, n, visitas: actual ? actual.visitas : null, multiplicador: actual ? actual.multiplicador : '', cuantia: actual ? actual.cuantia : null, ...campos }
+    const { data, error } = await supabase.from('ig_views_reels').upsert(fila, { onConflict: 'periodo_id,n' }).select().single()
+    if (error) return setMsg(error.message)
+    setMsg('')
+    setReels((l) => (actual ? l.map((r) => (r.id === actual.id ? data : r)) : [...l, data]))
+  }
+  async function borrarReel(r) {
+    const { error } = await supabase.from('ig_views_reels').delete().eq('id', r.id)
+    if (error) return setMsg(error.message)
+    setReels((l) => l.filter((x) => x.id !== r.id))
+  }
+
+  if (cargando) return <p style={lbl}>Cargando…</p>
+  return (
+    <div className="space-y-4">
+      <Panel className="p-4">
+        <div className="flex flex-wrap gap-3 items-end">
+          <div>
+            <label className="text-xs block mb-1" style={lbl}>Cuenta</label>
+            <select value={sel || ''} onChange={(e) => setSel(e.target.value)} data-ig-bloque-select className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', minWidth: 260 }}>
+              {bloques.map((b) => <option key={b.id} value={b.id}>{b.nombre || '(sin nombre)'}</option>)}
+            </select>
+          </div>
+          {bloque && <div><label className="text-xs block mb-1" style={lbl}>Nombre de la cuenta</label><Celda tipo="text" key={bloque.id} valor={bloque.nombre} onGuardar={renombrar} ancho={260} /></div>}
+          <Button variant="ghost" onClick={nuevoBloque}>+ Cuenta</Button>
+          {bloque && <Button variant="ghost" onClick={nuevoPeriodo} data-ig-add-periodo>+ Quincena</Button>}
+          {bloque && <button onClick={borrarBloque} className="text-xs ml-auto" style={{ color: 'var(--danger)' }}>Eliminar cuenta</button>}
+        </div>
+      </Panel>
+      {!bloque ? <Panel className="p-6"><p style={lbl}>No hay cuentas todavía. Pulsa «+ Cuenta» o ejecuta el SQL 153 para importar tu Excel.</p></Panel>
+        : periodos.length === 0 ? <Panel className="p-6"><p style={lbl}>Esta cuenta aún no tiene quincenas. Pulsa «+ Quincena».</p></Panel>
+          : (
+            <div className="flex gap-3 overflow-x-auto pb-3 items-start">
+              {periodos.map((p) => {
+                const rs = reels.filter((r) => r.periodo_id === p.id)
+                const porN = Object.fromEntries(rs.map((r) => [r.n, r]))
+                const maxN = Math.max(0, ...rs.map((r) => r.n))
+                const visibles = Math.max(12, maxN, 0) + (extra[p.id] || 0)
+                const totalVis = rs.reduce((s, r) => s + (Number(r.visitas) || 0), 0)
+                const cant = rs.length
+                const totalBonos = r2(rs.reduce((s, r) => s + (Number(r.cuantia) || 0), 0))
+                const cantBonos = rs.filter((r) => r.multiplicador !== '' && leerNumero(r.multiplicador) != null && /^\s*[0-9.,]+\s*$/.test(r.multiplicador)).length
+                return (
+                  <Panel key={p.id} className="p-3 shrink-0" style={{ width: 360 }} data-ig-periodo={p.etiqueta}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <Celda tipo="text" valor={p.etiqueta} onGuardar={(v) => etiquetar(p, v.trim())} ancho={230} className="font-medium" />
+                      <button onClick={() => borrarPeriodo(p)} title="Eliminar quincena" className="text-xs ml-auto" style={{ color: 'var(--danger)' }}>✕</button>
+                    </div>
+                    <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
+                      <thead><tr className="text-xs text-left" style={lbl}><th className="py-1 pr-2">Reel</th><th className="pr-2">Visitas</th><th className="pr-2">Bonif. multiplicador</th><th className="pr-2">Cuantía</th><th /></tr></thead>
+                      <tbody>
+                        {Array.from({ length: visibles }, (_, i) => i + 1).map((n) => {
+                          const r = porN[n]
+                          return (
+                            <tr key={n} style={{ borderTop: '1px solid var(--border)' }}>
+                              <td className="py-1 pr-2 tabular-nums" style={{ color: r ? 'var(--text)' : 'var(--text-muted)' }}>{n}</td>
+                              <td className="pr-2 py-0.5"><Celda valor={r ? r.visitas : null} onGuardar={(v) => guardarReel(p, n, r, { visitas: v })} ancho={84} data-ig-visitas /></td>
+                              <td className="pr-2 py-0.5"><Celda tipo="text" valor={r ? r.multiplicador : ''} onGuardar={(v) => guardarReel(p, n, r, { multiplicador: v.trim() })} ancho={76} data-ig-mult /></td>
+                              <td className="pr-2 py-0.5"><Celda valor={r ? r.cuantia : null} onGuardar={(v) => guardarReel(p, n, r, { cuantia: v })} ancho={64} data-ig-cuantia-reel /></td>
+                              <td>{r && <button onClick={() => borrarReel(r)} title="Quitar este reel" className="text-xs" style={{ color: 'var(--text-muted)' }}>✕</button>}</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                    <button onClick={() => setExtra((e) => ({ ...e, [p.id]: (e[p.id] || 0) + 5 }))} className="text-xs mt-1" style={{ color: 'var(--accent)' }}>+ más filas</button>
+                    <div className="mt-2 pt-2 text-xs space-y-0.5" style={{ borderTop: '2px solid var(--border)' }} data-ig-resumen>
+                      <div className="flex justify-between"><span style={lbl}>Total visitas</span><strong className="tabular-nums" data-ig-total-vis>{totalVis.toLocaleString('en-US')}</strong></div>
+                      <div className="flex justify-between"><span style={lbl}>Cantidad reels</span><strong className="tabular-nums" data-ig-cant>{cant}</strong></div>
+                      <div className="flex justify-between"><span style={lbl}>Promedio por reel</span><strong className="tabular-nums" data-ig-prom>{cant ? Math.round(totalVis / cant).toLocaleString('en-US') : 0}</strong></div>
+                      <div className="flex justify-between"><span style={lbl}>Total bonos</span><strong className="tabular-nums gold-text" data-ig-total-bonos>{money(totalBonos)}</strong></div>
+                      <div className="flex justify-between"><span style={lbl}>Cantidad bonos</span><strong className="tabular-nums" data-ig-cant-bonos>{cantBonos}</strong></div>
+                    </div>
+                  </Panel>
+                )
+              })}
+            </div>
+          )}
+    </div>
+  )
+}

@@ -27,6 +27,7 @@ import Attendance from './pages/Attendance'
 import ShiftReports from './pages/ShiftReports'
 import Schedules from './pages/Schedules'
 import Payments from './pages/Payments'
+import PagosInstagram from './pages/PagosInstagram'
 import Sanctions from './pages/Sanctions'
 import Packs from './pages/Packs'
 import Scripts from './pages/Scripts'
@@ -127,7 +128,7 @@ function AppRoutes() {
         <Route path="reportes-turno" element={<ShiftReports />} />
         <Route path="horarios" element={<Schedules />} />
         <Route path="pagos" element={<Payments />} />
-        <Route path="pagos-instagram" element={<Payments area="instagram" />} />
+        <Route path="pagos-instagram" element={<PagosInstagram />} />
         <Route path="sanciones" element={<Sanctions />} />
         <Route path="packs" element={<Packs />} />
         <Route path="scripts" element={<Scripts />} />
