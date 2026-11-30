@@ -85,6 +85,10 @@ function emparejar(hojas, perfiles) {
   return res
 }
 
+const sumarDiasISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
+// «dd/mm/aa → dd/mm/aa» si la fila guarda su periodo exacto
+const textoPeriodo = (r) => (r && r.periodo_desde && r.periodo_hasta ? `${fmtF(r.periodo_desde)} → ${fmtF(r.periodo_hasta)}` : '')
+
 export default function ChatterMetrics() {
   const { hasAnyRole, profile } = useAuth()
   const canEdit = hasAnyRole(['admin', 'manager'])
@@ -289,8 +293,11 @@ export default function ChatterMetrics() {
       const hojas = r.chatters.map((c) => ({ hoja: c.nombre || '' }))
       const ids = emparejar(hojas, chatters)
       const base = r.fecha_inicio && /^\d{4}-\d{2}-\d{2}$/.test(r.fecha_inicio) ? r.fecha_inicio : ''
+      const fin = r.fecha_fin && /^\d{4}-\d{2}-\d{2}$/.test(r.fecha_fin) ? r.fecha_fin : ''
       setInf({
         semana: base,
+        desde: base,
+        hasta: fin || (base ? sumarDiasISO(base, 6) : ''),
         rango: r.fecha_inicio && r.fecha_fin ? `${r.fecha_inicio} → ${r.fecha_fin}` : '',
         notas: r.notas,
         columnas: r.columnas,
@@ -314,13 +321,15 @@ export default function ChatterMetrics() {
   }, [inf])
   async function volcarInf() {
     setInfErr(''); setInfMsg('')
-    if (!inf.semana) { setInfErr('Indica la semana (cualquier día de esa semana).'); return }
-    const lunes = lunesDe(inf.semana)
+    if (!inf.desde) { setInfErr('Indica desde qué día es el periodo de las capturas.'); return }
+    const hasta = inf.hasta || sumarDiasISO(inf.desde, 6)
+    if (hasta < inf.desde) { setInfErr('La fecha «hasta» no puede ser anterior a la fecha «desde».'); return }
+    const lunes = lunesDe(inf.desde)
     setInfBusy(true)
     try {
       const lote = inf.filas.filter((f) => f.incluir && f.chatterId).map((f) => {
         const previo = stats.find((r) => r.chatter_id === f.chatterId && r.week_start === lunes) || {}
-        const row = { chatter_id: f.chatterId, week_start: lunes }
+        const row = { chatter_id: f.chatterId, week_start: lunes, periodo_desde: inf.desde, periodo_hasta: hasta }
         CAMPOS_INF.forEach((k) => {
           const nuevo = POR_KEY[k].tiempo ? tiempoASegundos(f.v[k]) : num(f.v[k])
           row[k] = nuevo !== null && nuevo !== undefined ? nuevo : (previo[k] ?? null) // lo que no se leyó no pisa lo que ya había
@@ -328,10 +337,15 @@ export default function ChatterMetrics() {
         return row
       })
       if (!lote.length) throw new Error('No hay filas seleccionadas con una persona asignada.')
-      const { error: err } = await supabase.from('chatter_weekly_stats').upsert(lote, { onConflict: 'chatter_id,week_start' })
+      let { error: err } = await supabase.from('chatter_weekly_stats').upsert(lote, { onConflict: 'chatter_id,week_start' })
+      let sinPeriodo = false
+      if (err && /periodo_(desde|hasta)/.test(err.message || '')) { // sin la migración 158 no existen las columnas del periodo: se guardan igualmente
+        sinPeriodo = true
+        ;({ error: err } = await supabase.from('chatter_weekly_stats').upsert(lote.map(({ periodo_desde, periodo_hasta, ...r }) => r), { onConflict: 'chatter_id,week_start' }))
+      }
       if (err) throw new Error(err.message)
       const nuevas = lote.filter((r) => !claves.has(r.chatter_id + '|' + r.week_start)).length
-      setInfMsg(`Listo: ${lote.length} chatters volcados en la semana del ${fmtF(lunes)} (${nuevas} nuevos, ${lote.length - nuevas} actualizados).`)
+      setInfMsg(`Listo: ${lote.length} chatters volcados en el periodo ${fmtF(inf.desde)} → ${fmtF(hasta)} (semana del ${fmtF(lunes)}; ${nuevas} nuevos, ${lote.length - nuevas} actualizados).` + (sinPeriodo ? ' Los datos están guardados, pero el periodo exacto no se ha podido guardar: ejecuta la migración 158 en Supabase.' : ''))
       setInf(null)
       await cargar()
     } catch (err) { setInfErr(err.message || 'No se pudo volcar.') }
@@ -403,11 +417,20 @@ export default function ChatterMetrics() {
             <div>
               <div className="flex flex-wrap items-end gap-4 mb-3">
                 <div>
-                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Cualquier día de la semana a la que corresponden</label>
-                  <Input type="date" value={inf.semana} onChange={(e) => setInf({ ...inf, semana: e.target.value })} />
+                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Periodo de las capturas: desde</label>
+                  <Input type="date" data-inf-desde value={inf.desde || ''} onChange={(e) => setInf({ ...inf, desde: e.target.value, semana: e.target.value, hasta: !inf.hasta || inf.hasta < e.target.value ? (e.target.value ? sumarDiasISO(e.target.value, 6) : '') : inf.hasta })} />
                 </div>
-                <p className="text-xs pb-2" style={{ color: 'var(--text-muted)' }}>
-                  {inf.semana ? `Se guardará en la semana del lunes ${fmtF(lunesDe(inf.semana))}.` : 'La IA no ha visto la fecha en las capturas: elígela.'}
+                <div>
+                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>hasta</label>
+                  <Input type="date" data-inf-hasta value={inf.hasta || ''} min={inf.desde || undefined} onChange={(e) => setInf({ ...inf, hasta: e.target.value })} />
+                </div>
+                <div className="flex gap-2 pb-1">
+                  {[['1 semana', 6], ['2 semanas', 13], ['1 día', 0]].map(([t, n]) => (
+                    <button key={t} type="button" disabled={!inf.desde} onClick={() => setInf({ ...inf, hasta: sumarDiasISO(inf.desde, n) })} className="px-2.5 py-1 rounded-md text-xs disabled:opacity-40" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>{t}</button>
+                  ))}
+                </div>
+                <p className="text-xs pb-2" style={{ color: 'var(--text-muted)' }} data-inf-aviso>
+                  {inf.desde ? `Se guardará como periodo ${fmtF(inf.desde)} → ${fmtF(inf.hasta || sumarDiasISO(inf.desde, 6))}, dentro de la semana del lunes ${fmtF(lunesDe(inf.desde))}.` : 'La IA no ha visto la fecha en las capturas: elígela.'}
                   {inf.rango && ` Rango visto en la captura: ${inf.rango}.`}
                 </p>
               </div>
@@ -564,7 +587,7 @@ export default function ChatterMetrics() {
         ) : vista === 'equipo' ? (
           <div className="min-w-[200px]">
             <Select value={semanaEquipo} onChange={(e) => setSemanaEquipo(e.target.value)}>
-              {semanasDisponibles.map((s) => <option key={s} value={s}>Semana del {fmtF(s)}</option>)}
+              {semanasDisponibles.map((s) => { const pr = textoPeriodo(stats.find((r) => r.week_start === s && r.periodo_desde && r.periodo_hasta)); return <option key={s} value={s}>Semana del {fmtF(s)}{pr ? ` (${pr})` : ''}</option> })}
             </Select>
           </div>
         ) : null}
@@ -685,6 +708,7 @@ export default function ChatterMetrics() {
                         <td className="px-4 py-3 whitespace-nowrap">
                           <button className="text-xs underline mr-3" title="Copiar todas las métricas de esta fila" onClick={() => copiarFila(r)}>{copiado === r.id ? '✓ Copiado' : '📋 Copiar'}</button>
                           {fmtF(r.week_start)}
+                          {textoPeriodo(r) && <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }} data-periodo-fila>{textoPeriodo(r)}</span>}
                         </td>
                         {METRICAS.map((m) => <td key={m.key} className="px-4 py-3 tabular-nums whitespace-nowrap" style={m.calc ? { color: 'var(--text-muted)' } : undefined}>{fmtMetrica(m, r[m.key])}</td>)}
                         {canEdit && (
