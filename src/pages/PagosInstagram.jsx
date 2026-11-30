@@ -94,7 +94,8 @@ function Excel() {
   const [filas, setFilas] = useState([])
   const [cargando, setCargando] = useState(true)
   const [msg, setMsg] = useState('')
-  const [tab, setTab] = useState(null) // id de persona | 'views'
+  const [tab, setTab] = useState(null) // id de persona (apartado General) | 'views'
+  const ultimaPersona = useRef(null) // última hoja de trabajador abierta, para volver a ella desde «General»
   const [perfiles, setPerfiles] = useState([]) // asistentes y managers de Instagram registrados en Equipo
   const [eligiendo, setEligiendo] = useState(false)
   const [cuentasIG, setCuentasIG] = useState([]) // cuentas registradas en «Cuentas de Instagram»
@@ -146,6 +147,7 @@ function Excel() {
   useEffect(() => { cargar() }, [])
 
   const persona = personas.find((p) => p.id === tab)
+  useEffect(() => { if (persona) ultimaPersona.current = persona.id }, [persona])
 
   const libres = perfiles.filter((x) => x.active !== false && !personas.some((p) => p.profile_id === x.id))
   async function nuevaPersona(perfilId) {
@@ -162,9 +164,17 @@ function Excel() {
       {msg && <p className="text-sm mb-3 rounded px-3 py-2" style={{ background: 'color-mix(in srgb, var(--danger) 12%, transparent)', color: 'var(--danger)' }}>{msg}</p>}
       {cargando ? <p style={lbl}>Cargando…</p> : (
         <>
-          <div className="flex flex-wrap gap-2 mb-4 items-center">
+          <div className="flex flex-wrap gap-2 mb-3 items-center">
+            <button data-ig-tab-general onClick={() => setTab(ultimaPersona.current || (personas[0] && personas[0].id) || null)} className="px-5 py-2 rounded-md text-sm font-semibold"
+              style={tab !== 'views' ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>General</button>
+            <button data-ig-tab-views onClick={() => setTab('views')} className="px-5 py-2 rounded-md text-sm font-semibold"
+              style={tab === 'views' ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>📈 Views reels</button>
+          </div>
+          {tab !== 'views' && (
+            <div className="flex flex-wrap gap-2 mb-4 items-center rounded-lg px-3 py-2" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }} data-ig-subapartados>
+              <span className="text-xs mr-1" style={lbl}>Trabajadores:</span>
             {personas.map((p) => (
-              <button key={p.id} data-ig-persona-tab={p.nombre} onClick={() => setTab(p.id)} className="px-4 py-1.5 rounded-md text-sm font-medium"
+              <button key={p.id} data-ig-persona-tab={p.nombre} onClick={() => setTab(p.id)} className="px-3 py-1 rounded-md text-sm font-medium"
                 style={tab === p.id ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 9, marginRight: 7, background: p.color || PALETA[personas.indexOf(p) % PALETA.length], border: '1px solid rgba(255,255,255,0.4)' }} />{p.profile_id ? (perfiles.find((x) => x.id === p.profile_id)?.full_name || p.nombre) : '⚠ ' + p.nombre}</button>
             ))}
             {eligiendo ? (
@@ -173,9 +183,8 @@ function Excel() {
                 {libres.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
               </select>
             ) : <button onClick={() => setEligiendo(true)} data-ig-add-persona className="px-3 py-1.5 rounded-md text-sm" style={{ border: '1px dashed var(--border)', color: 'var(--accent)' }}>+ Asistente</button>}
-            <button data-ig-tab-views onClick={() => setTab('views')} className="px-4 py-1.5 rounded-md text-sm font-medium ml-auto"
-              style={tab === 'views' ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>📈 Views reels</button>
-          </div>
+            </div>
+          )}
           {tab === 'views' ? <ViewsReels setMsg={setMsg} />
             : persona ? <HojaPersona key={persona.id} persona={persona} metodos={metodos.filter((m) => m.persona_id === persona.id)} setMetodos={setMetodos} cuentasIG={cuentasIG} perfiles={perfiles} personas={personas} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
               : <Panel className="p-6"><p style={lbl}>No hay personas todavía. Pulsa «+ Asistente» para crear la primera pestaña, o ejecuta el SQL 153 para importar tu Excel.</p></Panel>}
