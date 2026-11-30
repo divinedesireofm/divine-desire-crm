@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { num, fmtNum } from '../lib/numeros'
 import {
   OPERADORES, TIPOS_PAGO, CAMPO_FACTURADO, camposDePlan, reglasDePlan, modoDePlan, primerCampoDinero, condicionValida,
-  calcularPlan, textoRegla, resumenPlan, periodosBono, fechaPagoPeriodo, sumarBonoAPago, restarBonoDePago,
+  calcularPlan, explicarNoCumple, textoRegla, resumenPlan, periodosBono, fechaPagoPeriodo, sumarBonoAPago, restarBonoDePago,
 } from '../lib/bonosCalculo'
 import { Panel, Button, Input } from './ui'
 import MoneyInput from './MoneyInput'
@@ -333,9 +333,13 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
   const numeros = (datos) => Object.fromEntries(campos.map((k) => [k.id, num(datos[k.id])]))
   const hayDatos = (datos) => campos.some((k) => num(datos[k.id]) > 0)
 
-  async function guardarFila(c, datosTxt, fecha, noAplica = false, motivo = '') {
+  // opts.silencioso: no escribe el aviso de cada fila (lo hace «Guardar todos» al final) · opts.recargar=false: no recarga tras cada fila
+  // Devuelve { tipo: 'bono' | 'sin_regla' | 'no_aplica' | 'quitado' | 'vacio' | 'error', monto }
+  async function guardarFila(c, datosTxt, fecha, noAplica = false, motivo = '', opts = {}) {
     const prev = calcDe(c.id)
-    setGuardando((g) => ({ ...g, [c.id]: true })); setErr('')
+    const avisar = (t) => { if (!opts.silencioso) setMsg(t) }
+    let resultado = { tipo: 'vacio', monto: 0 }
+    setGuardando((g) => ({ ...g, [c.id]: true })); if (!opts.silencioso) setErr('')
     try {
       if (noAplica) {
         const datos = numeros(datosTxt)
@@ -344,10 +348,11 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
         if (error) throw new Error(errMig(error.message))
         const { data: ex } = await supabase.from('payout_bonuses').select('*').eq('calculo_id', calc.id)
         for (const b of (ex || []).filter((x) => x.calculo_id === calc.id)) { await restarBonoDePago(b); await supabase.from('payout_bonuses').delete().eq('id', b.id) }
-        setMsg(`${c.nombre}: marcado como «No aplica»${motivo.trim() ? ` (${motivo.trim()})` : ''}. No se envía bono al cuadro general.`)
-        return
+        avisar(`${c.nombre}: marcado como «No aplica»${motivo.trim() ? ` (${motivo.trim()})` : ''}. No se envía bono al cuadro general.`)
+        resultado = { tipo: 'no_aplica', monto: 0 }
+        return resultado
       }
-      if (!hayDatos(datosTxt)) { if (prev) await quitar(prev); return }
+      if (!hayDatos(datosTxt)) { if (prev) { await quitar(prev, opts.silencioso); resultado = { tipo: 'quitado', monto: 0 } } return resultado }
       const datos = numeros(datosTxt)
       const res = calcularPlan(plan, datos)
       const facturado = datos.facturado ?? datos[primerCampoDinero(campos)] ?? 0
@@ -360,7 +365,8 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
       const resumenDatos = campos.filter((k) => num(datos[k.id]) > 0).map((k) => `${k.nombre} ${k.tipo === 'dinero' ? money(datos[k.id]) : datos[k.id]}`).join(' · ')
       if (!(calc.monto > 0)) {
         if (b) await supabase.from('payout_bonuses').delete().eq('id', b.id)
-        setMsg(`${c.nombre}: con esos datos no se cumple ninguna regla, no hay bono.`)
+        avisar(`${c.nombre}: con esos datos no se cumple ninguna regla, no hay bono.`)
+        resultado = { tipo: 'sin_regla', monto: 0 }
       } else {
         const datosB = { account_id: c.id, nombre: `${plan.nombre} · ${periodo.etiqueta}`, monto: calc.monto, fecha_cobro: calc.fecha_pago, calculo_id: calc.id, aplicado_en: null,
           nota: `${resumenDatos} → ${res.aplicadas.map((a) => `${a.nombre} ${money(a.monto)}`).join(' + ')}${res.topado ? ' (limitado al máximo)' : ''}` }
@@ -368,19 +374,43 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
         if (b) { const r = await supabase.from('payout_bonuses').update(datosB).eq('id', b.id); if (r.error) throw new Error(errMig(r.error.message)); nuevo = { ...b, ...datosB } }
         else { const r = await supabase.from('payout_bonuses').insert([datosB]).select().single(); if (r.error) throw new Error(errMig(r.error.message)); nuevo = r.data }
         const s = await sumarBonoAPago({ ...nuevo, account_id: c.id })
-        setMsg(`✓ ${c.nombre}: bono de ${money(calc.monto)} enviado al cuadro general (cobro ${fmtF(calc.fecha_pago)})${s.creado ? ' (no había pago ese día: se creó uno en el cuadro general con este bono)' : s.ok ? ' y sumado al pago de esa fecha' : ''}.${s.pagado ? ' Ese pago ya estaba marcado como Pagado: revisa que el extra se abone.' : ''}`)
+        resultado = { tipo: 'bono', monto: calc.monto }
+        avisar(`✓ ${c.nombre}: bono de ${money(calc.monto)} enviado al cuadro general (cobro ${fmtF(calc.fecha_pago)})${s.creado ? ' (no había pago ese día: se creó uno en el cuadro general con este bono)' : s.ok ? ' y sumado al pago de esa fecha' : ''}.${s.pagado ? ' Ese pago ya estaba marcado como Pagado: revisa que el extra se abone.' : ''}`)
       }
-    } catch (e) { setErr(e.message) } finally {
+      return resultado
+    } catch (e) { if (opts.silencioso) return { tipo: 'error', monto: 0, error: `${c.nombre}: ${e.message}` }; setErr(e.message); return { tipo: 'error', monto: 0 } } finally {
       setLocal((l) => { const { [c.id]: _x, ...resto } = l; return resto })
       setGuardando((g) => ({ ...g, [c.id]: false }))
-      await onCambio()
+      if (opts.recargar !== false) await onCambio()
     }
   }
-  async function quitar(calc) {
+  // Guarda de golpe todas las filas con cambios sin guardar (una detrás de otra, para no pisar pagos), y recarga una sola vez
+  const cambiadas = filas.filter((c) => !!local[c.id])
+  const [guardandoTodos, setGuardandoTodos] = useState(false)
+  async function guardarTodos() {
+    if (!cambiadas.length) return
+    setGuardandoTodos(true); setErr(''); setMsg('')
+    const r = { bono: 0, sin_regla: 0, no_aplica: 0, quitado: 0, vacio: 0, total: 0 }; const errores = []
+    for (const c of cambiadas) {
+      const v = valores(c)
+      const res = await guardarFila(c, { ...v.datos, ...(local[c.id]?.datos || {}) }, local[c.id]?.fecha ?? v.fecha, v.noAplica, v.motivo, { silencioso: true, recargar: false })
+      if (res.tipo === 'error') errores.push(res.error); else { r[res.tipo] += 1; r.total += res.monto }
+    }
+    await onCambio()
+    const partes = []
+    if (r.bono) partes.push(`${r.bono} con bono (${money(r.total)} en total)`)
+    if (r.sin_regla) partes.push(`${r.sin_regla} sin llegar al mínimo (sin bono)`)
+    if (r.no_aplica) partes.push(`${r.no_aplica} «No aplica»`)
+    if (r.quitado) partes.push(`${r.quitado} quitados`)
+    if (!errores.length) setMsg(`✓ Guardados ${cambiadas.length} chatters de golpe: ${partes.join(', ') || 'sin cambios'}.`)
+    else setErr(`Se guardaron ${cambiadas.length - errores.length} de ${cambiadas.length}. Fallaron: ${errores.join(' · ')}`)
+    setGuardandoTodos(false)
+  }
+  async function quitar(calc, silencioso = false) {
     const { data } = await supabase.from('payout_bonuses').select('*').eq('calculo_id', calc.id)
     for (const b of (data || []).filter((x) => x.calculo_id === calc.id)) await restarBonoDePago(b)
     await supabase.from('bonus_calculos').delete().eq('id', calc.id)
-    setMsg('Cálculo quitado: el bono ya no aparece en el cuadro general.')
+    if (!silencioso) setMsg('Cálculo quitado: el bono ya no aparece en el cuadro general.')
   }
 
   const totalPeriodo = filas.reduce((t, c) => t + (calcDe(c.id)?.monto || 0), 0)
@@ -406,6 +436,7 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
           {periodos.map((x) => <option key={x.clave} value={x.clave}>{x.etiqueta}{x.enCurso ? ' · en curso' : ''}</option>)}
         </select>
         <span className="text-xs" style={lbl}>Fecha de cobro por defecto: <strong style={{ color: 'var(--text)' }}>{fmtF(fechaDef)}</strong></span>
+        <Button data-guardar-todos disabled={!cambiadas.length || guardandoTodos} onClick={guardarTodos}>{guardandoTodos ? '⏳ Guardando…' : cambiadas.length ? `💾 Guardar todos (${cambiadas.length})` : '💾 Guardar todos'}</Button>
         <span className="ml-auto text-sm" style={lbl}>Total de bonos de este periodo: <strong className="gold-text">{money(totalPeriodo)}</strong></span>
       </div>
       <div className="overflow-x-auto">
@@ -441,7 +472,19 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
                         : <MoneyInput value={v.datos[k.id]} placeholder="0" onChange={(e) => cambiar(k, e.target.value.replace(/,/g, '.'))} />}
                     </div></td>
                   ))}
-                  <td className="px-3 py-2 text-xs" style={lbl}>{vivo.aplicadas.length ? vivo.aplicadas.map((a) => `${a.nombre} ${money(a.monto)}`).join(' + ') : '—'}</td>
+                  <td className="px-3 py-2 text-xs" style={lbl} data-reglas-cumplidas>
+                    {vivo.aplicadas.length ? vivo.aplicadas.map((a) => `${a.nombre} ${money(a.monto)}`).join(' + ')
+                      : !v.noAplica && hayDatos(v.datos) ? (() => {
+                        const falta = explicarNoCumple(plan, numeros(v.datos))
+                        return (
+                          <div data-no-cumple style={{ minWidth: 190 }}>
+                            <strong style={{ color: 'var(--danger)' }}>✗ No cumple el mínimo</strong>
+                            {falta.length === 0 && <span className="block">Cumple las condiciones, pero el pago sale $0.</span>}
+                            {falta.map((f, i) => <span key={i} className="block mt-0.5">{falta.length > 1 ? <em style={{ fontStyle: 'normal', color: 'var(--text)' }}>{f.regla}: </em> : null}{f.faltas.join(' · ')}</span>)}
+                          </div>
+                        )
+                      })() : '—'}
+                  </td>
                   <td className="px-3 py-2 tabular-nums font-semibold gold-text whitespace-nowrap">{v.noAplica ? <span style={lbl}>No aplica</span> : vivo.monto > 0 ? money(vivo.monto) : <span style={lbl}>—</span>}</td>
                   <td className="px-3 py-2"><div className="w-36"><Input type="date" value={v.fecha}
                     onChange={(e) => ponLocal({ fecha: e.target.value })} /></div></td>
@@ -461,7 +504,8 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
           </tbody>
         </table>
       </div>
-      <p className="px-4 py-3 text-xs" style={lbl}>Escribe los datos de cada chatter (el bono se calcula al momento) y pulsa Guardar en su fila: se envía al cuadro general con su fecha de cobro. Puedes cambiar la fecha de cobro de cada chatter con el calendario de su fila: el bono se mueve solo al pago de esa fecha (si no hay pago ese día, se crea uno).</p>
+      {cambiadas.length > 0 && <div className="px-4 py-3" style={{ borderTop: '1px solid var(--border)' }}><Button data-guardar-todos-abajo disabled={guardandoTodos} onClick={guardarTodos}>{guardandoTodos ? '⏳ Guardando…' : `💾 Guardar todos (${cambiadas.length})`}</Button></div>}
+      <p className="px-4 py-3 text-xs" style={lbl}>Escribe los datos de cada chatter (el bono se calcula al momento) y pulsa Guardar en su fila, o «Guardar todos» para guardarlos de golpe: se envía al cuadro general con su fecha de cobro. Puedes cambiar la fecha de cobro de cada chatter con el calendario de su fila: el bono se mueve solo al pago de esa fecha (si no hay pago ese día, se crea uno).</p>
     </Panel>
   )
 }

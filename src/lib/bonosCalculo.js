@@ -111,6 +111,25 @@ export function calcularPlan(plan, datos) {
 }
 
 const fmtValor = (campo, v) => (campo?.tipo === 'dinero' ? money(v) : String(num(v)))
+// Por qué un chatter NO cobra el bono con esos datos: para cada regla, qué condiciones no se cumplen y cuánto falta.
+// Devuelve [{ regla: 'Regla 1', faltas: ['Facturado ($) $320.00 de $500.00 (faltan $180.00)'] }]. Vacío si alguna regla ya se cumple.
+export function explicarNoCumple(plan, datos) {
+  const campos = camposDePlan(plan)
+  const out = []
+  reglasDePlan(plan).forEach((r, i) => {
+    const conds = (r.condiciones || []).filter(condicionValida)
+    const faltas = conds.filter((c) => !cumple(c, datos)).map((c) => {
+      const campo = campos.find((x) => x.id === c.campo)
+      const nom = campo?.nombre || c.campo
+      const x = num(datos?.[c.campo]); const a = num(c.valor)
+      if (c.op === '>=') return `${nom}: ${fmtValor(campo, x)} de ${fmtValor(campo, a)} (faltan ${fmtValor(campo, Math.round((a - x) * 100) / 100)})`
+      if (c.op === '>') return `${nom}: ${fmtValor(campo, x)}; tiene que superar ${fmtValor(campo, a)}`
+      return `${textoCondicion(c, campos)} (tiene ${fmtValor(campo, x)})`
+    })
+    if (faltas.length) out.push({ regla: (r.nombre || '').trim() || `Regla ${i + 1}`, faltas })
+  })
+  return out
+}
 export function textoCondicion(c, campos) {
   const campo = campos.find((x) => x.id === c.campo)
   const op = { '>=': '≥', '>': '>', '<=': '≤', '<': '<', '=': '=', '!=': '≠' }[c.op]
