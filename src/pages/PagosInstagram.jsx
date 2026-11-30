@@ -22,7 +22,7 @@ const PALETA = ['#FF9900', '#4A86E8', '#6AA84F', '#A64D79', '#E06666', '#46BDC6'
 const textoSobre = (hex) => { const h = (hex || '#FF9900').replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16); const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111' : '#fff' }
 const COL_FECHA = 190
 const COL_CUENTA = 200
-const COLS_DINERO = [['Pago por día', 100], ['Pago por cuenta mensual', 120], ['Bonos', 100], ['Adelanto', 100], ['Penalización', 110], ['Deuda', 100], ['Notas', 260], ['Cuantía próximo pago', 140], ['Estado', 120], ['', 44]]
+const COLS_DINERO = [['Pago por día', 110], ['Pago por cuenta mensual', 150], ['Bonos', 120], ['Adelanto', 120], ['Penalización', 130], ['Deuda', 120], ['Notas', 260], ['Cuantía próximo pago', 160], ['Estado', 120], ['', 44]]
 const ESTILO_SCROLL = `.ig-scroll{scrollbar-width:auto;scrollbar-color:var(--text-muted) var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar{width:14px;height:14px}
 .ig-scroll::-webkit-scrollbar-track{background:var(--panel-alt)}
@@ -39,7 +39,7 @@ function leerNumero(texto) {
 }
 
 // Celda editable: guarda al salir de ella (o al pulsar Intro)
-function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', align, ...rest }) {
+function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', align, dinero = false, negativo = false, ...rest }) {
   const [txt, setTxt] = useState(fmtN(valor))
   const [editando, setEditando] = useState(false)
   const temporizador = useRef(null)
@@ -47,8 +47,9 @@ function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', ali
   const confirmar = () => {
     setEditando(false)
     if (tipo === 'num') {
-      const v = leerNumero(txt)
+      let v = leerNumero(txt)
       if (v === undefined) { setTxt(fmtN(valor)); return }
+      if (negativo && v != null) v = v === 0 ? 0 : -Math.abs(v) // penalizaciones y deudas: siempre en negativo
       setTxt(fmtN(v))
       if ((v ?? null) !== (valor ?? null)) onGuardar(v)
     } else if (tipo === 'date') {
@@ -56,16 +57,29 @@ function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', ali
       if (v !== (valor || null)) onGuardar(v)
     } else if (txt !== (valor ?? '')) onGuardar(txt)
   }
-  return (
+  // Campos numéricos: no admiten letras (solo cifras y un punto decimal; el «-» solo en los que son siempre negativos)
+  const limpiar = (t) => {
+    let v = String(t).replace(',', '.').replace(negativo ? /[^0-9.\-]/g : /[^0-9.]/g, '')
+    v = (negativo && v.startsWith('-') ? '-' : '') + v.replace(/-/g, '')
+    const i = v.indexOf('.'); if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '')
+    return v
+  }
+  const input = (
     <input type={tipo === 'date' ? 'date' : 'text'} inputMode={tipo === 'num' ? 'decimal' : undefined} value={txt}
       onChange={(e) => {
-        setEditando(true); setTxt(e.target.value)
+        setEditando(true); setTxt(tipo === 'num' ? limpiar(e.target.value) : e.target.value)
         if (tipo === 'date') { const v = e.target.value || null; clearTimeout(temporizador.current); temporizador.current = setTimeout(() => { setEditando(false); if (v !== (valor || null)) onGuardar(v) }, 700) }
       }}
       onBlur={() => (tipo === 'date' ? undefined : confirmar())}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
-      className={'rounded px-1.5 py-1 text-sm tabular-nums ' + className}
-      style={{ width: ancho, background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', textAlign: align }} {...rest} />
+      className={'rounded py-1 text-sm tabular-nums ' + (dinero ? 'px-1 flex-1 min-w-0 ' : 'px-1.5 ') + className}
+      style={dinero ? { background: 'transparent', border: 'none', outline: 'none', color: negativo && Number(valor) < 0 ? 'var(--danger)' : 'var(--text)', textAlign: align } : { width: ancho, background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', textAlign: align }} {...rest} />
+  )
+  if (!dinero) return input
+  return (
+    <div className="flex items-center rounded pl-2" style={{ width: ancho, background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+      <span className="text-sm" style={{ color: negativo ? 'var(--danger)' : 'var(--text-muted)' }}>$</span>{input}
+    </div>
   )
 }
 
@@ -179,7 +193,7 @@ const normCuentas = (c) => (Array.isArray(c) ? c : []).map((x) => ({ cuenta_id: 
 const sinVaciasFinales = (l) => { const r = [...l]; while (r.length && !r[r.length - 1].cuenta_id && !r[r.length - 1].nombre && !r[r.length - 1].manual && r[r.length - 1].dias == null) r.pop(); return r }
 const pagoPorDia = (f) => (Number(f.pago_cuenta) || 0) / 2 / 12
 // «Cuantía próximo pago» = Σ(días de cada cuenta × pago por día) + bonos + adelanto + penalización + deuda
-const cuantia = (f) => r2(normCuentas(f.cuentas).reduce((s, c) => s + (Number(c.dias) || 0), 0) * pagoPorDia(f) + (Number(f.bonos) || 0) + (Number(f.adelanto) || 0) + (Number(f.penalizacion) || 0) + (Number(f.deuda) || 0))
+const cuantia = (f) => r2(normCuentas(f.cuentas).reduce((s, c) => s + (Number(c.dias) || 0), 0) * pagoPorDia(f) + (Number(f.bonos) || 0) + (Number(f.adelanto) || 0) + -Math.abs(Number(f.penalizacion) || 0) - Math.abs(Number(f.deuda) || 0))
 
 function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetodos, filas, setPersonas, setFilas, setMsg, onBorrada }) {
   async function guardarPersona(campos) {
@@ -231,6 +245,7 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
 
   // De más reciente a más antigua; las filas sin fecha van al final
   const filasOrd = useMemo(() => [...filas].sort((a, b) => (a.fecha_pago && b.fecha_pago ? b.fecha_pago.localeCompare(a.fecha_pago) || b.orden - a.orden : a.fecha_pago ? -1 : b.fecha_pago ? 1 : b.orden - a.orden)), [filas])
+  const [desglose, setDesglose] = useState(null) // fila cuyo desglose de pago se está viendo
   const maxCuentas = Math.max(1, ...filas.map((f) => normCuentas(f.cuentas).length))
   // barra de desplazamiento horizontal también arriba de la tabla (sincronizada con la de abajo)
   const barraArriba = useRef(null), cuerpo = useRef(null), tablaRef = useRef(null), sincro = useRef(false)
@@ -288,6 +303,7 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
         </div>
       </Panel>
 
+      {desglose && <DesglosePagoIG persona={persona} fila={filas.find((x) => x.id === desglose.id) || desglose} cuentasIG={cuentasIG} color={miColor} onCerrar={() => setDesglose(null)} />}
       <FormasDePago persona={persona} metodos={metodos} setMetodos={setMetodos} setMsg={setMsg} />
 
       <Panel className="p-0 overflow-hidden">
@@ -335,7 +351,7 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
                         </td>
                       )
                     })}
-                    {COLS_DINERO.map((c, i) => <td key={i} className="px-3 py-2 text-xs font-medium" style={{ ...thc, borderTop: '4px solid var(--bg, #000)' }}>{c[0]}</td>)}
+                    {COLS_DINERO.map((c, i) => <td key={i} className="px-3 py-2 text-xs font-medium" style={{ ...thc, whiteSpace: 'normal', lineHeight: 1.25, verticalAlign: 'middle', borderTop: '4px solid var(--bg, #000)' }}>{c[0]}</td>)}
                   </tr>,
                   <tr key={f.id} data-ig-fila={f.id}>
                     <td className="px-3 py-2.5 align-top" style={{ position: 'sticky', left: 0, zIndex: 2, background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
@@ -346,13 +362,16 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
                       ? <td key={i} className="px-3 py-2.5" style={{ background: bandaC, borderLeft: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}><div className="flex items-center gap-2"><Celda valor={cs[i].dias} onGuardar={(v) => cambiarCuenta(f, i, { dias: v })} ancho="100%" data-ig-dias /><span className="text-xs" style={lbl}>días</span></div></td>
                       : <td key={i} style={{ borderBottom: '1px solid var(--border)' }} />))}
                     <td className="px-3 py-2.5 tabular-nums" style={{ ...lbl, borderBottom: '1px solid var(--border)' }} data-ig-pago-dia>{money(pagoPorDia(f))}</td>
-                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.pago_cuenta} onGuardar={(v) => guardarFila(f, { pago_cuenta: v })} ancho="100%" data-ig-pago-cuenta /></td>
-                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.bonos} onGuardar={(v) => guardarFila(f, { bonos: v })} ancho="100%" data-ig-bonos /></td>
-                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.adelanto} onGuardar={(v) => guardarFila(f, { adelanto: v })} ancho="100%" data-ig-adelanto /></td>
-                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.penalizacion} onGuardar={(v) => guardarFila(f, { penalizacion: v })} ancho="100%" data-ig-penalizacion /></td>
-                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.deuda} onGuardar={(v) => guardarFila(f, { deuda: v })} ancho="100%" data-ig-deuda /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda dinero valor={f.pago_cuenta} onGuardar={(v) => guardarFila(f, { pago_cuenta: v })} ancho="100%" data-ig-pago-cuenta /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda dinero valor={f.bonos} onGuardar={(v) => guardarFila(f, { bonos: v })} ancho="100%" data-ig-bonos /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda dinero valor={f.adelanto} onGuardar={(v) => guardarFila(f, { adelanto: v })} ancho="100%" data-ig-adelanto /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda dinero negativo valor={f.penalizacion} onGuardar={(v) => guardarFila(f, { penalizacion: v })} ancho="100%" data-ig-penalizacion /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda dinero negativo valor={f.deuda} onGuardar={(v) => guardarFila(f, { deuda: v })} ancho="100%" data-ig-deuda /></td>
                     <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda tipo="text" valor={f.notas} onGuardar={(v) => guardarFila(f, { notas: v })} ancho="100%" data-ig-notas /></td>
-                    <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap" style={{ borderBottom: '1px solid var(--border)' }} data-ig-cuantia>{money(cuantia(f))}</td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}>
+                      <div className="tabular-nums font-semibold gold-text whitespace-nowrap" data-ig-cuantia>{money(cuantia(f))}</div>
+                      <button onClick={() => setDesglose(f)} data-ig-desglose className="mt-1 text-[11px] rounded px-2 py-0.5" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Ver desglose</button>
+                    </td>
                     <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}>
                       <select value={est} data-ig-estado onChange={(e) => guardarFila(f, { estado: e.target.value })} className="rounded px-2 py-1 text-xs w-full"
                         style={{ background: est === 'Pagado' ? 'color-mix(in srgb, var(--success) 15%, transparent)' : est === 'Pendiente' ? 'color-mix(in srgb, var(--gold) 18%, transparent)' : 'var(--panel-alt)', border: '1px solid var(--border)', color: est === 'Pagado' ? 'var(--success)' : est === 'Pendiente' ? 'var(--gold)' : 'var(--text)' }}>
@@ -371,6 +390,50 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
         <Button onClick={añadirFila} data-ig-add-fila>+ Añadir fila</Button>
         <span className="text-xs" style={lbl}>Pago por día = (pago por cuenta mensual ÷ 2) ÷ 12 · Cuantía = Σ(días × pago por día) + bonos + adelanto + penalización + deuda · en penalización/deuda escribe negativo para restar.</span>
         {pendiente > 0 && <span className="ml-auto text-sm">Marcado «Pendiente»: <strong className="gold-text tabular-nums" data-ig-pendiente>{money(pendiente)}</strong></span>}
+      </div>
+    </div>
+  )
+}
+
+// =====================================================================================
+// Desglose del pago total de una fila (qué suma cada parte)
+// =====================================================================================
+function DesglosePagoIG({ persona, fila, cuentasIG, color, onCerrar }) {
+  const cs = normCuentas(fila.cuentas)
+  const k = pagoPorDia(fila)
+  const nombreCuenta = (c) => { const r = cuentasIG.find((x) => x.id === c.cuenta_id); return c.cuenta_id && r ? '@' + r.username : c.nombre ? '@' + c.nombre : 'Cuenta sin asignar' }
+  const dias = cs.reduce((t, c) => t + (Number(c.dias) || 0), 0)
+  const base = r2(dias * k)
+  const pen = -Math.abs(Number(fila.penalizacion) || 0), deu = -Math.abs(Number(fila.deuda) || 0)
+  const fila2 = (etq, v, extra) => (
+    <div className="flex items-baseline justify-between py-1.5" style={{ borderTop: '1px solid var(--border)' }}>
+      <span className="text-sm">{etq}{extra && <span className="text-xs ml-2" style={lbl}>{extra}</span>}</span>
+      <span className="tabular-nums text-sm" style={{ color: v < 0 ? 'var(--danger)' : 'var(--text)' }}>{money(v)}</span>
+    </div>
+  )
+  return (
+    <div onClick={onCerrar} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.75)' }} data-ig-desglose-modal>
+      <div className="rounded-lg overflow-hidden" style={{ background: 'var(--panel)', border: '1px solid var(--border)', width: 'min(96vw, 520px)', maxHeight: '94vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+        <div className="px-4 py-3" style={{ background: color, color: textoSobre(color) }}>
+          <p className="text-sm font-semibold">Desglose del pago · {persona.nombre}</p>
+          <p className="text-xs opacity-90">{fila.fecha_pago ? 'Fecha de pago ' + fila.fecha_pago.split('-').reverse().join('/') : 'Sin fecha de pago'}{fila.estado ? ' · ' + fila.estado : ''}</p>
+        </div>
+        <div className="p-4">
+          <p className="text-xs mb-2" style={lbl}>Pago por cuenta mensual {money(Number(fila.pago_cuenta) || 0)} → por día {money(k)} <span>((mensual ÷ 2) ÷ 12)</span></p>
+          {cs.length === 0 && <p className="text-sm" style={lbl}>Esta fila no tiene cuentas.</p>}
+          {cs.map((c, i) => fila2(nombreCuenta(c), r2((Number(c.dias) || 0) * k), `${Number(c.dias) || 0} días × ${money(k)}`))}
+          {fila2('Subtotal por cuentas', base, `${dias} días en total`)}
+          {fila2('Bonos', Number(fila.bonos) || 0)}
+          {fila2('Adelanto', Number(fila.adelanto) || 0)}
+          {fila2('Penalización', pen)}
+          {fila2('Deuda', deu)}
+          <div className="flex items-baseline justify-between pt-2 mt-1" style={{ borderTop: '2px solid var(--border)' }}>
+            <span className="text-sm font-semibold">Total a pagar</span>
+            <strong className="tabular-nums text-lg gold-text" data-ig-desglose-total>{money(cuantia(fila))}</strong>
+          </div>
+          {fila.notas && <p className="text-xs mt-3" style={lbl}>Notas: {fila.notas}</p>}
+          <div className="mt-4 text-center"><Button variant="ghost" onClick={onCerrar}>Cerrar</Button></div>
+        </div>
       </div>
     </div>
   )
