@@ -43,7 +43,7 @@ const sumaDias = (iso, n) => { const m = String(iso || '').match(/^(\d{4})-(\d{2
 export const textoPeriodo = (p) => (p?.periodo_desde && p?.periodo_hasta ? `${deIso(p.periodo_desde)} al ${deIso(p.periodo_hasta)}` : p?.periodo_desde ? `desde el ${deIso(p.periodo_desde)}` : p?.periodo_hasta ? `hasta el ${deIso(p.periodo_hasta)}` : '')
 const perPayload = (e) => ('periodo_desde' in e ? { periodo_desde: e.periodo_desde || null, periodo_hasta: e.periodo_hasta || null } : {})
 const tituloHoy = () => new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
-const ESTADOS = { borrador: ['Borrador', 'var(--gold)'], guardada: ['Completa', 'var(--text-muted)'] }
+const ESTADOS = { borrador: ['Borrador', 'var(--gold)'], proceso: ['En proceso', 'var(--gold)'], completa: ['Completa', 'var(--success)'], guardada: ['En proceso', 'var(--gold)'] }
 
 // Qué le falta a una planificación para estar completa: cada reel necesita su origen (enlace o idea original), gancho y texto
 const faltantesPlan = (dias) => {
@@ -60,7 +60,7 @@ const faltantesPlan = (dias) => {
   if (!total) out.push('No tiene ningún reel')
   return out
 }
-const avisoIncompleta = (falt) => `Esta planificación NO está completa:\n\n${falt.slice(0, 8).join('\n')}${falt.length > 8 ? `\n… y ${falt.length - 8} más` : ''}\n\n¿Seguro que quieres guardarla como completa?`
+const avisoIncompleta = (falt) => `Esta planificación NO está completa:\n\n${falt.slice(0, 8).join('\n')}${falt.length > 8 ? `\n… y ${falt.length - 8} más` : ''}\n\n¿Seguro que quieres guardarla así?`
 
 // ---- Texto listo para copiar y pegar a la chica ----
 function bloqueReel(r) {
@@ -119,7 +119,7 @@ export default function IGPlans() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [guardando, setGuardando] = useState(false)
-  const [vista, setVista] = useState('planes') // planes | borradores
+  const [vista, setVista] = useState('proceso') // proceso | planes (completas) | borradores
   const [equipo, setEquipo] = useState([])
   const [todosNombres, setTodosNombres] = useState({})
   const [toast, setToast] = useState('')
@@ -161,19 +161,36 @@ export default function IGPlans() {
   const usuarioDe = (id) => cuenta(id)?.username || ''
   const nombreDe = (id) => equipo.find((x) => x.id === id)?.full_name || todosNombres[id] || '—'
   const modeloDe = (accountId) => cuenta(accountId)?.model_id || 'sin'
+  // Estado real de una planificación guardada: «En proceso» hasta que la modelo marque TODOS sus reels como hechos; entonces pasa a «Completa»
+  // (también si ya está marcada como hecha). Un borrador sigue siendo borrador.
+  const estadoPlan = (p) => {
+    if (!p || p.estado === 'borrador') return 'borrador'
+    const total = (p.dias || []).reduce((a, d) => a + (d.reels?.length || 0), 0)
+    return p.hecha_at || (total > 0 && (hechosPlan[p.id] || 0) >= total) ? 'completa' : 'proceso'
+  }
   const delFiltro = useMemo(() => planes.filter((p) => (filtro === 'todas' || p.account_id === filtro) && (filtroModelo === 'todas' || modeloDe(p.account_id) === filtroModelo)), [planes, filtro, filtroModelo, cuentas])
   // Modelos con sus planificaciones (en la pestaña que estás viendo), para el desplegable de «Modelo»
   const modelosOpc = useMemo(() => {
     const m = new Map()
     cuentas.forEach((c) => { const id = c.model_id || 'sin'; if (!m.has(id)) m.set(id, c.models?.stage_name || 'Sin modelo') })
-    const cuenta0 = (p) => (esAsistente ? p.estado !== 'borrador' && p.enviado_at : vista === 'planes' ? p.estado !== 'borrador' : p.estado === 'borrador')
+    const cuenta0 = (p) => (esAsistente ? p.estado !== 'borrador' && p.enviado_at && estadoPlan(p) === (vista === 'planes' ? 'completa' : 'proceso') : vista === 'borradores' ? p.estado === 'borrador' : estadoPlan(p) === (vista === 'planes' ? 'completa' : 'proceso'))
     const n = {}
     planes.filter(cuenta0).forEach((p) => { const id = modeloDe(p.account_id); n[id] = (n[id] || 0) + 1 })
     return [...m.entries()].sort((a, b) => (a[0] === 'sin') - (b[0] === 'sin') || String(a[1]).localeCompare(String(b[1]), 'es')).map(([id, nombre]) => ({ id, nombre, n: n[id] || 0 }))
-  }, [cuentas, planes, vista, esAsistente])
+  }, [cuentas, planes, vista, esAsistente, hechosPlan]) // eslint-disable-line
   const cuentasDelModelo = filtroModelo === 'todas' ? cuentas : cuentas.filter((c) => (c.model_id || 'sin') === filtroModelo)
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
+  const enProceso = visibles.filter((p) => estadoPlan(p) === 'proceso')
+  const completas = visibles.filter((p) => estadoPlan(p) === 'completa')
+  const listaVista = vista === 'borradores' ? borradores : vista === 'planes' ? completas : enProceso
+  // Un enlace «?ver=…» abre la pestaña donde está esa planificación (mientras no hayas cambiado de pestaña tú)
+  const tocoPestana = useRef(false)
+  useEffect(() => {
+    const id = params.get('ver'); if (!id || tocoPestana.current) return
+    const pl = planes.find((x) => x.id === id); if (!pl) return
+    const e = estadoPlan(pl); setVista(e === 'borrador' ? 'borradores' : e === 'completa' ? 'planes' : 'proceso')
+  }, [planes, hechosPlan]) // eslint-disable-line
   const texto = useMemo(() => (ed ? textoPlan(ed, usuarioDe(ed.account_id) || 'cuenta') : ''), [ed, cuentas])
   const totalReels = (p) => (p.dias || []).reduce((a, d) => a + (d.reels?.length || 0), 0)
 
@@ -377,7 +394,7 @@ export default function IGPlans() {
     baseRef.current = instantanea({ ...ed, titulo: data.titulo }); setAuto({ estado: '', hora: '' })
     limpiarPendientes()
     setEd((e) => ({ ...e, id: data.id, titulo: data.titulo, estado: data.estado, created_at: data.created_at }))
-    setMsg(destino === 'borrador' ? 'Guardada como borrador.' : 'Guardada como completa.')
+    setMsg(destino === 'borrador' ? 'Guardada como borrador.' : 'Guardada: queda «En proceso» hasta que la modelo marque todos sus reels como hechos.')
     cargar()
   }
   // Marca manual de «ya la he enviado»: solo deja constancia en esta pantalla, no envía nada a ningún sitio
@@ -409,7 +426,7 @@ export default function IGPlans() {
     const { error } = await supabase.from('ig_plans').update({ estado: 'guardada' }).eq('id', p.id)
     if (error) { alert('No se pudo pasar a completas.'); return }
     if (ed?.id === p.id) setEd((e) => ({ ...e, estado: 'guardada' }))
-    setToast('✓ Pasada a Completas'); setTimeout(() => setToast(''), 3500)
+    setToast('✓ Pasada a En proceso'); setTimeout(() => setToast(''), 3500)
     cargar(true)
   }
   async function quitarHecha(p) {
@@ -484,7 +501,7 @@ export default function IGPlans() {
                 </div>
                 <div className="sm:col-span-2 text-xs flex flex-wrap items-center gap-x-4 gap-y-1" style={{ color: 'var(--text-muted)' }}>
                   <span>{ed.created_at ? `Creada el ${fmtExacta(ed.created_at)}` : 'Se registra quién la crea y la hora exacta al guardar'}</span>
-                  <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--panel-alt)', color: ESTADOS[ed.estado]?.[1] }}>{ESTADOS[ed.estado]?.[0] || ed.estado}</span>
+                  <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--panel-alt)', color: (ESTADOS[estadoPlan(planes.find((x) => x.id === ed.id) || ed)] || ESTADOS.proceso)[1] }}>{(ESTADOS[estadoPlan(planes.find((x) => x.id === ed.id) || ed)] || ESTADOS.proceso)[0]}</span>
                 </div>
               </div>
               <div className="mb-3">
@@ -591,7 +608,7 @@ export default function IGPlans() {
               {err && <p className="text-sm mt-3" style={{ color: 'var(--danger)' }}>{err}</p>}
               {msg && <p className="text-sm mt-3" style={{ color: 'var(--success)' }}>{msg}</p>}
               <div className="flex flex-wrap gap-2 mt-4">
-                <Button onClick={() => guardar('guardada')} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar como completa'}</Button>
+                <Button onClick={() => guardar('guardada')} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar planificación'}</Button>
                 <Button variant="ghost" onClick={() => guardar('borrador')} disabled={guardando}>Guardar como borrador</Button>
                 <Button variant="ghost" onClick={volver}>Cerrar</Button>
               </div>
@@ -606,9 +623,9 @@ export default function IGPlans() {
       <Panel className="p-5">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <div className="flex gap-2">
-            {[['planes', `Completas (${visibles.length})`], ...(esAsistente ? [] : [['borradores', `Borradores (${borradores.length})`]])].map(([id, label]) => (
+            {[['proceso', `En proceso (${enProceso.length})`], ['planes', `Completas (${completas.length})`], ...(esAsistente ? [] : [['borradores', `Borradores (${borradores.length})`]])].map(([id, label]) => (
               <button
-                key={id} onClick={() => setVista(id)} className="px-3 py-1.5 rounded-full text-sm"
+                key={id} onClick={() => { tocoPestana.current = true; setVista(id) }} className="px-3 py-1.5 rounded-full text-sm"
                 style={{ background: vista === id ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `1px solid ${vista === id ? 'var(--accent)' : 'var(--border)'}`, color: vista === id ? 'var(--accent)' : 'var(--text)' }}
               >{label}</button>
             ))}
@@ -630,9 +647,9 @@ export default function IGPlans() {
         </div>
         {loading ? (
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
-        ) : (vista === 'planes' ? visibles : borradores).length === 0 ? (
+        ) : listaVista.length === 0 ? (
           <p className="text-sm text-center py-6" style={{ color: 'var(--text-muted)' }}>
-            {vista === 'planes' ? (esAsistente ? 'Todavía no hay planificaciones enviadas. Cuando el equipo envíe una a la modelo, aparecerá aquí.' : 'Todavía no hay planificaciones completas. Pulsa «Nueva planificación» o pasa un borrador a completas.') : 'No hay borradores. Usa «Guardar como borrador» en una planificación para dejarla pendiente de revisar.'}
+            {vista === 'planes' ? 'Todavía no hay planificaciones completas. Una planificación pasa a Completas cuando la modelo marca todos sus reels como hechos.' : vista === 'proceso' ? (esAsistente ? 'Todavía no hay planificaciones enviadas en proceso. Cuando el equipo envíe una a la modelo, aparecerá aquí.' : 'No hay planificaciones en proceso. Pulsa «Nueva planificación» o pasa un borrador a En proceso.') : 'No hay borradores. Usa «Guardar como borrador» en una planificación para dejarla pendiente de revisar.'}
           </p>
         ) : (
           <ScrollSuperior altoMax="calc(100vh - 260px)">
@@ -643,8 +660,8 @@ export default function IGPlans() {
                 </tr>
               </thead>
               <tbody>
-                {(vista === 'planes' ? visibles : borradores).map((p, idx, arr) => {
-                  const est = ESTADOS[p.estado] || ESTADOS.guardada
+                {listaVista.map((p, idx, arr) => {
+                  const est = ESTADOS[estadoPlan(p)] || ESTADOS.proceso
                   const sem = semanaDe(p.created_at)
                   const nuevaSemana = idx === 0 || semanaDe(arr[idx - 1].created_at).clave !== sem.clave
                   return (
@@ -688,7 +705,7 @@ export default function IGPlans() {
                       <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{plural((p.dias || []).length, 'día', 'días')} · {plural(totalReels(p), 'reel', 'reels')}{videosDe(p.dias).length > 0 && <span> · 🎞 {plural(videosDe(p.dias).length, 'video', 'videos')}</span>}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap cursor-default" onClick={(e) => e.stopPropagation()}>
                         <button className="text-xs underline mr-3" onClick={() => { navigator.clipboard.writeText(linkDe(p.id)).catch(() => {}); alert('Link copiado.') }}>🔗 Copiar link</button>
-                        {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3" data-pasar-completa style={{ color: 'var(--success)' }} onClick={() => pasarACompleta(p)} title="Pasar esta planificación a Completas">✔ Pasar a completas</button>}
+                        {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3" data-pasar-completa style={{ color: 'var(--success)' }} onClick={() => pasarACompleta(p)} title="Sacarla de borradores: queda En proceso hasta que la modelo marque todos sus reels">✔ Pasar a En proceso</button>}
                         {esAsistente ? (
                           <button className="text-xs underline mr-3" onClick={() => alternar(p.id)}>{abiertos.has(p.id) ? 'Ocultar' : 'Ver planificación'}</button>
                         ) : (<>
