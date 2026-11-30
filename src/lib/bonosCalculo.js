@@ -47,6 +47,12 @@ export function camposDePlan(plan) {
   const c = Array.isArray(plan?.campos) ? plan.campos.filter((x) => x && x.id) : []
   return c.length ? c : [CAMPO_FACTURADO]
 }
+// ¿Este bono decide el «chatter del mes»? Si el admin lo ha marcado/desmarcado a mano manda eso; si no (null), se detecta
+// solo: bono mensual cuyo nombre incluye «individual» (por ejemplo «Individual mensual»).
+export function esBonoChatterDelMes(plan) {
+  if (plan?.chatter_del_mes === true || plan?.chatter_del_mes === false) return plan.chatter_del_mes
+  return plan?.periodicidad === 'mensual' && /individual/i.test(plan?.nombre || '')
+}
 export const primerCampoDinero = (campos) => (campos.find((c) => c.tipo === 'dinero') || campos[0] || CAMPO_FACTURADO).id
 
 // Los bonos creados con escalones (lote 93) se leen como reglas: de mayor a menor, se paga la primera que se cumpla

@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { num, fmtNum } from '../lib/numeros'
 import {
   OPERADORES, TIPOS_PAGO, CAMPO_FACTURADO, camposDePlan, reglasDePlan, modoDePlan, primerCampoDinero, condicionValida,
-  calcularPlan, explicarNoCumple, textoRegla, resumenPlan, periodosBono, fechaPagoPeriodo, sumarBonoAPago, restarBonoDePago,
+  calcularPlan, explicarNoCumple, esBonoChatterDelMes, textoRegla, resumenPlan, periodosBono, fechaPagoPeriodo, sumarBonoAPago, restarBonoDePago,
 } from '../lib/bonosCalculo'
 import { Panel, Button, Input } from './ui'
 import MoneyInput from './MoneyInput'
@@ -20,7 +20,7 @@ const slug = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-
 
 const condVacia = (campo) => ({ campo, op: '>=', valor: '', valor2: '' })
 const reglaVacia = (campo) => ({ id: uid(), nombre: '', union: 'y', condiciones: [condVacia(campo)], pago: { tipo: 'fijo', valor: '', campo, desde: '', cada: '' } })
-const PLAN_VACIO = () => ({ id: null, nombre: '', periodicidad: 'quincenal', campos: [{ ...CAMPO_FACTURADO }], reglas: [reglaVacia('facturado')], modo_reglas: 'primera', tope: '', dia_pago_1: 16, dia_pago_2: 1, cuentas: null, nota: '' })
+const PLAN_VACIO = () => ({ id: null, nombre: '', periodicidad: 'quincenal', campos: [{ ...CAMPO_FACTURADO }], reglas: [reglaVacia('facturado')], modo_reglas: 'primera', tope: '', dia_pago_1: 16, dia_pago_2: 1, cuentas: null, nota: '', chatter_del_mes: null })
 
 // Convierte un bono guardado (incluidos los de escalones del lote 93) en el estado editable del formulario
 function formDePlan(p) {
@@ -92,11 +92,14 @@ export default function BonosCalculados({ area = 'chatting', cuentas, bonos, pag
       dia_pago_1: Math.min(31, Math.max(1, Math.round(num(form.dia_pago_1)) || 1)), dia_pago_2: Math.min(31, Math.max(1, Math.round(num(form.dia_pago_2)) || 1)),
       cuentas: form.cuentas && form.cuentas.length ? form.cuentas : null, nota: form.nota?.trim() || null,
     }
-    const r = form.id
-      ? await supabase.from('bonus_plans').update(payload).eq('id', form.id)
-      : await supabase.from('bonus_plans').insert([{ ...payload, created_by: profile?.id || null }])
+    const guardar = (pl) => (form.id
+      ? supabase.from('bonus_plans').update(pl).eq('id', form.id)
+      : supabase.from('bonus_plans').insert([{ ...pl, created_by: profile?.id || null }]))
+    let r = await guardar({ ...payload, chatter_del_mes: form.chatter_del_mes === true || form.chatter_del_mes === false ? form.chatter_del_mes : null })
+    let sinColumna = false
+    if (r.error && /chatter_del_mes/.test(r.error.message || '')) { sinColumna = true; r = await guardar(payload) } // sin la migración 160 no existe la columna: se guarda igualmente
     if (r.error) { setErr(errMig(r.error.message)); return }
-    setForm(null); setMsg(form.id ? 'Bono actualizado. Los cálculos ya guardados no cambian hasta que vuelvas a guardar los datos de cada chatter.' : '✓ Bono creado.')
+    setForm(null); setMsg((form.id ? 'Bono actualizado. Los cálculos ya guardados no cambian hasta que vuelvas a guardar los datos de cada chatter.' : '✓ Bono creado.') + (sinColumna && form.chatter_del_mes !== null ? ' La opción del chatter del mes no se ha podido guardar: ejecuta la migración 160 en Supabase.' : ''))
     await cargar()
   }
 
@@ -234,6 +237,11 @@ function FormPlan({ form, setForm, cuentas, onSubmit, onCancel }) {
             </div>
           </div>
         </div>
+
+        <label className="flex items-start gap-2 mb-5 text-sm cursor-pointer" data-opcion-chatter-del-mes>
+          <input type="checkbox" className="mt-1" checked={esBonoChatterDelMes(form)} onChange={(e) => set('chatter_del_mes', e.target.checked)} />
+          <span>🏆 Usar este bono para decidir el <strong>chatter del mes</strong><span className="block text-xs" style={lbl}>Gana quien más facture (el primer dato en dinero). Se calcula solo al escribir las cantidades. Los marcados como «No aplica» no entran en la carrera.</span></span>
+        </label>
 
         <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--accent)' }}>1 · Datos que vas a escribir de cada chatter</p>
         <p className="text-xs mb-2" style={lbl}>Lo que necesites para decidir el bono: lo facturado, horas trabajadas, ventas de PPV, mensajes… Cada dato será una columna en la tabla de cálculo.</p>
@@ -414,6 +422,16 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
   }
 
   const totalPeriodo = filas.reduce((t, c) => t + (calcDe(c.id)?.monto || 0), 0)
+  // ---- chatter del mes (o «más facturó» si el bono es quincenal): gana quien más factura con lo escrito en la tabla
+  const hayCarrera = esBonoChatterDelMes(plan)
+  const campoDinero = primerCampoDinero(campos)
+  const ranking = hayCarrera
+    ? filas.map((c) => { const v = valores(c); return { c, x: v.noAplica ? 0 : num(v.datos[campoDinero]) } }).filter((r) => r.x > 0).sort((a, b) => b.x - a.x)
+    : []
+  const mejor = ranking.length ? ranking[0].x : 0
+  const ganadores = ranking.filter((r) => r.x === mejor)
+  const posDe = (cid) => { const r = ranking.find((q) => q.c.id === cid); return r ? 1 + ranking.filter((q) => q.x > r.x).length : 0 }
+  const tituloCarrera = plan.periodicidad === 'mensual' ? 'Chatter del mes' : 'Más facturó del periodo'
   const th = (t) => <th key={t} className="px-3 py-2 text-left text-xs font-medium whitespace-nowrap" style={lbl}>{t}</th>
   const cabeceras = ['Chatter', ...campos.map((k) => k.nombre), 'Reglas cumplidas', 'Bono', 'Fecha de cobro', 'No aplica', 'Estado']
 
@@ -439,6 +457,16 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
         <Button data-guardar-todos disabled={!cambiadas.length || guardandoTodos} onClick={guardarTodos}>{guardandoTodos ? '⏳ Guardando…' : cambiadas.length ? `💾 Guardar todos (${cambiadas.length})` : '💾 Guardar todos'}</Button>
         <span className="ml-auto text-sm" style={lbl}>Total de bonos de este periodo: <strong className="gold-text">{money(totalPeriodo)}</strong></span>
       </div>
+      {hayCarrera && (
+        <div className="mx-4 mb-3 rounded-lg px-4 py-3" data-chatter-del-mes style={{ background: 'color-mix(in srgb, var(--gold) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--gold) 45%, transparent)' }}>
+          {ranking.length === 0
+            ? <p className="text-sm" style={lbl}>🏆 {tituloCarrera}: escribe la facturación de cada chatter y aquí aparecerá quién gana.</p>
+            : <>
+                <p className="text-sm">🏆 <strong>{tituloCarrera}{ganadores.length > 1 ? ' (empate)' : ''}:</strong> <strong className="gold-text" data-ganador>{ganadores.map((g) => g.c.nombre).join(' y ')}</strong> con <strong className="gold-text">{money(mejor)}</strong> facturados</p>
+                {ranking.length > 1 && <p className="text-xs mt-1" style={lbl}>Clasificación: {ranking.slice(0, 5).map((r) => `${posDe(r.c.id)}º ${r.c.nombre} ${money(r.x)}`).join(' · ')}{ranking.length > 5 ? ` · …` : ''}</p>}
+              </>}
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{cabeceras.map(th)}</tr></thead>
@@ -463,8 +491,8 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
               const ponLocal = (patch) => setLocal((l) => ({ ...l, [c.id]: { ...(l[c.id] || {}), ...patch } }))
               const guardar = () => guardarFila(c, { ...v.datos, ...(local[c.id]?.datos || {}) }, local[c.id]?.fecha ?? v.fecha, v.noAplica, v.motivo)
               return (
-                <tr key={c.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td className="px-3 py-2 whitespace-nowrap">{c.nombre}</td>
+                <tr key={c.id} style={{ borderBottom: '1px solid var(--border)', background: hayCarrera && posDe(c.id) === 1 ? 'color-mix(in srgb, var(--gold) 10%, transparent)' : undefined }} data-fila-ganador={hayCarrera && posDe(c.id) === 1 ? '1' : undefined}>
+                  <td className="px-3 py-2 whitespace-nowrap">{hayCarrera && posDe(c.id) === 1 ? '🏆 ' : ''}{c.nombre}{hayCarrera && posDe(c.id) > 1 && <span className="text-xs ml-1.5" style={lbl}>{posDe(c.id)}º</span>}</td>
                   {campos.map((k) => (
                     <td key={k.id} className="px-3 py-2"><div className="w-36">
                       {k.tipo === 'dinero'
