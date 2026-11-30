@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { num, fmtNum } from '../lib/numeros'
 import {
   OPERADORES, TIPOS_PAGO, CAMPO_FACTURADO, camposDePlan, reglasDePlan, modoDePlan, primerCampoDinero, condicionValida,
-  calcularPlan, explicarNoCumple, esBonoChatterDelMes, textoRegla, resumenPlan, periodosBono, fechaPagoPeriodo, sumarBonoAPago, restarBonoDePago,
+  calcularPlan, explicarNoCumple, esBonoChatterDelMes, premioChatterDelMes, ganadoresCarrera, textoRegla, resumenPlan, periodosBono, fechaPagoPeriodo, sumarBonoAPago, restarBonoDePago,
 } from '../lib/bonosCalculo'
 import { Panel, Button, Input } from './ui'
 import MoneyInput from './MoneyInput'
@@ -12,6 +12,7 @@ import MoneyInput from './MoneyInput'
 const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(num(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtF = (iso) => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y.slice(2)}` }
 const lbl = { color: 'var(--text-muted)' }
+const r2 = (n) => Math.round(n * 100) / 100
 const selStyle = { background: 'var(--panel)', border: '1px solid var(--border)', color: 'var(--text)' }
 const FALTA_MIGRACION = 'Falta ejecutar las migraciones 86, 87 y 92 en Supabase (bonos con cálculo).'
 const errMig = (m) => (/bonus_plans|bonus_calculos|calculo_id|campos|reglas|modo_reglas|tope|datos|detalle|no_aplica|motivo/.test(m || '') ? FALTA_MIGRACION : m)
@@ -20,7 +21,7 @@ const slug = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-
 
 const condVacia = (campo) => ({ campo, op: '>=', valor: '', valor2: '' })
 const reglaVacia = (campo) => ({ id: uid(), nombre: '', union: 'y', condiciones: [condVacia(campo)], pago: { tipo: 'fijo', valor: '', campo, desde: '', cada: '' } })
-const PLAN_VACIO = () => ({ id: null, nombre: '', periodicidad: 'quincenal', campos: [{ ...CAMPO_FACTURADO }], reglas: [reglaVacia('facturado')], modo_reglas: 'primera', tope: '', dia_pago_1: 16, dia_pago_2: 1, cuentas: null, nota: '', chatter_del_mes: null })
+const PLAN_VACIO = () => ({ id: null, nombre: '', periodicidad: 'quincenal', campos: [{ ...CAMPO_FACTURADO }], reglas: [reglaVacia('facturado')], modo_reglas: 'primera', tope: '', dia_pago_1: 16, dia_pago_2: 1, cuentas: null, nota: '', chatter_del_mes: null, chatter_del_mes_premio: '' })
 
 // Convierte un bono guardado (incluidos los de escalones del lote 93) en el estado editable del formulario
 function formDePlan(p) {
@@ -95,11 +96,11 @@ export default function BonosCalculados({ area = 'chatting', cuentas, bonos, pag
     const guardar = (pl) => (form.id
       ? supabase.from('bonus_plans').update(pl).eq('id', form.id)
       : supabase.from('bonus_plans').insert([{ ...pl, created_by: profile?.id || null }]))
-    let r = await guardar({ ...payload, chatter_del_mes: form.chatter_del_mes === true || form.chatter_del_mes === false ? form.chatter_del_mes : null })
+    let r = await guardar({ ...payload, chatter_del_mes: form.chatter_del_mes === true || form.chatter_del_mes === false ? form.chatter_del_mes : null, chatter_del_mes_premio: num(form.chatter_del_mes_premio) > 0 ? num(form.chatter_del_mes_premio) : null })
     let sinColumna = false
     if (r.error && /chatter_del_mes/.test(r.error.message || '')) { sinColumna = true; r = await guardar(payload) } // sin la migración 160 no existe la columna: se guarda igualmente
     if (r.error) { setErr(errMig(r.error.message)); return }
-    setForm(null); setMsg((form.id ? 'Bono actualizado. Los cálculos ya guardados no cambian hasta que vuelvas a guardar los datos de cada chatter.' : '✓ Bono creado.') + (sinColumna && form.chatter_del_mes !== null ? ' La opción del chatter del mes no se ha podido guardar: ejecuta la migración 160 en Supabase.' : ''))
+    setForm(null); setMsg((form.id ? 'Bono actualizado. Los cálculos ya guardados no cambian hasta que vuelvas a guardar los datos de cada chatter.' : '✓ Bono creado.') + (sinColumna && (form.chatter_del_mes !== null || num(form.chatter_del_mes_premio) > 0) ? ' La opción y el premio del chatter del mes no se han podido guardar: ejecuta la migración 161 en Supabase.' : ''))
     await cargar()
   }
 
@@ -129,7 +130,7 @@ export default function BonosCalculados({ area = 'chatting', cuentas, bonos, pag
         <Panel className="p-6 text-sm text-center" style={lbl}>Todavía no hay bonos con cálculo. Crea uno: decides qué datos introduces de cada chatter (facturado, horas…), las condiciones que quieras y cuánto se paga en cada caso. Después solo escribes los datos de cada chatter y el bono se calcula y llega solo al cuadro general.</Panel>
       )}
       {planes.map((p) => (
-        <PlanCard key={p.id} plan={p} cuentas={cuentas} calculos={calculos.filter((c) => c.plan_id === p.id)} bonos={bonos} pagos={pagos}
+        <PlanCard key={p.id} plan={p} planes={planes} cuentas={cuentas} calculos={calculos.filter((c) => c.plan_id === p.id)} bonos={bonos} pagos={pagos}
           onEditar={() => { setMsg(''); setErr(''); setForm(formDePlan(p)); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
           onEliminar={() => borrarPlan(p)} onCambio={recargarTodo} setMsg={setMsg} setErr={setErr} />
       ))}
@@ -242,6 +243,13 @@ function FormPlan({ form, setForm, cuentas, onSubmit, onCancel }) {
           <input type="checkbox" className="mt-1" checked={esBonoChatterDelMes(form)} onChange={(e) => set('chatter_del_mes', e.target.checked)} />
           <span>🏆 Usar este bono para decidir el <strong>chatter del mes</strong><span className="block text-xs" style={lbl}>Gana quien más facture (el primer dato en dinero). Se calcula solo al escribir las cantidades. Los marcados como «No aplica» no entran en la carrera.</span></span>
         </label>
+        {esBonoChatterDelMes(form) && (
+          <div className="mb-5 -mt-3 ml-6 flex items-center gap-2 text-sm" data-premio-chatter-mes>
+            <span>Premio para el chatter del mes ($):</span>
+            <div className="w-28"><Input type="number" min="0" step="0.01" value={form.chatter_del_mes_premio ?? ''} onChange={(e) => set('chatter_del_mes_premio', e.target.value)} placeholder="Ej. 30" /></div>
+            <span className="text-xs" style={lbl}>Se suma solo a su bono (aparte de lo que le toque por las reglas).</span>
+          </div>
+        )}
 
         <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--accent)' }}>1 · Datos que vas a escribir de cada chatter</p>
         <p className="text-xs mb-2" style={lbl}>Lo que necesites para decidir el bono: lo facturado, horas trabajadas, ventas de PPV, mensajes… Cada dato será una columna en la tabla de cálculo.</p>
@@ -318,13 +326,17 @@ function FormPlan({ form, setForm, cuentas, onSubmit, onCancel }) {
 }
 
 // ---------- cuadro independiente de un bono ----------
-function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar, onCambio, setMsg, setErr }) {
+function PlanCard({ plan, planes = [], cuentas, calculos, bonos, pagos, onEditar, onEliminar, onCambio, setMsg, setErr }) {
   const periodos = useMemo(() => periodosBono(plan.periodicidad, undefined, 8), [plan.periodicidad])
   const [clave, setClave] = useState(() => (periodos.find((x) => x.enCurso) || periodos[0]).clave)   // por defecto, el periodo actual según la fecha de hoy
   const periodo = periodos.find((x) => x.clave === clave) || periodos[0]
   const [local, setLocal] = useState({})      // ediciones sin guardar: { cuentaId: { datos: {campo: texto}, fecha } }
   const [guardando, setGuardando] = useState({})
   const campos = camposDePlan(plan)
+  const hayCarrera = esBonoChatterDelMes(plan)
+  const campoDinero = primerCampoDinero(campos)
+  const premio = hayCarrera ? premioChatterDelMes(plan, planes) : 0
+  const tituloCarrera = plan.periodicidad === 'mensual' ? 'Chatter del mes' : 'Más facturó del periodo'
   const activas = cuentas.filter((c) => c.activa !== false)
   const filas = (plan.cuentas ? activas.filter((c) => plan.cuentas.includes(c.id)) : activas)
   const fechaDef = fechaPagoPeriodo(plan, periodo)
@@ -343,7 +355,7 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
 
   // opts.silencioso: no escribe el aviso de cada fila (lo hace «Guardar todos» al final) · opts.recargar=false: no recarga tras cada fila
   // Devuelve { tipo: 'bono' | 'sin_regla' | 'no_aplica' | 'quitado' | 'vacio' | 'error', monto }
-  async function guardarFila(c, datosTxt, fecha, noAplica = false, motivo = '', opts = {}) {
+  async function guardarFilaBase(c, datosTxt, fecha, noAplica = false, motivo = '', opts = {}) {
     const prev = calcDe(c.id)
     const avisar = (t) => { if (!opts.silencioso) setMsg(t) }
     let resultado = { tipo: 'vacio', monto: 0 }
@@ -362,7 +374,14 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
       }
       if (!hayDatos(datosTxt)) { if (prev) { await quitar(prev, opts.silencioso); resultado = { tipo: 'quitado', monto: 0 } } return resultado }
       const datos = numeros(datosTxt)
-      const res = calcularPlan(plan, datos)
+      const res0 = calcularPlan(plan, datos)
+      // Premio del chatter del mes: se suma al bono del que más factura del periodo (comparando con lo ya guardado de los demás)
+      let premioFila = 0
+      if (hayCarrera && premio > 0) {
+        const gan = await ganadoresFrescos({ id: c.id, x: datos[campoDinero], excluido: false })
+        premioFila = gan.has(c.id) ? premio : 0
+      }
+      const res = { ...res0, monto: r2(res0.monto + premioFila), aplicadas: premioFila ? [...res0.aplicadas, { idx: 0, nombre: '🏆 ' + tituloCarrera, monto: premioFila, premio: true }] : res0.aplicadas }
       const facturado = datos.facturado ?? datos[primerCampoDinero(campos)] ?? 0
       const fila = { plan_id: plan.id, account_id: c.id, periodo_desde: periodo.desde, periodo_hasta: periodo.hasta, facturado, datos, detalle: res.aplicadas, escalon_idx: null, monto: res.monto, fecha_pago: fecha || fechaDef, no_aplica: false, motivo: null, updated_at: new Date().toISOString() }
       const { data: calc, error } = await supabase.from('bonus_calculos').upsert(fila, { onConflict: 'plan_id,account_id,periodo_desde' }).select().single()
@@ -391,6 +410,35 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
       setGuardando((g) => ({ ...g, [c.id]: false }))
       if (opts.recargar !== false) await onCambio()
     }
+  }
+  // Ganadores del periodo con lo ya guardado en la base de datos (+ la fila que se está guardando, si se indica)
+  async function ganadoresFrescos(propio) {
+    const { data } = await supabase.from('bonus_calculos').select('*').eq('plan_id', plan.id).eq('periodo_desde', periodo.desde)
+    const lista = (data || []).filter((r) => r.plan_id === plan.id && r.periodo_desde === periodo.desde && r.account_id !== propio?.id)
+      .map((r) => ({ id: r.account_id, x: num((r.datos || {})[campoDinero] ?? r.facturado), excluido: !!r.no_aplica }))
+    if (propio) lista.push(propio)
+    return ganadoresCarrera(lista)
+  }
+  // Tras cualquier cambio, el premio se queda solo en el que más factura: si cambia el ganador, se le quita al anterior y se le da al nuevo
+  async function sincronizarPremio(exceptoId) {
+    if (!hayCarrera || !(premio > 0)) return
+    const { data } = await supabase.from('bonus_calculos').select('*').eq('plan_id', plan.id).eq('periodo_desde', periodo.desde)
+    const todas = (data || []).filter((r) => r.plan_id === plan.id && r.periodo_desde === periodo.desde)
+    const gan = ganadoresCarrera(todas.map((r) => ({ id: r.account_id, x: num((r.datos || {})[campoDinero] ?? r.facturado), excluido: !!r.no_aplica })))
+    for (const r of todas) {
+      if (r.account_id === exceptoId || r.no_aplica) continue
+      const tiene = (Array.isArray(r.detalle) ? r.detalle : []).some((d) => d && d.premio)
+      if (tiene === gan.has(r.account_id)) continue
+      const cuenta = cuentas.find((x) => x.id === r.account_id); if (!cuenta) continue
+      const datosTxt = Object.fromEntries(campos.map((k) => [k.id, String((r.datos || {})[k.id] ?? (k.id === 'facturado' ? r.facturado : '') ?? '')]))
+      await guardarFilaBase(cuenta, datosTxt, r.fecha_pago, false, '', { silencioso: true, recargar: false })
+    }
+  }
+  async function guardarFila(c, datosTxt, fecha, noAplica = false, motivo = '', opts = {}) {
+    const res = await guardarFilaBase(c, datosTxt, fecha, noAplica, motivo, { ...opts, recargar: false })
+    if (res.tipo !== 'error') { try { await sincronizarPremio(c.id) } catch (_e) { /* el premio se reajusta en el siguiente guardado */ } }
+    if (opts.recargar !== false) await onCambio()
+    return res
   }
   // Guarda de golpe todas las filas con cambios sin guardar (una detrás de otra, para no pisar pagos), y recarga una sola vez
   const cambiadas = filas.filter((c) => !!local[c.id])
@@ -423,15 +471,12 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
 
   const totalPeriodo = filas.reduce((t, c) => t + (calcDe(c.id)?.monto || 0), 0)
   // ---- chatter del mes (o «más facturó» si el bono es quincenal): gana quien más factura con lo escrito en la tabla
-  const hayCarrera = esBonoChatterDelMes(plan)
-  const campoDinero = primerCampoDinero(campos)
   const ranking = hayCarrera
     ? filas.map((c) => { const v = valores(c); return { c, x: v.noAplica ? 0 : num(v.datos[campoDinero]) } }).filter((r) => r.x > 0).sort((a, b) => b.x - a.x)
     : []
   const mejor = ranking.length ? ranking[0].x : 0
   const ganadores = ranking.filter((r) => r.x === mejor)
   const posDe = (cid) => { const r = ranking.find((q) => q.c.id === cid); return r ? 1 + ranking.filter((q) => q.x > r.x).length : 0 }
-  const tituloCarrera = plan.periodicidad === 'mensual' ? 'Chatter del mes' : 'Más facturó del periodo'
   const th = (t) => <th key={t} className="px-3 py-2 text-left text-xs font-medium whitespace-nowrap" style={lbl}>{t}</th>
   const cabeceras = ['Chatter', ...campos.map((k) => k.nombre), 'Reglas cumplidas', 'Bono', 'Fecha de cobro', 'No aplica', 'Estado']
 
@@ -448,6 +493,11 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
           <button onClick={onEliminar} style={{ color: 'var(--danger)' }}>Eliminar</button>
         </div>
       </div>
+      {!hayCarrera && /chatter\s+del\s+mes/i.test(plan.nombre || '') && planes.some((x) => x.id !== plan.id && esBonoChatterDelMes(x)) && (
+        <p className="mx-4 mb-2 rounded-lg px-4 py-3 text-sm" data-aviso-manual style={{ background: 'color-mix(in srgb, var(--danger) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--danger) 40%, transparent)' }}>
+          ⚠ Este bono manual ya no hace falta: el chatter del mes y su premio se calculan y se suman solos en «{(planes.find((x) => x.id !== plan.id && esBonoChatterDelMes(x)) || {}).nombre}». Si sigues rellenándolo, el premio se pagaría dos veces. Puedes quitarlo con «Eliminar» (arriba a la derecha).
+        </p>
+      )}
       <div className="p-4 flex flex-wrap items-center gap-3">
         <label className="text-xs" style={lbl}>Periodo</label>
         <select value={clave} onChange={(e) => setClave(e.target.value)} className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>
@@ -462,6 +512,7 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
           {ranking.length === 0
             ? <p className="text-sm" style={lbl}>🏆 {tituloCarrera}: escribe la facturación de cada chatter y aquí aparecerá quién gana.</p>
             : <>
+                <p className="text-xs mb-1" style={lbl}>{premio > 0 ? `Premio: ${money(premio)}, se suma solo al bono de ${ganadores.length > 1 ? 'cada uno de los empatados' : 'quien gana'} y se envía al cuadro general al guardar.` : 'Sin premio en dinero: edita el bono e indica el importe del premio para que se sume solo.'}</p>
                 <p className="text-sm">🏆 <strong>{tituloCarrera}{ganadores.length > 1 ? ' (empate)' : ''}:</strong> <strong className="gold-text" data-ganador>{ganadores.map((g) => g.c.nombre).join(' y ')}</strong> con <strong className="gold-text">{money(mejor)}</strong> facturados</p>
                 {ranking.length > 1 && <p className="text-xs mt-1" style={lbl}>Clasificación: {ranking.slice(0, 5).map((r) => `${posDe(r.c.id)}º ${r.c.nombre} ${money(r.x)}`).join(' · ')}{ranking.length > 5 ? ` · …` : ''}</p>}
               </>}
@@ -475,6 +526,8 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
             {filas.map((c) => {
               const v = valores(c); const calc = calcDe(c.id)
               const vivo = v.noAplica ? { monto: 0, aplicadas: [] } : calcularPlan(plan, numeros(v.datos))
+              const premioVivo = !v.noAplica && hayCarrera && premio > 0 && posDe(c.id) === 1 ? premio : 0
+              const montoVivo = r2(vivo.monto + premioVivo)
               const b = calc ? bonos.find((x) => x.calculo_id === calc.id) : null
               const pago = b?.aplicado_en ? pagos.find((p) => p.id === b.aplicado_en) : null
               const sinGuardar = !!local[c.id]
@@ -501,19 +554,20 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
                     </div></td>
                   ))}
                   <td className="px-3 py-2 text-xs" style={lbl} data-reglas-cumplidas>
-                    {vivo.aplicadas.length ? vivo.aplicadas.map((a) => `${a.nombre} ${money(a.monto)}`).join(' + ')
+                    {vivo.aplicadas.length ? vivo.aplicadas.map((a) => `${a.nombre} ${money(a.monto)}`).join(' + ') + (premioVivo ? ` + 🏆 ${tituloCarrera} ${money(premioVivo)}` : '')
                       : !v.noAplica && hayDatos(v.datos) ? (() => {
                         const falta = explicarNoCumple(plan, numeros(v.datos))
                         return (
                           <div data-no-cumple style={{ minWidth: 190 }}>
                             <strong style={{ color: 'var(--danger)' }}>✗ No cumple el mínimo</strong>
                             {falta.length === 0 && <span className="block">Cumple las condiciones, pero el pago sale $0.</span>}
+                            {premioVivo > 0 && <strong className="block mt-0.5" style={{ color: 'var(--gold)' }}>🏆 {tituloCarrera} +{money(premioVivo)}</strong>}
                             {falta.map((f, i) => <span key={i} className="block mt-0.5">{falta.length > 1 ? <em style={{ fontStyle: 'normal', color: 'var(--text)' }}>{f.regla}: </em> : null}{f.faltas.join(' · ')}</span>)}
                           </div>
                         )
                       })() : '—'}
                   </td>
-                  <td className="px-3 py-2 tabular-nums font-semibold gold-text whitespace-nowrap">{v.noAplica ? <span style={lbl}>No aplica</span> : vivo.monto > 0 ? money(vivo.monto) : <span style={lbl}>—</span>}</td>
+                  <td className="px-3 py-2 tabular-nums font-semibold gold-text whitespace-nowrap">{v.noAplica ? <span style={lbl}>No aplica</span> : montoVivo > 0 ? money(montoVivo) : <span style={lbl}>—</span>}</td>
                   <td className="px-3 py-2"><div className="w-36"><Input type="date" value={v.fecha}
                     onChange={(e) => ponLocal({ fecha: e.target.value })} /></div></td>
                   <td className="px-3 py-2">
@@ -524,7 +578,7 @@ function PlanCard({ plan, cuentas, calculos, bonos, pagos, onEditar, onEliminar,
                   <td className="px-3 py-2 text-xs" style={{ color: ok ? 'var(--success)' : 'var(--text-muted)' }}>
                     {sinGuardar && !guardando[c.id] && <button type="button" onClick={guardar} className="mr-2 px-3 py-1 rounded-md text-xs font-medium" style={{ background: 'var(--accent)', color: '#000' }}>Guardar</button>}
                     {estado}
-                    {calc && !guardando[c.id] && <button className="ml-2 underline" style={{ color: 'var(--danger)' }} onClick={() => { if (confirm(`¿Quitar el cálculo de ${c.nombre}? El bono dejará de aparecer en el cuadro general.`)) quitar(calc).then(onCambio) }}>quitar</button>}
+                    {calc && !guardando[c.id] && <button className="ml-2 underline" style={{ color: 'var(--danger)' }} onClick={() => { if (confirm(`¿Quitar el cálculo de ${c.nombre}? El bono dejará de aparecer en el cuadro general.`)) quitar(calc).then(() => sincronizarPremio(null)).then(onCambio) }}>quitar</button>}
                   </td>
                 </tr>
               )

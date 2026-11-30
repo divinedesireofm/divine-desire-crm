@@ -53,6 +53,21 @@ export function esBonoChatterDelMes(plan) {
   if (plan?.chatter_del_mes === true || plan?.chatter_del_mes === false) return plan.chatter_del_mes
   return plan?.periodicidad === 'mensual' && /individual/i.test(plan?.nombre || '')
 }
+// Premio en $ del chatter del mes de un bono: el que se haya escrito en el bono; si no hay, el importe fijo del bono manual antiguo
+// «Chatter del mes» (si existe), para que funcione desde el primer momento.
+export function premioChatterDelMes(plan, planes = []) {
+  if (num(plan?.chatter_del_mes_premio) > 0) return num(plan.chatter_del_mes_premio)
+  const viejo = planes.find((x) => x.id !== plan?.id && (x.area || 'chatting') === (plan?.area || 'chatting') && /chatter\s+del\s+mes/i.test(x.nombre || ''))
+  const regla = viejo ? reglasDePlan(viejo).find((r) => r.pago?.tipo === 'fijo' && num(r.pago.valor) > 0) : null
+  return regla ? num(regla.pago.valor) : 0
+}
+// Quién gana la carrera: filas = [{ id, x (facturado), excluido }]. Gana el que más factura (todos los empatados); excluidos y x<=0 no cuentan.
+export function ganadoresCarrera(filas) {
+  const v = filas.filter((f) => !f.excluido && num(f.x) > 0)
+  if (!v.length) return new Set()
+  const max = Math.max(...v.map((f) => num(f.x)))
+  return new Set(v.filter((f) => num(f.x) === max).map((f) => f.id))
+}
 export const primerCampoDinero = (campos) => (campos.find((c) => c.tipo === 'dinero') || campos[0] || CAMPO_FACTURADO).id
 
 // Los bonos creados con escalones (lote 93) se leen como reglas: de mayor a menor, se paga la primera que se cumpla
