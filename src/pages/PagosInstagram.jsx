@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { Panel, Button, PageHeader } from '../components/ui'
 import Payments from './Payments'
 import { getProfilesByRoles } from '../lib/roles'
+import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
 
 // Pagos Instagram con la estructura de tu Excel «Contabilidad Asistentes Instagram»:
 //  · una pestaña por asistente (filas quincenales: días por cuenta, pago por día, bonos, adelanto, penalización, deuda, estado…)
@@ -17,6 +18,8 @@ const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, 
 const sumarDias = (fecha, n) => { const d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d) }
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
 // anchos fijos: se ve igual de ordenado con 2 cuentas que con 10
+const PALETA = ['#FF9900', '#4A86E8', '#6AA84F', '#A64D79', '#E06666', '#46BDC6', '#8E7CC3', '#F1C232']
+const textoSobre = (hex) => { const h = (hex || '#FF9900').replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16); const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111' : '#fff' }
 const COL_FECHA = 190
 const COL_CUENTA = 200
 const COLS_DINERO = [['Pago por día', 100], ['Pago por cuenta mensual', 120], ['Bonos', 100], ['Adelanto', 100], ['Penalización', 110], ['Deuda', 100], ['Notas', 260], ['Cuantía próximo pago', 140], ['Estado', 120], ['', 44]]
@@ -25,7 +28,7 @@ const ESTILO_SCROLL = `.ig-scroll{scrollbar-width:auto;scrollbar-color:var(--tex
 .ig-scroll::-webkit-scrollbar-track{background:var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar-thumb{background:var(--text-muted);border-radius:8px;border:3px solid var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar-corner{background:var(--panel-alt)}`
-const MSG_TABLAS = 'Faltan tablas o columnas de Pagos Instagram: ejecuta en Supabase el SQL 152 y el 155 (y después, si quieres tus datos, el 153).'
+const MSG_TABLAS = 'Faltan tablas o columnas de Pagos Instagram: ejecuta en Supabase los SQL 152, 155 y 156 (y después, si quieres tus datos, el 153).'
 
 // Como en Excel: se puede escribir un número o una suma («75+15», «=32+12+12»). Devuelve número, null (vacío) o undefined (no válido)
 function leerNumero(texto) {
@@ -81,6 +84,7 @@ function Excel() {
   const [perfiles, setPerfiles] = useState([]) // asistentes y managers de Instagram registrados en Equipo
   const [eligiendo, setEligiendo] = useState(false)
   const [cuentasIG, setCuentasIG] = useState([]) // cuentas registradas en «Cuentas de Instagram»
+  const [metodos, setMetodos] = useState([]) // formas de pago de cada persona (cada una con su QR)
 
   async function cargar() {
     const [a, b] = await Promise.all([
@@ -102,6 +106,8 @@ function Excel() {
         if (!e2) { pe.profile_id = cand[0].id; pe.nombre = cand[0].full_name }
       }
     }
+    const mt = await supabase.from('ig_pagos_metodos').select('*').order('orden').order('created_at')
+    if (mt.error) setMsg(MSG_TABLAS); else setMetodos(mt.data || [])
     const { data: cu } = await supabase.from('instagram_accounts').select('id, username, archivada, assigned_to').order('username')
     const cuentas = (cu || []).filter((c) => !c.archivada)
     setCuentasIG(cuentas)
@@ -145,7 +151,7 @@ function Excel() {
           <div className="flex flex-wrap gap-2 mb-4 items-center">
             {personas.map((p) => (
               <button key={p.id} data-ig-persona-tab={p.nombre} onClick={() => setTab(p.id)} className="px-4 py-1.5 rounded-md text-sm font-medium"
-                style={tab === p.id ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>{p.profile_id ? (perfiles.find((x) => x.id === p.profile_id)?.full_name || p.nombre) : '⚠ ' + p.nombre}</button>
+                style={tab === p.id ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 9, marginRight: 7, background: p.color || PALETA[personas.indexOf(p) % PALETA.length], border: '1px solid rgba(255,255,255,0.4)' }} />{p.profile_id ? (perfiles.find((x) => x.id === p.profile_id)?.full_name || p.nombre) : '⚠ ' + p.nombre}</button>
             ))}
             {eligiendo ? (
               <select autoFocus data-ig-elegir-persona defaultValue="" onChange={(e) => e.target.value && nuevaPersona(e.target.value)} onBlur={() => setEligiendo(false)} className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>
@@ -157,7 +163,7 @@ function Excel() {
               style={tab === 'views' ? { background: 'var(--accent)', color: '#0B1020' } : { background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--border)' }}>📈 Views reels</button>
           </div>
           {tab === 'views' ? <ViewsReels setMsg={setMsg} />
-            : persona ? <HojaPersona key={persona.id} persona={persona} cuentasIG={cuentasIG} perfiles={perfiles} personas={personas} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
+            : persona ? <HojaPersona key={persona.id} persona={persona} metodos={metodos.filter((m) => m.persona_id === persona.id)} setMetodos={setMetodos} cuentasIG={cuentasIG} perfiles={perfiles} personas={personas} filas={filas.filter((f) => f.persona_id === persona.id)} setPersonas={setPersonas} setFilas={setFilas} setMsg={setMsg} onBorrada={() => { setPersonas((l) => l.filter((p) => p.id !== persona.id)); setTab(null); cargar() }} />
               : <Panel className="p-6"><p style={lbl}>No hay personas todavía. Pulsa «+ Asistente» para crear la primera pestaña, o ejecuta el SQL 153 para importar tu Excel.</p></Panel>}
         </>
       )}
@@ -169,13 +175,13 @@ function Excel() {
 // Hoja de una persona (una pestaña del Excel)
 // =====================================================================================
 // Cada fila tiene tantas cuentas como necesite: [{ cuenta_id, nombre, dias }]. Se descartan las vacías del final.
-const normCuentas = (c) => (Array.isArray(c) ? c : []).map((x) => ({ cuenta_id: (x && x.cuenta_id) || null, nombre: (x && x.nombre) || '', dias: x && x.dias != null ? x.dias : null }))
-const sinVaciasFinales = (l) => { const r = [...l]; while (r.length && !r[r.length - 1].cuenta_id && !r[r.length - 1].nombre && r[r.length - 1].dias == null) r.pop(); return r }
+const normCuentas = (c) => (Array.isArray(c) ? c : []).map((x) => ({ cuenta_id: (x && x.cuenta_id) || null, nombre: (x && x.nombre) || '', dias: x && x.dias != null ? x.dias : null, ...(x && x.manual ? { manual: true } : {}) }))
+const sinVaciasFinales = (l) => { const r = [...l]; while (r.length && !r[r.length - 1].cuenta_id && !r[r.length - 1].nombre && !r[r.length - 1].manual && r[r.length - 1].dias == null) r.pop(); return r }
 const pagoPorDia = (f) => (Number(f.pago_cuenta) || 0) / 2 / 12
 // «Cuantía próximo pago» = Σ(días de cada cuenta × pago por día) + bonos + adelanto + penalización + deuda
 const cuantia = (f) => r2(normCuentas(f.cuentas).reduce((s, c) => s + (Number(c.dias) || 0), 0) * pagoPorDia(f) + (Number(f.bonos) || 0) + (Number(f.adelanto) || 0) + (Number(f.penalizacion) || 0) + (Number(f.deuda) || 0))
 
-function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersonas, setFilas, setMsg, onBorrada }) {
+function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetodos, filas, setPersonas, setFilas, setMsg, onBorrada }) {
   async function guardarPersona(campos) {
     setPersonas((l) => l.map((p) => (p.id === persona.id ? { ...p, ...campos } : p)))
     const { error } = await supabase.from('ig_pagos_personas').update(campos).eq('id', persona.id)
@@ -242,10 +248,19 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersona
     return (
       <>
         {!c.cuenta_id && <option value="">{c.nombre ? '⚠ ' + c.nombre + ' (asignar)' : 'Elige cuenta…'}</option>}
+        <option value="__manual__">✏️ Escribir a mano (cuenta borrada)…</option>
         {mias.length > 0 && <optgroup label="Asignadas a este asistente">{mias.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}</optgroup>}
         {otras.length > 0 && <optgroup label="Otras cuentas registradas">{otras.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}</optgroup>}
       </>
     )
+  }
+  const miColor = persona.color || PALETA[Math.max(0, personas.findIndex((x) => x.id === persona.id)) % PALETA.length]
+  const thc = { background: miColor, color: textoSobre(miColor), whiteSpace: 'nowrap' }
+  const temporizadorColor = useRef(null)
+  function cambiarColor(v) {
+    setPersonas((l) => l.map((x) => (x.id === persona.id ? { ...x, color: v } : x)))
+    clearTimeout(temporizadorColor.current)
+    temporizadorColor.current = setTimeout(async () => { const { error } = await supabase.from('ig_pagos_personas').update({ color: v }).eq('id', persona.id); if (error) setMsg(/color/i.test(error.message) ? MSG_TABLAS : error.message) }, 500)
   }
   const th = { background: 'color-mix(in srgb, var(--text-muted) 10%, transparent)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }
   const pendiente = r2(filas.filter((f) => f.estado === 'Pendiente').reduce((s, f) => s + cuantia(f), 0))
@@ -262,13 +277,18 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersona
             </select>
           </div>
           <div><label className="text-xs block mb-1" style={lbl}>Fecha de inicio</label><Celda tipo="date" valor={persona.fecha_inicio} onGuardar={(v) => guardarPersona({ fecha_inicio: v })} ancho={140} /></div>
-          <div><label className="text-xs block mb-1" style={lbl}>ID Binance</label><Celda tipo="text" valor={persona.id_binance} onGuardar={(v) => guardarPersona({ id_binance: v.trim() })} ancho={130} /></div>
-          <div><label className="text-xs block mb-1" style={lbl}>Dirección USDC ETH</label><Celda tipo="text" valor={persona.wallet_usdc_eth} onGuardar={(v) => guardarPersona({ wallet_usdc_eth: v.trim() })} ancho={190} /></div>
-          <div><label className="text-xs block mb-1" style={lbl}>Dirección USDC BSC</label><Celda tipo="text" valor={persona.wallet_usdc_bsc} onGuardar={(v) => guardarPersona({ wallet_usdc_bsc: v.trim() })} ancho={190} /></div>
-          <div><label className="text-xs block mb-1" style={lbl}>Dirección USDT BSC</label><Celda tipo="text" valor={persona.wallet_usdt_bsc} onGuardar={(v) => guardarPersona({ wallet_usdt_bsc: v.trim() })} ancho={190} /></div>
+          <div>
+            <label className="text-xs block mb-1" style={lbl}>Color de las cabeceras</label>
+            <div className="flex items-center gap-2">
+              <input type="color" value={miColor} data-ig-color onChange={(e) => cambiarColor(e.target.value)} style={{ width: 44, height: 32, padding: 0, border: '1px solid var(--border)', borderRadius: 6, background: 'transparent', cursor: 'pointer' }} />
+              <span className="text-xs rounded px-2 py-1" style={{ background: miColor, color: textoSobre(miColor) }}>Muestra</span>
+            </div>
+          </div>
           <button onClick={borrarPersona} className="text-xs ml-auto" style={{ color: 'var(--danger)' }}>Eliminar persona</button>
         </div>
       </Panel>
+
+      <FormasDePago persona={persona} metodos={metodos} setMetodos={setMetodos} setMsg={setMsg} />
 
       <Panel className="p-0 overflow-hidden">
         <div ref={barraArriba} className="ig-scroll" data-ig-scroll-top onScroll={scrollDe(barraArriba, cuerpo)} style={{ overflowX: 'scroll', overflowY: 'hidden', height: 16 }}><div style={{ width: anchoTabla, height: 1 }} /></div>
@@ -287,26 +307,35 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersona
                 const bandaC = 'color-mix(in srgb, var(--accent) 6%, transparent)'
                 return [
                   <tr key={f.id + 'h'} data-ig-cabecera>
-                    <td className="px-3 py-2 text-xs font-medium" style={{ ...th, position: 'sticky', left: 0, zIndex: 2, background: 'var(--panel-alt)', borderTop: '4px solid var(--bg, #000)' }}>Fecha pago</td>
+                    <td className="px-3 py-2 text-xs font-medium" style={{ ...thc, position: 'sticky', left: 0, zIndex: 2, borderTop: '4px solid var(--bg, #000)' }}>Fecha pago</td>
                     {Array.from({ length: maxCuentas }, (_, i) => {
                       const c = cs[i]
                       if (!c) return (
-                        <td key={i} className="px-3 py-2" style={{ ...th, borderTop: '4px solid var(--bg, #000)' }}>
-                          {i === cs.length && <button onClick={() => añadirCuenta(f)} data-ig-add-cuenta-slot className="w-full rounded px-2 py-1.5 text-xs font-medium" style={{ border: '1px dashed var(--accent)', color: 'var(--accent)' }}>＋ Añadir cuenta</button>}
+                        <td key={i} className="px-3 py-2" style={{ ...thc, borderTop: '4px solid var(--bg, #000)' }}>
+                          {i === cs.length && <button onClick={() => añadirCuenta(f)} data-ig-add-cuenta-slot className="w-full rounded px-2 py-1.5 text-xs font-medium" style={{ border: '1px dashed currentColor', color: 'inherit' }}>＋ Añadir cuenta</button>}
                         </td>
                       )
                       return (
-                        <td key={i} className="px-3 py-2" style={{ ...th, borderTop: '4px solid var(--bg, #000)', borderLeft: '1px solid var(--border)' }}>
+                        <td key={i} className="px-3 py-2" style={{ ...thc, borderTop: '4px solid var(--bg, #000)', borderLeft: '1px solid rgba(0,0,0,0.25)' }}>
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-[11px] uppercase tracking-wide">Cuenta {i + 1}</span>
-                            <button onClick={() => quitarCuenta(f, i)} title="Quitar esta cuenta de la fila" data-ig-quitar-cuenta className="text-xs leading-none px-1" style={{ color: 'var(--danger)' }}>✕</button>
+                            <button onClick={() => quitarCuenta(f, i)} title="Quitar esta cuenta de la fila" data-ig-quitar-cuenta className="text-xs leading-none px-1" style={{ color: 'inherit', opacity: 0.85 }}>✕</button>
                           </div>
-                          <select value={c.cuenta_id || ''} data-ig-cuenta-sel onChange={(e) => e.target.value && asignarCuenta(f, i, e.target.value)} className="rounded px-1.5 py-1 text-xs w-full"
+                          {c.manual ? (
+                            <div className="flex items-center gap-1 rounded px-1.5 py-1 text-xs" style={{ background: 'var(--panel-alt)', border: '1px solid var(--accent)', color: 'var(--text)' }}>
+                              <span style={{ color: 'var(--accent)' }}>@</span>
+                              <input defaultValue={c.nombre} key={f.id + i + 'm'} data-ig-cuenta-manual placeholder="usuario" onBlur={(e) => { const v = e.target.value.trim().replace(/^@+/, ''); if (v !== c.nombre) cambiarCuenta(f, i, { nombre: v }) }} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                                className="flex-1 min-w-0 bg-transparent outline-none text-xs" style={{ color: 'var(--text)' }} />
+                              <button onClick={() => cambiarCuenta(f, i, { manual: false })} title="Volver a elegir de las cuentas registradas" data-ig-cuenta-lista style={{ color: 'var(--text-muted)' }}>↩</button>
+                            </div>
+                          ) : (
+                          <select value={c.cuenta_id || ''} data-ig-cuenta-sel onChange={(e) => (e.target.value === '__manual__' ? cambiarCuenta(f, i, { manual: true, cuenta_id: null }) : e.target.value && asignarCuenta(f, i, e.target.value))} className="rounded px-1.5 py-1 text-xs w-full"
                             style={{ background: 'var(--panel-alt)', border: '1px solid ' + (c.cuenta_id ? 'var(--border)' : 'var(--danger)'), color: 'var(--text)' }}>{opcionesCuenta(f, i, c)}</select>
+                          )}
                         </td>
                       )
                     })}
-                    {COLS_DINERO.map((c, i) => <td key={i} className="px-3 py-2 text-xs font-medium" style={{ ...th, borderTop: '4px solid var(--bg, #000)' }}>{c[0]}</td>)}
+                    {COLS_DINERO.map((c, i) => <td key={i} className="px-3 py-2 text-xs font-medium" style={{ ...thc, borderTop: '4px solid var(--bg, #000)' }}>{c[0]}</td>)}
                   </tr>,
                   <tr key={f.id} data-ig-fila={f.id}>
                     <td className="px-3 py-2.5 align-top" style={{ position: 'sticky', left: 0, zIndex: 2, background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
@@ -344,6 +373,101 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersona
         {pendiente > 0 && <span className="ml-auto text-sm">Marcado «Pendiente»: <strong className="gold-text tabular-nums" data-ig-pendiente>{money(pendiente)}</strong></span>}
       </div>
     </div>
+  )
+}
+
+// =====================================================================================
+// Formas de pago de una persona
+// =====================================================================================
+const SUGERENCIAS_PAGO = ['USDC · ETH', 'USDC · BSC', 'USDT · BSC', 'Binance ID', 'PayPal', 'Wise', 'Transferencia bancaria', 'Bizum']
+function imagenAQrIG(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file); const img = new Image()
+    img.onload = () => {
+      const hacer = (max, tipo, q) => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL(tipo, q) }
+      let d = hacer(1000, 'image/png'); if (d.length > 450000) d = hacer(1000, 'image/jpeg', 0.92); if (d.length > 450000) d = hacer(800, 'image/jpeg', 0.88)
+      URL.revokeObjectURL(url); resolve(d)
+    }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo abrir la imagen.')) }
+    img.src = url
+  })
+}
+
+// Formas de pago de una persona: tantas como haga falta, cada una con su dirección/ID y su QR
+function FormasDePago({ persona, metodos, setMetodos, setMsg }) {
+  const [grande, setGrande] = useState(null)
+  async function añadir() {
+    const { data, error } = await supabase.from('ig_pagos_metodos').insert({ persona_id: persona.id, nombre: '', direccion: '', qr: '', orden: metodos.length ? Math.max(...metodos.map((m) => m.orden)) + 1 : 0 }).select().single()
+    if (error) return setMsg(/ig_pagos_metodos|relation|schema cache/i.test(error.message) ? MSG_TABLAS : error.message)
+    setMetodos((l) => [...l, data]); setMsg('')
+  }
+  async function guardar(m, campos) {
+    setMetodos((l) => l.map((x) => (x.id === m.id ? { ...x, ...campos } : x)))
+    const { error } = await supabase.from('ig_pagos_metodos').update(campos).eq('id', m.id); if (error) setMsg(error.message)
+  }
+  async function borrar(m) {
+    if (!confirm(`¿Eliminar la forma de pago «${m.nombre || 'sin nombre'}»${m.qr ? ' y su QR' : ''}?`)) return
+    const { error } = await supabase.from('ig_pagos_metodos').delete().eq('id', m.id)
+    if (error) return setMsg(error.message)
+    setMetodos((l) => l.filter((x) => x.id !== m.id))
+  }
+  async function subirQr(m, file) {
+    if (!file) return
+    try {
+      const dato = await imagenAQrIG(file)
+      const campos = { qr: dato }
+      // si el QR se puede leer, se rellena solo la dirección (y el nombre) cuando están vacíos
+      const texto = await leerQr(file); const a = texto ? analizarQr(texto) : null
+      if (a && a.direccion) { if (!m.direccion) campos.direccion = a.direccion; if (!m.nombre && a.slot) campos.nombre = NOMBRE_SLOT[a.slot] || '' }
+      await guardar(m, campos)
+    } catch (e) { setMsg(e.message) }
+  }
+  return (
+    <Panel className="p-4" data-ig-formas>
+      <div className="flex items-center gap-3 mb-3">
+        <p className="text-sm font-medium">💳 Formas de pago</p>
+        <button onClick={añadir} data-ig-add-metodo className="text-xs rounded px-2.5 py-1 font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>＋ Forma de pago</button>
+      </div>
+      {metodos.length === 0 && <p className="text-xs" style={lbl}>Todavía no hay formas de pago. Pulsa «＋ Forma de pago» para añadir la primera (dirección o ID, y su QR).</p>}
+      <datalist id="ig-sugerencias-pago">{SUGERENCIAS_PAGO.map((x) => <option key={x} value={x} />)}</datalist>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+        {metodos.map((m) => (
+          <div key={m.id} data-ig-metodo className="rounded-lg p-3 flex gap-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+            <div className="shrink-0 text-center" style={{ width: 96 }}>
+              {m.qr
+                ? <button onClick={() => setGrande(m)} title="Ampliar QR" data-ig-qr-ver className="rounded block" style={{ background: '#fff', padding: 2 }}><img src={m.qr} alt="QR" style={{ width: 92, height: 92, objectFit: 'contain' }} /></button>
+                : <label className="flex items-center justify-center rounded cursor-pointer text-xs text-center" style={{ width: 96, height: 96, border: '1px dashed var(--border)', color: 'var(--text-muted)' }}>Subir QR<input type="file" accept="image/*" className="hidden" data-ig-qr-subir onChange={(e) => { subirQr(m, e.target.files[0]); e.target.value = '' }} /></label>}
+              {m.qr && (
+                <div className="mt-1 flex justify-center gap-2 text-[11px]">
+                  <label className="cursor-pointer" style={{ color: 'var(--accent)' }}>Cambiar<input type="file" accept="image/*" className="hidden" onChange={(e) => { subirQr(m, e.target.files[0]); e.target.value = '' }} /></label>
+                  <button onClick={() => guardar(m, { qr: '' })} style={{ color: 'var(--danger)' }}>Quitar</button>
+                </div>
+              )}
+            </div>
+            <div className="flex-1 min-w-0 space-y-2">
+              <input list="ig-sugerencias-pago" defaultValue={m.nombre} key={m.id + 'n' + m.nombre} placeholder="Forma de pago (USDC · ETH, PayPal…)" data-ig-metodo-nombre onBlur={(e) => e.target.value.trim() !== m.nombre && guardar(m, { nombre: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                className="w-full rounded px-2 py-1 text-sm font-medium" style={{ background: 'var(--panel)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+              <input defaultValue={m.direccion} key={m.id + 'd' + m.direccion} placeholder="Dirección, ID o correo" data-ig-metodo-direccion onBlur={(e) => e.target.value.trim() !== m.direccion && guardar(m, { direccion: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                className="w-full rounded px-2 py-1 text-xs" style={{ background: 'var(--panel)', border: '1px solid var(--border)', color: 'var(--text)', fontFamily: 'monospace' }} />
+              <div className="flex items-center gap-3 text-[11px]">
+                {m.direccion && <button onClick={() => navigator.clipboard && navigator.clipboard.writeText(m.direccion)} style={{ color: 'var(--accent)' }}>Copiar</button>}
+                <button onClick={() => borrar(m)} className="ml-auto" style={{ color: 'var(--danger)' }}>Eliminar</button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      {grande && (
+        <div onClick={() => setGrande(null)} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.75)' }}>
+          <div className="rounded-lg p-4 text-center" style={{ background: 'var(--panel)', border: '1px solid var(--border)', maxHeight: '94vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+            <p className="text-sm mb-1">{persona.nombre} · {grande.nombre || 'Forma de pago'}</p>
+            {grande.direccion && <p className="text-xs mb-3 break-all" style={{ color: 'var(--text-muted)', maxWidth: 440, fontFamily: 'monospace' }}>{grande.direccion}</p>}
+            <img src={grande.qr} alt="QR" style={{ width: 'min(88vw, 440px)', background: '#fff', padding: 8, borderRadius: 6 }} />
+            <div className="mt-3"><Button variant="ghost" onClick={() => setGrande(null)}>Cerrar</Button></div>
+          </div>
+        </div>
+      )}
+    </Panel>
   )
 }
 
