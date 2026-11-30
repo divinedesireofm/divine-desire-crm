@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, PageHeader } from '../components/ui'
@@ -16,6 +16,10 @@ const fmtN = (n) => (n == null || n === '' ? '' : String(n))
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const sumarDias = (fecha, n) => { const d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d) }
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+// anchos fijos: se ve igual de ordenado con 2 cuentas que con 10
+const COL_FECHA = 190
+const COL_CUENTA = 200
+const COLS_DINERO = [['Pago por día', 100], ['Pago por cuenta mensual', 120], ['Bonos', 100], ['Adelanto', 100], ['Penalización', 110], ['Deuda', 100], ['Notas', 260], ['Cuantía próximo pago', 140], ['Estado', 120], ['', 44]]
 const ESTILO_SCROLL = `.ig-scroll{scrollbar-width:auto;scrollbar-color:var(--text-muted) var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar{width:14px;height:14px}
 .ig-scroll::-webkit-scrollbar-track{background:var(--panel-alt)}
@@ -35,7 +39,8 @@ function leerNumero(texto) {
 function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', align, ...rest }) {
   const [txt, setTxt] = useState(fmtN(valor))
   const [editando, setEditando] = useState(false)
-  useEffect(() => { if (!editando) setTxt(fmtN(valor)) }, [valor, editando])
+  const temporizador = useRef(null)
+  useEffect(() => { if (!editando) setTxt(tipo === 'date' ? valor || '' : fmtN(valor)) }, [valor, editando])
   const confirmar = () => {
     setEditando(false)
     if (tipo === 'num') {
@@ -49,9 +54,12 @@ function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', ali
     } else if (txt !== (valor ?? '')) onGuardar(txt)
   }
   return (
-    <input type={tipo === 'date' ? 'date' : 'text'} inputMode={tipo === 'num' ? 'decimal' : undefined} value={tipo === 'date' ? (valor || '') : txt}
-      onChange={(e) => { setEditando(true); if (tipo === 'date') { setTxt(e.target.value); onGuardar(e.target.value || null) } else setTxt(e.target.value) }}
-      onBlur={() => (tipo === 'date' ? setEditando(false) : confirmar())}
+    <input type={tipo === 'date' ? 'date' : 'text'} inputMode={tipo === 'num' ? 'decimal' : undefined} value={txt}
+      onChange={(e) => {
+        setEditando(true); setTxt(e.target.value)
+        if (tipo === 'date') { const v = e.target.value || null; clearTimeout(temporizador.current); temporizador.current = setTimeout(() => { setEditando(false); if (v !== (valor || null)) onGuardar(v) }, 700) }
+      }}
+      onBlur={() => (tipo === 'date' ? undefined : confirmar())}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       className={'rounded px-1.5 py-1 text-sm tabular-nums ' + className}
       style={{ width: ancho, background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', textAlign: align }} {...rest} />
@@ -179,10 +187,10 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersona
     if (error) setMsg(error.message); else setMsg('')
   }
   async function añadirFila() {
-    const ult = filas[filas.length - 1]
+    const ult = filasOrd[0]
     const fila = {
       persona_id: persona.id,
-      fecha_pago: ult && ult.fecha_pago ? sumarDias(ult.fecha_pago, 14) : null,
+      fecha_pago: (filasOrd.find((x) => x.fecha_pago) || {}).fecha_pago ? sumarDias(filasOrd.find((x) => x.fecha_pago).fecha_pago, 14) : null,
       cuentas: sinVaciasFinales(normCuentas(ult && ult.cuentas)).map((c) => ({ cuenta_id: c.cuenta_id, nombre: c.nombre, dias: null })),
       pago_cuenta: ult ? ult.pago_cuenta : null,
       orden: filas.length ? Math.max(...filas.map((f) => f.orden)) + 1 : 0,
@@ -215,7 +223,17 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersona
   }
   const asignarCuenta = (f, i, id) => { const c = cuentasIG.find((x) => x.id === id); if (c) cambiarCuenta(f, i, { cuenta_id: c.id, nombre: c.username }) }
 
+  // De más reciente a más antigua; las filas sin fecha van al final
+  const filasOrd = useMemo(() => [...filas].sort((a, b) => (a.fecha_pago && b.fecha_pago ? b.fecha_pago.localeCompare(a.fecha_pago) || b.orden - a.orden : a.fecha_pago ? -1 : b.fecha_pago ? 1 : b.orden - a.orden)), [filas])
   const maxCuentas = Math.max(1, ...filas.map((f) => normCuentas(f.cuentas).length))
+  // barra de desplazamiento horizontal también arriba de la tabla (sincronizada con la de abajo)
+  const barraArriba = useRef(null), cuerpo = useRef(null), tablaRef = useRef(null), sincro = useRef(false)
+  const [anchoTabla, setAnchoTabla] = useState(1500)
+  useEffect(() => {
+    const medir = () => tablaRef.current && setAnchoTabla(tablaRef.current.offsetWidth)
+    medir(); window.addEventListener('resize', medir); return () => window.removeEventListener('resize', medir)
+  }, [filas, maxCuentas])
+  const scrollDe = (origen, destino) => () => { if (sincro.current) { sincro.current = false; return } if (destino.current && destino.current.scrollLeft !== origen.current.scrollLeft) { sincro.current = true; destino.current.scrollLeft = origen.current.scrollLeft } }
   const opcionesCuenta = (f, i, c) => {
     const usadas = new Set(normCuentas(f.cuentas).filter((_, j) => j !== i).map((x) => x.cuenta_id).filter(Boolean))
     const libres = cuentasIG.filter((x) => !usadas.has(x.id))
@@ -253,49 +271,66 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, filas, setPersona
       </Panel>
 
       <Panel className="p-0 overflow-hidden">
-        <div className="ig-scroll" data-ig-scroll style={{ overflow: 'scroll', maxHeight: '68vh' }}>
-          <table className="text-sm" style={{ borderCollapse: 'collapse', minWidth: 1050 + maxCuentas * 175 }} data-ig-tabla>
+        <div ref={barraArriba} className="ig-scroll" data-ig-scroll-top onScroll={scrollDe(barraArriba, cuerpo)} style={{ overflowX: 'scroll', overflowY: 'hidden', height: 16 }}><div style={{ width: anchoTabla, height: 1 }} /></div>
+        <div ref={cuerpo} className="ig-scroll" data-ig-scroll onScroll={scrollDe(cuerpo, barraArriba)} style={{ overflow: 'scroll', maxHeight: '68vh' }}>
+          <table ref={tablaRef} className="text-sm" style={{ borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', width: COL_FECHA + maxCuentas * COL_CUENTA + COLS_DINERO.reduce((a, c) => a + c[1], 0) }} data-ig-tabla>
+            <colgroup>
+              <col style={{ width: COL_FECHA }} />
+              {Array.from({ length: maxCuentas }, (_, i) => <col key={i} style={{ width: COL_CUENTA }} />)}
+              {COLS_DINERO.map((c, i) => <col key={i} style={{ width: c[1] }} />)}
+            </colgroup>
             <tbody>
               {filas.length === 0 && <tr><td className="p-4" style={lbl}>Sin filas todavía. Pulsa «+ Añadir fila».</td></tr>}
-              {filas.map((f) => {
+              {filasOrd.map((f) => {
                 const cs = normCuentas(f.cuentas)
                 const est = f.estado
+                const bandaC = 'color-mix(in srgb, var(--accent) 6%, transparent)'
                 return [
-                  <tr key={f.id + 'h'} data-ig-cabecera style={{ borderTop: '3px solid color-mix(in srgb, var(--text-muted) 40%, var(--border))' }}>
-                    <td className="px-2 py-1 text-xs font-medium" style={{ ...th, position: 'sticky', left: 0, zIndex: 1, background: 'var(--panel-alt)' }}>Fecha pago</td>
+                  <tr key={f.id + 'h'} data-ig-cabecera>
+                    <td className="px-3 py-2 text-xs font-medium" style={{ ...th, position: 'sticky', left: 0, zIndex: 2, background: 'var(--panel-alt)', borderTop: '4px solid var(--bg, #000)' }}>Fecha pago</td>
                     {Array.from({ length: maxCuentas }, (_, i) => {
                       const c = cs[i]
-                      if (!c) return <td key={i} style={th} />
+                      if (!c) return (
+                        <td key={i} className="px-3 py-2" style={{ ...th, borderTop: '4px solid var(--bg, #000)' }}>
+                          {i === cs.length && <button onClick={() => añadirCuenta(f)} data-ig-add-cuenta-slot className="w-full rounded px-2 py-1.5 text-xs font-medium" style={{ border: '1px dashed var(--accent)', color: 'var(--accent)' }}>＋ Añadir cuenta</button>}
+                        </td>
+                      )
                       return (
-                        <td key={i} className="px-2 py-1 text-xs" style={th}>
-                          <span>cuenta {i + 1}:</span>
-                          <select value={c.cuenta_id || ''} data-ig-cuenta-sel onChange={(e) => e.target.value && asignarCuenta(f, i, e.target.value)} className="ml-1 rounded px-1 py-0.5 text-xs"
-                            style={{ width: 130, background: 'var(--panel-alt)', border: '1px solid ' + (c.cuenta_id ? 'var(--border)' : 'var(--danger)'), color: 'var(--text)' }}>{opcionesCuenta(f, i, c)}</select>
-                          <button onClick={() => quitarCuenta(f, i)} title="Quitar esta cuenta de la fila" data-ig-quitar-cuenta className="ml-1" style={{ color: 'var(--danger)' }}>✕</button>
+                        <td key={i} className="px-3 py-2" style={{ ...th, borderTop: '4px solid var(--bg, #000)', borderLeft: '1px solid var(--border)' }}>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[11px] uppercase tracking-wide">Cuenta {i + 1}</span>
+                            <button onClick={() => quitarCuenta(f, i)} title="Quitar esta cuenta de la fila" data-ig-quitar-cuenta className="text-xs leading-none px-1" style={{ color: 'var(--danger)' }}>✕</button>
+                          </div>
+                          <select value={c.cuenta_id || ''} data-ig-cuenta-sel onChange={(e) => e.target.value && asignarCuenta(f, i, e.target.value)} className="rounded px-1.5 py-1 text-xs w-full"
+                            style={{ background: 'var(--panel-alt)', border: '1px solid ' + (c.cuenta_id ? 'var(--border)' : 'var(--danger)'), color: 'var(--text)' }}>{opcionesCuenta(f, i, c)}</select>
                         </td>
                       )
                     })}
-                    {['Pago por día', 'Pago por cuenta mensual', 'Bonos', 'Adelanto', 'Penalización', 'Deuda', 'Notas', 'Cuantía próximo pago', 'Estado'].map((h, i) => <td key={i} className="px-2 py-1 text-xs font-medium" style={th}>{h}</td>)}
-                    <td className="px-2 py-1 text-xs" style={th}><button onClick={() => añadirCuenta(f)} data-ig-add-cuenta className="whitespace-nowrap" style={{ color: 'var(--accent)' }}>＋ cuenta</button></td>
+                    {COLS_DINERO.map((c, i) => <td key={i} className="px-3 py-2 text-xs font-medium" style={{ ...th, borderTop: '4px solid var(--bg, #000)' }}>{c[0]}</td>)}
                   </tr>,
-                  <tr key={f.id} data-ig-fila={f.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                    <td className="px-2 py-1.5" style={{ position: 'sticky', left: 0, zIndex: 1, background: 'var(--panel)' }}><Celda tipo="date" valor={f.fecha_pago} onGuardar={(v) => guardarFila(f, { fecha_pago: v })} ancho={138} /></td>
-                    {Array.from({ length: maxCuentas }, (_, i) => (cs[i] ? <td key={i} className="px-2 py-1.5"><Celda valor={cs[i].dias} onGuardar={(v) => cambiarCuenta(f, i, { dias: v })} ancho={118} data-ig-dias /></td> : <td key={i} />))}
-                    <td className="px-2 py-1.5 tabular-nums" style={lbl} data-ig-pago-dia>{money(pagoPorDia(f))}</td>
-                    <td className="px-2 py-1.5"><Celda valor={f.pago_cuenta} onGuardar={(v) => guardarFila(f, { pago_cuenta: v })} data-ig-pago-cuenta /></td>
-                    <td className="px-2 py-1.5"><Celda valor={f.bonos} onGuardar={(v) => guardarFila(f, { bonos: v })} data-ig-bonos /></td>
-                    <td className="px-2 py-1.5"><Celda valor={f.adelanto} onGuardar={(v) => guardarFila(f, { adelanto: v })} data-ig-adelanto /></td>
-                    <td className="px-2 py-1.5"><Celda valor={f.penalizacion} onGuardar={(v) => guardarFila(f, { penalizacion: v })} data-ig-penalizacion /></td>
-                    <td className="px-2 py-1.5"><Celda valor={f.deuda} onGuardar={(v) => guardarFila(f, { deuda: v })} data-ig-deuda /></td>
-                    <td className="px-2 py-1.5"><Celda tipo="text" valor={f.notas} onGuardar={(v) => guardarFila(f, { notas: v })} ancho={230} data-ig-notas /></td>
-                    <td className="px-2 py-1.5 tabular-nums font-semibold gold-text whitespace-nowrap" data-ig-cuantia>{money(cuantia(f))}</td>
-                    <td className="px-2 py-1.5">
-                      <select value={est} data-ig-estado onChange={(e) => guardarFila(f, { estado: e.target.value })} className="rounded px-2 py-1 text-xs"
+                  <tr key={f.id} data-ig-fila={f.id}>
+                    <td className="px-3 py-2.5 align-top" style={{ position: 'sticky', left: 0, zIndex: 2, background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
+                      <Celda tipo="date" valor={f.fecha_pago} onGuardar={(v) => guardarFila(f, { fecha_pago: v })} ancho="100%" />
+                      <button onClick={() => añadirCuenta(f)} data-ig-add-cuenta className="mt-2 w-full rounded px-2 py-1.5 text-xs font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>＋ Añadir cuenta</button>
+                    </td>
+                    {Array.from({ length: maxCuentas }, (_, i) => (cs[i]
+                      ? <td key={i} className="px-3 py-2.5" style={{ background: bandaC, borderLeft: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}><div className="flex items-center gap-2"><Celda valor={cs[i].dias} onGuardar={(v) => cambiarCuenta(f, i, { dias: v })} ancho="100%" data-ig-dias /><span className="text-xs" style={lbl}>días</span></div></td>
+                      : <td key={i} style={{ borderBottom: '1px solid var(--border)' }} />))}
+                    <td className="px-3 py-2.5 tabular-nums" style={{ ...lbl, borderBottom: '1px solid var(--border)' }} data-ig-pago-dia>{money(pagoPorDia(f))}</td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.pago_cuenta} onGuardar={(v) => guardarFila(f, { pago_cuenta: v })} ancho="100%" data-ig-pago-cuenta /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.bonos} onGuardar={(v) => guardarFila(f, { bonos: v })} ancho="100%" data-ig-bonos /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.adelanto} onGuardar={(v) => guardarFila(f, { adelanto: v })} ancho="100%" data-ig-adelanto /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.penalizacion} onGuardar={(v) => guardarFila(f, { penalizacion: v })} ancho="100%" data-ig-penalizacion /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda valor={f.deuda} onGuardar={(v) => guardarFila(f, { deuda: v })} ancho="100%" data-ig-deuda /></td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}><Celda tipo="text" valor={f.notas} onGuardar={(v) => guardarFila(f, { notas: v })} ancho="100%" data-ig-notas /></td>
+                    <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap" style={{ borderBottom: '1px solid var(--border)' }} data-ig-cuantia>{money(cuantia(f))}</td>
+                    <td className="px-3 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}>
+                      <select value={est} data-ig-estado onChange={(e) => guardarFila(f, { estado: e.target.value })} className="rounded px-2 py-1 text-xs w-full"
                         style={{ background: est === 'Pagado' ? 'color-mix(in srgb, var(--success) 15%, transparent)' : est === 'Pendiente' ? 'color-mix(in srgb, var(--gold) 18%, transparent)' : 'var(--panel-alt)', border: '1px solid var(--border)', color: est === 'Pagado' ? 'var(--success)' : est === 'Pendiente' ? 'var(--gold)' : 'var(--text)' }}>
                         <option value="">—</option><option value="Pendiente">Pendiente</option><option value="Pagado">Pagado</option>
                       </select>
                     </td>
-                    <td className="px-2 py-1.5"><button onClick={() => borrarFila(f)} title="Eliminar fila" style={{ color: 'var(--danger)' }}>✕</button></td>
+                    <td className="px-2 py-2.5 text-center" style={{ borderBottom: '1px solid var(--border)' }}><button onClick={() => borrarFila(f)} title="Eliminar fila" style={{ color: 'var(--danger)' }}>✕</button></td>
                   </tr>,
                 ]
               })}
