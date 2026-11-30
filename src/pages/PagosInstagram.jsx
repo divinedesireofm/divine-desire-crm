@@ -315,6 +315,8 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
       {desglose && <DesglosePagoIG persona={persona} fila={filas.find((x) => x.id === desglose.id) || desglose} cuentasIG={cuentasIG} color={miColor} onCerrar={() => setDesglose(null)} />}
       <FormasDePago persona={persona} metodos={metodos} setMetodos={setMetodos} setMsg={setMsg} />
 
+      <div><Button onClick={añadirFila} data-ig-add-fila>+ Añadir fila</Button></div>
+
       <Panel className="p-0 overflow-hidden">
         <div ref={barraArriba} className="ig-scroll" data-ig-scroll-top onScroll={scrollDe(barraArriba, cuerpo)} style={{ overflowX: 'scroll', overflowY: 'hidden', height: 16 }}><div style={{ width: anchoTabla, height: 1 }} /></div>
         <div ref={cuerpo} className="ig-scroll" data-ig-scroll onScroll={scrollDe(cuerpo, barraArriba)} style={{ overflow: 'scroll', maxHeight: '68vh' }}>
@@ -396,8 +398,7 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
         </div>
       </Panel>
       <div className="flex items-center gap-4 flex-wrap">
-        <Button onClick={añadirFila} data-ig-add-fila>+ Añadir fila</Button>
-        <span className="text-xs" style={lbl}>Pago por día = (pago por cuenta mensual ÷ 2) ÷ 12 · Cuantía = Σ(días × pago por día) + bonos + adelanto + penalización + deuda · en penalización/deuda escribe negativo para restar.</span>
+        <span className="text-xs" style={lbl}>Pago por día = (pago por cuenta mensual ÷ 2) ÷ 12 · Cuantía = Σ(días × pago por día) + bonos + adelanto − penalización − deuda (siempre se restan).</span>
         {pendiente > 0 && <span className="ml-auto text-sm">Marcado «Pendiente»: <strong className="gold-text tabular-nums" data-ig-pendiente>{money(pendiente)}</strong></span>}
       </div>
     </div>
