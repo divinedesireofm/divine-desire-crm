@@ -12,6 +12,7 @@ import MoneyInput from '../components/MoneyInput'
 import BonosCalculados from '../components/BonosCalculados'
 import { sumarBonoAPago, restarBonoDePago } from '../lib/bonosCalculo'
 import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
+import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
 import { cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
 
 // ---------- utilidades ----------
@@ -597,7 +598,7 @@ function PagosAdmin({ area = 'chatting' }) {
   const extrasDe = (p) => [...(tareasInfo.porPago[p.id]?.pend || []), ...bonosExtraDe(p).map((b) => ({ id: 'b' + b.id, titulo: b.nombre, monto: b.monto, esBono: true, fecha_cobro: b.fecha_cobro }))]
 
   // Pagos de manager y de tareas que no coinciden con ningún pago registrado de esa persona ese día: salen como fila propia
-  const filasTabla = useMemo(() => {
+  const armarFilas = (sel, visibles) => {
     const out = visibles.map((p) => ({ tipo: 'pago', fecha: p.fecha, p }))
     const tope = sumarDias(hoyS, 20) // solo el pago de manager vigente y los ya pagados; no todo el calendario futuro
     filasMgr.forEach((f) => {
@@ -617,7 +618,8 @@ function PagosAdmin({ area = 'chatting' }) {
     })
     Object.values(grupos).forEach((g) => out.push(g))
     return out.sort((a, b) => b.fecha.localeCompare(a.fecha))
-  }, [visibles, filasMgr, cuentas, pagos, sel, tareasInfo])
+  }
+  const filasTabla = useMemo(() => armarFilas(sel, visibles), [visibles, filasMgr, cuentas, pagos, sel, tareasInfo])
   const lbl = { color: 'var(--text-muted)' }
   // Total que entra en cada fila de la tabla (pago + manager + extras incluidos)
   const totalFila = (fila) => {
@@ -639,6 +641,68 @@ function PagosAdmin({ area = 'chatting' }) {
   }
   // ¿esta fila ya está cobrada? (pago marcado como Pagado, pago de manager registrado o tareas ya cobradas)
   const filaPagada = (fila) => (fila.tipo === 'tar' ? fila.lista.every((t) => t.pagado_at) : fila.tipo === 'mgr' ? !!fila.f.p : fila.p.estado === 'Pagado')
+  // ---------- exportar todo a Excel ----------
+  const [exportando, setExportando] = useState(false)
+  async function exportarExcel() {
+    setExportando(true); setMsg('')
+    try {
+      const nombreP = (id) => perfiles.find((x) => x.id === id)?.full_name || ''
+      const nombreC = (id) => (cuentaDe(id) || cuentasEx.find((c) => c.id === id))?.nombre || ''
+      // Todos los pagos, sin filtrar por la cuenta que haya seleccionada en pantalla
+      const todas = armarFilas('todas', pagos)
+      const estadoDe = (f) => (filaPagada(f) ? 'Pagado' : 'Pendiente')
+      const persona = (f) => (f.tipo === 'pago' ? nombreC(f.p.account_id) : f.tipo === 'mgr' ? f.f.mg.full_name : nombreP(f.pid))
+      const filasPagos = todas.map((f) => {
+        const pt = partesFila(f)
+        if (f.tipo === 'pago') {
+          const p = f.p
+          const base = p.pct != null && p.fact_neta != null ? r2(num(p.fact_neta) * num(p.pct)) : null
+          return [f.fecha, persona(f), p.periodo_desde || '', p.periodo_hasta || '', p.fact_bruta == null ? '' : num(p.fact_bruta), p.fact_neta == null ? '' : num(p.fact_neta), p.pct == null ? '' : num(p.pct), base === null ? '' : base,
+            Math.max(0, r2(num(p.bonos) - sumTAplicadas(p.id))), num(p.adelanto), num(p.penalizacion), num(p.deuda), pt.manager, pt.extras, totalFila(f), estadoDe(f), notasDe(p)]
+        }
+        const nota = f.tipo === 'tar' ? 'Solo tareas: ' + f.lista.map((t) => `${t.titulo} (${money(t.monto)})`).join('; ') : 'Solo pago de manager'
+        return [f.fecha, persona(f), '', '', '', '', '', '', '', '', '', '', pt.manager, pt.extras, totalFila(f), estadoDe(f), nota]
+      })
+      const resumen = {}
+      todas.forEach((f) => {
+        const k = persona(f) || '—'
+        const r = (resumen[k] = resumen[k] || { n: 0, neta: 0, total: 0, pagado: 0, pend: 0 })
+        const v = totalFila(f)
+        r.n += 1; r.total = r2(r.total + v)
+        if (f.tipo === 'pago') r.neta = r2(r.neta + num(f.p.fact_neta))
+        if (filaPagada(f)) r.pagado = r2(r.pagado + v); else r.pend = r2(r.pend + v)
+      })
+      const filasRes = Object.entries(resumen).sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([k, r]) => [k, r.n, r.neta, r.total, r.pagado, r.pend])
+      const idsPersonas = new Set(cuentas.map((c) => c.profile_id).filter(Boolean))
+      const hojas = [
+        { nombre: 'Pagos', color: '1F4E78', total: [4, 5, 7, 8, 9, 10, 11, 12, 13, 14],
+          columnas: [{ n: 'Fecha de pago', fmt: 'fecha' }, { n: IG ? 'Persona' : 'Chatter', ancho: 22 }, { n: 'Periodo desde', fmt: 'fecha' }, { n: 'Periodo hasta', fmt: 'fecha' }, { n: 'Facturación bruta', fmt: 'money' }, { n: 'Facturación neta', fmt: 'money' }, { n: '%', fmt: 'pct', ancho: 8 }, { n: 'Pago base', fmt: 'money' }, { n: 'Bonos', fmt: 'money' }, { n: 'Adelanto', fmt: 'money' }, { n: 'Sanciones', fmt: 'money' }, { n: 'Deuda', fmt: 'money' }, { n: 'Manager', fmt: 'money' }, { n: 'Tareas y bonos del día', fmt: 'money' }, { n: 'Total', fmt: 'money' }, { n: 'Estado', ancho: 12 }, { n: 'Notas', ancho: 60 }],
+          filas: filasPagos },
+        { nombre: 'Resumen por persona', color: '375623', total: [2, 3, 4, 5],
+          columnas: [{ n: IG ? 'Persona' : 'Chatter', ancho: 24 }, { n: 'Nº de pagos', fmt: 'int', ancho: 12 }, { n: 'Facturación neta', fmt: 'money' }, { n: 'Total', fmt: 'money' }, { n: 'Pagado', fmt: 'money' }, { n: 'Pendiente', fmt: 'money' }],
+          filas: filasRes },
+        { nombre: 'Bonos', color: '7F6000', total: [2],
+          columnas: [{ n: IG ? 'Persona' : 'Chatter', ancho: 22 }, { n: 'Bono', ancho: 34 }, { n: 'Importe', fmt: 'money' }, { n: 'Fecha de cobro', fmt: 'fecha' }, { n: 'Estado', ancho: 14 }],
+          filas: bonos.slice().sort((a, b) => String(b.fecha_cobro).localeCompare(String(a.fecha_cobro))).map((b) => [nombreC(b.account_id), b.nombre || '', num(b.monto), b.fecha_cobro, b.aplicado_en ? 'Incluido en un pago' : 'Pendiente']) },
+        { nombre: 'Adelantos', color: '833C0B', total: [3],
+          columnas: [{ n: IG ? 'Persona' : 'Chatter', ancho: 22 }, { n: 'Cuota', ancho: 10 }, { n: 'Nota', ancho: 34 }, { n: 'Importe', fmt: 'money' }, { n: 'Fecha prevista', fmt: 'fecha' }, { n: 'Estado', ancho: 14 }],
+          filas: cuotas.slice().sort((a, b) => String(b.fecha_prevista).localeCompare(String(a.fecha_prevista))).map((x) => [nombreC(x.account_id), x.total ? `${x.num}/${x.total}` : '', x.nota || '', num(x.monto), x.fecha_prevista, x.aplicado_en ? 'Descontada' : 'Pendiente']) },
+        { nombre: 'Sanciones', color: '7B2C2C', total: [2],
+          columnas: [{ n: IG ? 'Persona' : 'Chatter', ancho: 22 }, { n: 'Motivo', ancho: 50 }, { n: 'Importe', fmt: 'money' }, { n: 'Fecha', fmt: 'fecha' }, { n: 'Estado', ancho: 18 }],
+          filas: sanciones.filter((x) => idsPersonas.has(x.chatter_id)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((x) => [nombreP(x.chatter_id), x.motivo || '', num(x.monto), x.fecha, x.payout_id ? 'Descontada en un pago' : 'Sin descontar']) },
+      ]
+      if (pagosEx.length) {
+        hojas.push({ nombre: 'Extrabajadores', color: '595959', total: [2, 3, 5, 6, 7, 8, 9],
+          columnas: [{ n: 'Fecha de pago', fmt: 'fecha' }, { n: 'Persona', ancho: 22 }, { n: 'Facturación neta', fmt: 'money' }, { n: '%', fmt: 'pct', ancho: 8 }, { n: 'Pago base', fmt: 'money' }, { n: 'Bonos', fmt: 'money' }, { n: 'Adelanto', fmt: 'money' }, { n: 'Sanciones', fmt: 'money' }, { n: 'Deuda', fmt: 'money' }, { n: 'Total', fmt: 'money' }, { n: 'Estado', ancho: 12 }, { n: 'Notas', ancho: 50 }],
+          filas: pagosEx.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((p) => [p.fecha, nombreC(p.account_id), p.fact_neta == null ? '' : num(p.fact_neta), p.pct == null ? '' : num(p.pct), p.pct != null && p.fact_neta != null ? r2(num(p.fact_neta) * num(p.pct)) : '', num(p.bonos), num(p.adelanto), num(p.penalizacion), num(p.deuda), calcPago(p), p.estado || '', notasDe(p)]) })
+        hojas[hojas.length - 1].total = [2, 4, 5, 6, 7, 8, 9]
+      }
+      await descargarLibro(hojas, `${IG ? 'Pagos-Instagram' : 'Pagos-chatters'}_${hoyArchivo()}.xlsx`)
+    } catch (e) {
+      setMsg('No se pudo exportar a Excel: ' + (e?.message || e))
+    }
+    setExportando(false)
+  }
   const totalesDia = {}
   filasTabla.forEach((f) => { const t = (totalesDia[f.fecha] = totalesDia[f.fecha] || { total: 0, pagado: 0, n: 0, nPag: 0 }); const v = totalFila(f); t.total = r2(t.total + v); if (filaPagada(f)) { t.pagado = r2(t.pagado + v); t.nPag += 1 } t.n += 1 })
   // Barra de cabecera de cada fecha: total a pagar ese día, lo ya pagado y lo que queda (primera fila de cada fecha)
@@ -678,7 +742,7 @@ function PagosAdmin({ area = 'chatting' }) {
       <PageHeader
         title={IG ? 'Pagos de Instagram' : 'Pagos a chatters'}
         subtitle={IG ? 'Registro de lo pagado al personal de Instagram (asistentes y managers). Mismo sistema que en chatting: pagos, calendario, bonos, adelantos, managers y tareas.' : 'Registro de lo pagado a cada chatter. Introduces la facturación de Infloww y el pago se calcula solo con la misma fórmula del Excel.'}
-        action={<div className="flex flex-wrap gap-2"><Button onClick={() => nuevoPago()} disabled={!cuentas.length}>+ Registrar pago</Button></div>}
+        action={<div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button><Button onClick={() => nuevoPago()} disabled={!cuentas.length}>+ Registrar pago</Button></div>}
       />
 
       {msg && <p className="text-sm mb-3" style={{ color: 'var(--danger)' }}>{msg}</p>}

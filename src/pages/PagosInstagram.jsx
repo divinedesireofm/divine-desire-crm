@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, PageHeader } from '../components/ui'
-import Payments from './Payments'
 import { getProfilesByRoles } from '../lib/roles'
 import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
+import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
 
 // Pagos Instagram con la estructura de tu Excel «Contabilidad Asistentes Instagram»:
 //  · una pestaña por asistente (filas quincenales: días por cuenta, pago por día, bonos, adelanto, penalización, deuda, estado…)
@@ -85,8 +85,88 @@ function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', ali
 
 export default function PagosInstagram() {
   const { hasRole } = useAuth()
-  // Solo el admin ve el Excel completo; el resto de roles mantiene su vista personal de siempre
-  return hasRole('admin') ? <Excel /> : <Payments area="instagram" />
+  // El admin ve y edita todo; cada trabajador de Instagram ve solo su propia tabla de pagos (sin poder modificarla)
+  return hasRole('admin') ? <Excel /> : <MiHoja />
+}
+
+// =====================================================================================
+// Vista del trabajador: su tabla de pagos, solo lectura, con el desglose de cada pago
+// =====================================================================================
+function MiHoja() {
+  const { profile } = useAuth()
+  const [persona, setPersona] = useState(null)
+  const [filas, setFilas] = useState([])
+  const [cargando, setCargando] = useState(true)
+  const [msg, setMsg] = useState('')
+  const [desglose, setDesglose] = useState(null)
+  useEffect(() => {
+    if (!profile?.id) return
+    ;(async () => {
+      const { data: pe, error } = await supabase.from('ig_pagos_personas').select('*').eq('profile_id', profile.id).limit(1)
+      if (error) { setMsg(/ig_pagos|relation|schema cache|does not exist/i.test(error.message || '') ? 'La sección de pagos todavía no está lista. Avisa a administración.' : error.message); setCargando(false); return }
+      const mia = (pe || [])[0] || null
+      setPersona(mia)
+      if (mia) {
+        const { data: fs, error: e2 } = await supabase.from('ig_pagos_filas').select('*').eq('persona_id', mia.id).order('orden').limit(1000)
+        if (e2) setMsg(e2.message); else setFilas(fs || [])
+      }
+      setCargando(false)
+    })()
+  }, [profile?.id])
+  const color = (persona && persona.color) || PALETA[0]
+  const visibles = useMemo(() => [...filas].filter((f) => f.fecha_pago).sort((a, b) => b.fecha_pago.localeCompare(a.fecha_pago) || b.orden - a.orden), [filas])
+  const pendiente = r2(visibles.filter((f) => f.estado === 'Pendiente').reduce((t, f) => t + cuantia(f), 0))
+  const cobrado = r2(visibles.filter((f) => f.estado === 'Pagado').reduce((t, f) => t + cuantia(f), 0))
+  const th = { background: color, color: textoSobre(color), whiteSpace: 'normal', lineHeight: 1.25 }
+  const celda = { borderBottom: '1px solid var(--border)' }
+  return (
+    <div>
+      <style>{ESTILO_SCROLL}</style>
+      <PageHeader title="Mis pagos" subtitle="Tu tabla de pagos quincenales y el desglose de cada pago." />
+      {msg && <p className="text-sm mb-3 rounded px-3 py-2" style={{ background: 'color-mix(in srgb, var(--danger) 12%, transparent)', color: 'var(--danger)' }}>{msg}</p>}
+      {cargando ? <p style={lbl}>Cargando…</p> : !persona ? (
+        <Panel className="p-6"><p style={lbl}>Todavía no tienes tu tabla de pagos. Cuando administración la asigne a tu perfil aparecerá aquí.</p></Panel>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+            <Panel className="p-4"><p className="text-xs mb-1" style={lbl}>Pendiente de cobro</p><p className="text-xl font-display font-semibold gold-text tabular-nums" data-mi-pendiente>{money(pendiente)}</p></Panel>
+            <Panel className="p-4"><p className="text-xs mb-1" style={lbl}>Cobrado en total</p><p className="text-xl font-display font-semibold tabular-nums" style={{ color: 'var(--success)' }} data-mi-cobrado>{money(cobrado)}</p></Panel>
+          </div>
+          <Panel className="p-0 overflow-hidden">
+            <div className="ig-scroll" style={{ overflow: 'auto', maxHeight: '70vh' }}>
+              <table className="text-sm w-full" style={{ borderCollapse: 'separate', borderSpacing: 0, minWidth: 980 }} data-mi-tabla>
+                <thead>
+                  <tr>{['Fecha de pago', 'Cuentas y días', 'Pago por día', 'Bonos', 'Adelanto', 'Penalización', 'Deuda', 'Notas', 'Total', 'Estado', ''].map((h, i) => <th key={i} className="px-3 py-2 text-xs font-medium text-left" style={{ ...th, position: 'sticky', top: 0, zIndex: 1 }}>{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {visibles.length === 0 && <tr><td colSpan={11} className="p-4" style={lbl}>Todavía no hay pagos registrados.</td></tr>}
+                  {visibles.map((f) => {
+                    const cs = normCuentas(f.cuentas).filter((c) => c.cuenta_id || c.nombre || c.dias != null)
+                    return (
+                      <tr key={f.id} data-mi-fila={f.id}>
+                        <td className="px-3 py-2.5 whitespace-nowrap" style={celda}>{f.fecha_pago.split('-').reverse().join('/')}</td>
+                        <td className="px-3 py-2.5" style={celda}>{cs.length ? cs.map((c, i) => <div key={i} className="text-xs whitespace-nowrap"><span>{c.nombre ? '@' + c.nombre : 'Cuenta'}</span> <span style={lbl}>· {Number(c.dias) || 0} días</span></div>) : <span style={lbl}>—</span>}</td>
+                        <td className="px-3 py-2.5 tabular-nums" style={{ ...celda, color: 'var(--text-muted)' }}>{money(pagoPorDia(f))}</td>
+                        <td className="px-3 py-2.5 tabular-nums" style={celda}>{money(Number(f.bonos) || 0)}</td>
+                        <td className="px-3 py-2.5 tabular-nums" style={celda}>{money(Number(f.adelanto) || 0)}</td>
+                        <td className="px-3 py-2.5 tabular-nums" style={{ ...celda, color: f.penalizacion ? 'var(--danger)' : undefined }}>{money(-Math.abs(Number(f.penalizacion) || 0))}</td>
+                        <td className="px-3 py-2.5 tabular-nums" style={{ ...celda, color: f.deuda ? 'var(--danger)' : undefined }}>{money(-Math.abs(Number(f.deuda) || 0))}</td>
+                        <td className="px-3 py-2.5 text-xs" style={{ ...celda, color: 'var(--text-muted)', maxWidth: 240 }}>{f.notas || ''}</td>
+                        <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap" style={celda} data-mi-total>{money(cuantia(f))}</td>
+                        <td className="px-3 py-2.5" style={celda}><span className="text-xs px-2 py-0.5 rounded-full" style={f.estado === 'Pagado' ? { background: 'color-mix(in srgb, var(--success) 15%, transparent)', color: 'var(--success)' } : f.estado === 'Pendiente' ? { background: 'color-mix(in srgb, var(--gold) 18%, transparent)', color: 'var(--gold)' } : { color: 'var(--text-muted)' }}>{f.estado || '—'}</span></td>
+                        <td className="px-3 py-2.5" style={celda}><button onClick={() => setDesglose(f)} data-mi-desglose className="text-[11px] rounded px-2 py-0.5 whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Ver desglose</button></td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </div>
+      )}
+      {desglose && <DesglosePagoIG persona={persona} fila={desglose} cuentasIG={[]} color={color} onCerrar={() => setDesglose(null)} />}
+    </div>
+  )
 }
 
 function Excel() {
@@ -146,6 +226,90 @@ function Excel() {
   }
   useEffect(() => { cargar() }, [])
 
+
+  // ---------- exportar todo a Excel: General, una hoja por trabajador, formas de pago y Views reels ----------
+  const [exportando, setExportando] = useState(false)
+  async function traerTodo(tabla, orden) {
+    const out = []
+    for (let desde = 0; ; desde += 1000) {
+      let q = supabase.from(tabla).select('*')
+      orden.forEach((o) => { q = q.order(o) })
+      const { data, error } = await q.range(desde, desde + 999)
+      if (error) throw new Error(error.message)
+      out.push(...(data || []))
+      if (!data || data.length < 1000) break
+    }
+    return out
+  }
+  async function exportarExcel() {
+    setExportando(true); setMsg('')
+    try {
+      const nombreDe = (p) => (p.profile_id ? (perfiles.find((x) => x.id === p.profile_id)?.full_name || p.nombre) : p.nombre) || 'Sin nombre'
+      const colorDe = (p) => String(p.color || PALETA[personas.indexOf(p) % PALETA.length]).replace('#', '')
+      const nombreCuenta = (c) => { const r = cuentasIG.find((x) => x.id === c.cuenta_id); return c.cuenta_id && r ? '@' + r.username : c.nombre ? '@' + String(c.nombre).replace(/^@/, '') : '' }
+      const ordenadas = (lista) => lista.slice().sort((a, b) => (b.fecha_pago || '').localeCompare(a.fecha_pago || '') || (b.orden || 0) - (a.orden || 0))
+      const datos = (f) => {
+        const cs = normCuentas(f.cuentas)
+        const dias = cs.reduce((t, c) => t + (Number(c.dias) || 0), 0)
+        return { cs, dias, k: r2(pagoPorDia(f)), base: r2(dias * pagoPorDia(f)), pen: -Math.abs(Number(f.penalizacion) || 0), deu: -Math.abs(Number(f.deuda) || 0), total: cuantia(f) }
+      }
+      const hojas = []
+
+      // General: todas las filas de todos los trabajadores
+      const filasGen = []
+      personas.forEach((p) => {
+        ordenadas(filas.filter((f) => f.persona_id === p.id)).forEach((f) => {
+          const d = datos(f)
+          filasGen.push([nombreDe(p), f.fecha_pago || '', d.cs.map((c) => `${nombreCuenta(c) || 'Cuenta sin asignar'} (${Number(c.dias) || 0} d)`).join(', '), d.dias, d.k, Number(f.pago_cuenta) || 0, d.base, Number(f.bonos) || 0, Number(f.adelanto) || 0, d.pen, d.deu, d.total, f.estado || '', f.notas || ''])
+        })
+      })
+      hojas.push({ nombre: 'General', color: '1F4E78', total: [6, 7, 8, 9, 10, 11],
+        columnas: [{ n: 'Trabajador', ancho: 22 }, { n: 'Fecha de pago', fmt: 'fecha' }, { n: 'Cuentas y días', ancho: 48 }, { n: 'Días totales', fmt: 'int', ancho: 10 }, { n: 'Pago por día', fmt: 'money' }, { n: 'Pago por cuenta mensual', fmt: 'money' }, { n: 'Pago por días', fmt: 'money' }, { n: 'Bonos', fmt: 'money' }, { n: 'Adelanto', fmt: 'money' }, { n: 'Penalización', fmt: 'money' }, { n: 'Deuda', fmt: 'money' }, { n: 'Cuantía', fmt: 'money' }, { n: 'Estado', ancho: 12 }, { n: 'Notas', ancho: 50 }],
+        filas: filasGen })
+
+      // Una hoja por trabajador, con una pareja de columnas «Cuenta / Días» por cada cuenta, como en tu Excel
+      personas.forEach((p) => {
+        const fs = ordenadas(filas.filter((f) => f.persona_id === p.id))
+        const maxC = Math.max(1, ...fs.map((f) => sinVaciasFinales(normCuentas(f.cuentas)).length))
+        const columnas = [{ n: 'Fecha pago', fmt: 'fecha' }]
+        for (let i = 1; i <= maxC; i++) columnas.push({ n: `Cuenta ${i}`, ancho: 20 }, { n: `Días ${i}`, fmt: 'int', ancho: 9 })
+        columnas.push({ n: 'Pago por día', fmt: 'money' }, { n: 'Pago por cuenta mensual', fmt: 'money' }, { n: 'Bonos', fmt: 'money' }, { n: 'Adelanto', fmt: 'money' }, { n: 'Penalización', fmt: 'money' }, { n: 'Deuda', fmt: 'money' }, { n: 'Notas', ancho: 40 }, { n: 'Cuantía próximo pago', fmt: 'money' }, { n: 'Estado', ancho: 12 })
+        const base = 1 + maxC * 2
+        const filasP = fs.map((f) => {
+          const d = datos(f)
+          const fila = [f.fecha_pago || '']
+          for (let i = 0; i < maxC; i++) { const c = d.cs[i]; fila.push(c ? nombreCuenta(c) : '', c && c.dias != null ? Number(c.dias) : '') }
+          fila.push(d.k, Number(f.pago_cuenta) || 0, Number(f.bonos) || 0, Number(f.adelanto) || 0, d.pen, d.deu, f.notas || '', d.total, f.estado || '')
+          return fila
+        })
+        hojas.push({ nombre: nombreDe(p), color: colorDe(p), total: [base + 2, base + 3, base + 4, base + 5, base + 7], columnas, filas: filasP })
+      })
+
+      // Formas de pago (texto; las imágenes de los QR no se incluyen)
+      const filasMet = []
+      personas.forEach((p) => metodos.filter((m) => m.persona_id === p.id).forEach((m) => filasMet.push([nombreDe(p), m.nombre || '', m.direccion || '', m.qr ? 'Sí' : 'No'])))
+      if (filasMet.length) hojas.push({ nombre: 'Formas de pago', color: '595959', columnas: [{ n: 'Trabajador', ancho: 22 }, { n: 'Método', ancho: 24 }, { n: 'Dirección / dato', ancho: 60 }, { n: 'Tiene QR', ancho: 10 }], filas: filasMet })
+
+      // Views reels
+      const [bl, pe, re] = await Promise.all([traerTodo('ig_views_bloques', ['orden', 'created_at']), traerTodo('ig_views_periodos', ['orden', 'created_at']), traerTodo('ig_views_reels', ['n'])])
+      const nombreBloque = (b) => { const c = cuentasIG.find((x) => x.id === b.instagram_account_id); return c ? '@' + c.username : '@' + String(b.nombre || 'sin asignar').replace(/^@/, '') }
+      const filasV = [], filasVR = []
+      bl.forEach((b) => pe.filter((x) => x.bloque_id === b.id).forEach((x) => {
+        const rs = re.filter((r) => r.periodo_id === x.id).sort((a, c) => a.n - c.n)
+        rs.forEach((r) => filasV.push([nombreBloque(b), x.etiqueta || '', r.n, r.visitas == null || r.visitas === '' ? '' : Number(r.visitas), r.multiplicador || '', r.cuantia == null || r.cuantia === '' ? '' : Number(r.cuantia)]))
+        const totalVis = rs.reduce((t, r) => t + (Number(r.visitas) || 0), 0)
+        filasVR.push([nombreBloque(b), x.etiqueta || '', totalVis, rs.length, rs.length ? Math.round(totalVis / rs.length) : 0, r2(rs.reduce((t, r) => t + (Number(r.cuantia) || 0), 0))])
+      }))
+      if (filasVR.length) hojas.push({ nombre: 'Views resumen', color: '4A86E8', total: [2, 3, 5], columnas: [{ n: 'Cuenta', ancho: 24 }, { n: 'Quincena', ancho: 26 }, { n: 'Total visitas', fmt: 'int', ancho: 14 }, { n: 'Cantidad reels', fmt: 'int', ancho: 14 }, { n: 'Promedio por reel', fmt: 'int', ancho: 16 }, { n: 'Total bonos', fmt: 'money' }], filas: filasVR })
+      if (filasV.length) hojas.push({ nombre: 'Views reels', color: '4A86E8', columnas: [{ n: 'Cuenta', ancho: 24 }, { n: 'Quincena', ancho: 26 }, { n: 'Reel', fmt: 'int', ancho: 8 }, { n: 'Visitas', fmt: 'int', ancho: 12 }, { n: 'Bonif. multiplicador', ancho: 20 }, { n: 'Cuantía', fmt: 'money' }], filas: filasV })
+
+      await descargarLibro(hojas, `Pagos-Instagram_${hoyArchivo()}.xlsx`)
+    } catch (e) {
+      setMsg('No se pudo exportar a Excel: ' + (e?.message || e))
+    }
+    setExportando(false)
+  }
+
   const persona = personas.find((p) => p.id === tab)
   useEffect(() => { if (persona) ultimaPersona.current = persona.id }, [persona])
 
@@ -160,7 +324,7 @@ function Excel() {
   return (
     <div>
       <style>{ESTILO_SCROLL}</style>
-      <PageHeader title="Pagos Instagram" subtitle="Misma estructura que tu Excel «Contabilidad Asistentes Instagram»: una pestaña por asistente y la pestaña Views reels." />
+      <PageHeader title="Pagos Instagram" subtitle="Misma estructura que tu Excel «Contabilidad Asistentes Instagram»: una pestaña por asistente y la pestaña Views reels." action={<Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos-ig style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button>} />
       {msg && <p className="text-sm mb-3 rounded px-3 py-2" style={{ background: 'color-mix(in srgb, var(--danger) 12%, transparent)', color: 'var(--danger)' }}>{msg}</p>}
       {cargando ? <p style={lbl}>Cargando…</p> : (
         <>
