@@ -21,6 +21,7 @@ import { useVerificadasIG, esVerificadaIG } from '../lib/verificadasIG'
 import HistorialIG from '../components/HistorialIG'
 import ExportarCuentasIG from '../components/ExportarCuentasIG'
 import { moverFila, guardarOrden } from '../lib/ordenManual'
+import { copiarFotosIG, releerFotosIG } from '../lib/fotosIG'
 
 // Columnas: k = clave de orden, n = cabecera. Todo se ve completo salvo 2FA, Observaciones y Restricciones, que se abrevian (con «ver más») si son largas: `w` es su ancho máximo.
 const COLS = [
@@ -104,6 +105,7 @@ export default function InstagramAccounts() {
   const [error, setError] = useState(null)
   const [seguidores, setSeguidores] = useState({}) // account_id -> última lectura de seguidores
   const [fotos, setFotos] = useState({}) // account_id -> foto de perfil de Instagram
+  const [recup, setRecup] = useState(null) // recuperación de fotos: { fase:'copiando'|'releer'|'releyendo'|'fin', ... }
   const [ordenK, setOrdenK] = useState('manual')   // por defecto: el orden manual que pones tú arrastrando
   const [ordenDir, setOrdenDir] = useState('asc')
   const [fModelo, setFModelo] = useState('todos')
@@ -225,6 +227,26 @@ export default function InstagramAccounts() {
   }
 
   useEffect(() => { load() }, [])
+  const sinCopia = accounts.filter((a) => !a.foto_url)
+  async function recuperarFotos() {
+    setRecup({ fase: 'copiando' })
+    try {
+      const res = await copiarFotosIG(sinCopia.map((a) => a.id))
+      const bien = res.filter((r) => r.ok).length
+      const pendientes = res.filter((r) => !r.ok)
+      await load()
+      setRecup(pendientes.length ? { fase: 'releer', bien, pendientes } : { fase: 'fin', bien, texto: `Listo: ${bien} fotos guardadas de forma permanente. No se ha gastado ningún crédito.` })
+    } catch (e) { setRecup({ fase: 'fin', error: e.message || String(e) }) }
+  }
+  async function releerPendientes() {
+    const ids = recup.pendientes.map((p) => p.account_id)
+    setRecup({ ...recup, fase: 'releyendo' })
+    try {
+      const r = await releerFotosIG(ids)
+      await load()
+      setRecup({ fase: 'fin', texto: `Releídas ${r.ok} de ${ids.length} cuentas.` + (r.errores.length ? ' No se pudieron leer: ' + r.errores.join(' · ') : ' Sus fotos ya están guardadas de forma permanente.') })
+    } catch (e) { setRecup({ fase: 'fin', error: e.message || String(e) }) }
+  }
   // Al volver al cuadro General se recargan los datos, así se ve lo que se haya cambiado en los otros apartados
   const primeraVez = useRef(true)
   useEffect(() => { if (primeraVez.current) { primeraVez.current = false; return } if (tab === 'cuentas') load() }, [tab]) // eslint-disable-line
@@ -595,7 +617,25 @@ export default function InstagramAccounts() {
       <PageHeader
         title="Cuentas de Instagram"
         subtitle="Ficha completa de cada cuenta: origen, credenciales, responsable y estado. Las cuentas se añaden desde Cuentas propias, Cuentas de modelos o Stock Instagram y aparecen aquí solas."
+        action={hasAnyRole(['admin', 'ig_manager', 'manager']) && sinCopia.length > 0 ? <Button variant="ghost" data-recuperar-fotos disabled={recup?.fase === 'copiando' || recup?.fase === 'releyendo'} onClick={recuperarFotos} style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} title="Guarda la foto de estas cuentas de forma permanente para que no vuelvan a desaparecer">{recup?.fase === 'copiando' ? '⏳ Guardando fotos…' : `🖼 Recuperar fotos (${sinCopia.length})`}</Button> : null}
       />
+      {recup && (
+        <div className="rounded-lg px-4 py-3 mb-4 text-sm" data-recuperar-estado style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>
+          {recup.error && <p style={{ color: 'var(--danger)' }}>No se pudieron recuperar las fotos: {recup.error}</p>}
+          {recup.texto && <p>{recup.texto}</p>}
+          {(recup.fase === 'releer' || recup.fase === 'releyendo') && (
+            <div>
+              <p>{recup.bien ? `Se han guardado ${recup.bien} fotos sin gastar créditos. ` : ''}<strong>{recup.pendientes.length} cuentas</strong> no se pueden recuperar sin volver a leer su perfil (el enlace de la foto caducó o nunca se leyó): costaría unos <strong>{recup.pendientes.length} créditos</strong> de ScrapeCreators (1 por cuenta, sin reels).</p>
+              <ul className="text-xs mt-2 space-y-0.5" style={{ color: 'var(--text-muted)' }}>{recup.pendientes.map((p) => <li key={p.account_id}>@{p.username}: {p.motivo}</li>)}</ul>
+              <div className="flex gap-2 mt-3">
+                <Button data-releer-fotos disabled={recup.fase === 'releyendo'} onClick={releerPendientes}>{recup.fase === 'releyendo' ? '⏳ Leyendo…' : `Leer perfiles (${recup.pendientes.length} créditos)`}</Button>
+                <Button variant="ghost" disabled={recup.fase === 'releyendo'} onClick={() => setRecup(null)}>Ahora no</Button>
+              </div>
+            </div>
+          )}
+          {recup.fase === 'fin' && <button className="text-xs mt-2 underline" style={{ color: 'var(--text-muted)' }} onClick={() => setRecup(null)}>Cerrar</button>}
+        </div>
+      )}
 
       {pestanas}
       {error && !showForm && !editingId && <p className="text-sm mb-3" style={{ color: 'var(--danger)' }}>{error}</p>}
