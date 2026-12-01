@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import logo from '../assets/logo.png'
 import Icon from './Icon'
@@ -129,6 +129,10 @@ export default function Layout() {
 
   const itemActual = buscarItem(location.pathname)
   const sinAcceso = roles.length > 0 && itemActual && (!puedeVer(itemActual.to, itemActual.roles) || (itemActual.soloRoles && !itemActual.soloRoles.some((r) => roles.includes(r)) && !esAdmin))
+
+  // El «🔗 Copiar link» de una planificación apunta a /planificaciones (la pantalla del equipo). Si una modelo lo abre,
+  // la llevamos a su propia pantalla con esa misma planificación en lugar de enseñarle «No tienes acceso».
+  if (sinAcceso && roles.includes('modelo') && location.pathname === '/planificaciones') return <Navigate to={'/mis-planificaciones' + location.search} replace />
 
   const seccionesFijas = new Set(roles.map((r) => SECCION_FIJA_POR_ROL[r]).filter(Boolean))
   const etiquetaRoles = roles.map((r) => ROLE_LABELS[r] || r).join(' · ')

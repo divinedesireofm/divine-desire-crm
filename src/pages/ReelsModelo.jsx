@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Panel, PageHeader } from '../components/ui'
 import PlanContenido from './IGPlanView'
@@ -42,6 +43,8 @@ function alientoPorProgreso(h, t, hayPlanes) {
 export default function ReelsModelo({ modo = 'modelo' }) {
   const asist = modo === 'asistente'   // asistente de Instagram: misma interfaz, pero marca «subido» en vez de «hecho»
   const V = asist ? { hechos: 'subidos', hecho: 'subido', Hechas: 'Subidos', porHacer: 'por subir' } : { hechos: 'hechos', hecho: 'hecho', Hechas: 'Hechas', porHacer: 'por hacer' }
+  const [params] = useSearchParams()
+  const verId = params.get('ver') // viene del «Copiar link» de una planificación
   const [planes, setPlanes] = useState([])
   const [hechos, setHechos] = useState({}) // { planId: { 'dia:reel': true } }
   const [loading, setLoading] = useState(true)
@@ -70,7 +73,9 @@ export default function ReelsModelo({ modo = 'modelo' }) {
       const lista = data || []
       setPlanes(lista)
       const pend = lista.find((p) => !completa(p, m))
-      if (pend) setAbierto(pend.id)
+      const pedida = verId ? lista.find((p) => String(p.id) === String(verId)) : null
+      if (pedida) { setAbierto(pedida.id); setVista(completa(pedida, m) ? 'hechas' : 'porhacer') }
+      else if (pend) setAbierto(pend.id)
       else if (lista.length) setVista('hechas')
       setLoading(false)
     })
