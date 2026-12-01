@@ -440,6 +440,39 @@ export default function IGPlans() {
     setToast(vs.length ? `✓ Marcada como hecha · ${vs.length} video${vs.length === 1 ? '' : 's'} borrado${vs.length === 1 ? '' : 's'}` : '✓ Marcada como hecha'); setTimeout(() => setToast(''), 3500)
     cargar(true)
   }
+  // ---- Limpieza: borrar las planificaciones de hace más de 2 meses (para liberar espacio) ----
+  const [limp, setLimp] = useState(null) // null = cerrado · { cargando, lista, sel:{borrador,hecha,otras}, borrando, resultado }
+  const fechaCorte = () => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d }
+  const grupoLimpieza = (p) => (p.estado === 'borrador' ? 'borrador' : p.hecha_at ? 'hecha' : 'otras')
+  const mbDe = (bytes) => (bytes >= 1048576 ? (bytes / 1048576).toFixed(bytes >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB')
+  async function abrirLimpieza() {
+    setLimp({ cargando: true, lista: [], sel: { borrador: true, hecha: true, otras: true }, borrando: false, resultado: '' })
+    const { data, error } = await supabase.from('ig_plans').select('id, titulo, account_id, estado, created_at, hecha_at, dias').lt('created_at', fechaCorte().toISOString()).order('created_at', { ascending: true }).limit(1000)
+    if (error) { setLimp({ cargando: false, lista: [], sel: {}, borrando: false, resultado: 'No se pudieron buscar las planificaciones antiguas.' }); return }
+    setLimp((l) => ({ ...l, cargando: false, lista: data || [] }))
+  }
+  async function borrarAntiguas() {
+    const aBorrar = limp.lista.filter((p) => limp.sel[grupoLimpieza(p)])
+    if (!aBorrar.length) return
+    if (!confirm(`Se van a BORRAR ${aBorrar.length} planificaciones (y sus vídeos e imágenes) de hace más de 2 meses.\n\nNo se puede deshacer. ¿Continuar?`)) return
+    setLimp((l) => ({ ...l, borrando: true, resultado: '' }))
+    let borradas = 0, archivos = 0, bytes = 0, fallos = 0
+    for (let i = 0; i < aBorrar.length; i += 50) {
+      const trozo = aBorrar.slice(i, i + 50)
+      const ids = trozo.map((p) => p.id)
+      const { error } = await supabase.from('ig_plans').delete().in('id', ids)
+      if (error) { fallos += trozo.length; continue }
+      borradas += trozo.length
+      // restos de las marcas de la modelo y de los «no realizados» (si la base de datos no los borra sola)
+      for (const t of ['plan_reels_hechos', 'plan_reels_editados', 'plan_reels_no_realizados']) { try { await supabase.from(t).delete().in('plan_id', ids) } catch { /* sin permiso o sin tabla: no importa */ } }
+      const ficheros = trozo.flatMap((p) => videosDe(p.dias))
+      const r = await borrarVideos(ficheros.map((f) => f.path))
+      if (r.ok) { archivos += ficheros.length; bytes += ficheros.reduce((a, f) => a + (Number(f.size) || 0), 0) }
+    }
+    const texto = `✓ ${borradas} ${borradas === 1 ? 'planificación borrada' : 'planificaciones borradas'} · ${archivos} ${archivos === 1 ? 'archivo eliminado' : 'archivos eliminados'}${bytes ? ` (≈ ${mbDe(bytes)} liberados)` : ''}${fallos ? ` · ${fallos} no se pudieron borrar` : ''}`
+    setLimp({ cargando: false, lista: [], sel: {}, borrando: false, resultado: texto })
+    cargar(true)
+  }
   async function quitarHecha(p) {
     const { error } = await supabase.from('ig_plans').update({ hecha_at: null, hecha_por: null, hecha_auto: false }).eq('id', p.id)
     if (error) { alert('No se pudo quitar la marca.'); return }
@@ -464,8 +497,45 @@ export default function IGPlans() {
       <PageHeader
         title="Planificaciones de reels"
         subtitle={esAsistente ? 'Planificaciones ya enviadas a las modelos: mira qué reels hay que editar y subir y cómo, y marca los que ya has subido.' : 'Confecciona la planificación semanal de cada cuenta con la plantilla y copia el texto listo para enviárselo a la chica.'}
-        action={esAsistente ? null : <Button onClick={nueva} disabled={!cuentas.length}>Nueva planificación</Button>}
+        action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button onClick={nueva} disabled={!cuentas.length}>Nueva planificación</Button></span>}
       />
+
+      {!ed && limp && (
+        <Panel className="p-4 mb-4" data-limpieza style={{ borderColor: 'var(--warning, #d97706)' }}>
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-medium">🧹 Limpiar planificaciones antiguas</p>
+            <button type="button" onClick={() => setLimp(null)} aria-label="Cerrar limpieza" className="text-sm" style={{ color: 'var(--text-muted)' }}>✕</button>
+          </div>
+          {limp.cargando ? <p className="text-sm mt-2" style={{ color: 'var(--text-muted)' }}>Buscando planificaciones de hace más de 2 meses…</p>
+            : limp.resultado && !limp.lista.length ? <p className="text-sm mt-2" data-limpieza-resultado style={{ color: limp.resultado.startsWith('✓') ? 'var(--success)' : 'var(--danger)' }}>{limp.resultado}</p>
+            : !limp.lista.length ? <p className="text-sm mt-2" data-limpieza-vacia style={{ color: 'var(--text-muted)' }}>No hay planificaciones creadas antes del {fmtExacta(fechaCorte().toISOString()).split(',')[0]} (hace más de 2 meses). No hay nada que borrar.</p>
+            : (() => {
+              const grupos = [['borrador', 'Borradores'], ['hecha', 'Marcadas como hechas'], ['otras', 'Otras (en proceso, sin terminar)']]
+              const cuenta = (g) => limp.lista.filter((p) => grupoLimpieza(p) === g)
+              const elegidas = limp.lista.filter((p) => limp.sel[grupoLimpieza(p)])
+              const ficheros = elegidas.flatMap((p) => videosDe(p.dias))
+              const bytes = ficheros.reduce((a, f) => a + (Number(f.size) || 0), 0)
+              return (
+                <div className="mt-2">
+                  <p className="text-sm">Hay <strong>{limp.lista.length}</strong> {limp.lista.length === 1 ? 'planificación creada' : 'planificaciones creadas'} antes del <strong>{fmtExacta(fechaCorte().toISOString()).split(',')[0]}</strong> (hace más de 2 meses){limp.lista.length >= 1000 ? ' · se muestran las 1000 más antiguas; repite la limpieza para seguir' : ''}. Marca cuáles borrar:</p>
+                  <div className="mt-2 space-y-1">
+                    {grupos.map(([g, nombre]) => (
+                      <label key={g} className="flex items-center gap-2 text-sm cursor-pointer" data-limpieza-grupo={g}>
+                        <input type="checkbox" checked={!!limp.sel[g]} disabled={limp.borrando || !cuenta(g).length} onChange={(e) => setLimp((l) => ({ ...l, sel: { ...l.sel, [g]: e.target.checked } }))} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />
+                        {nombre} <strong>({cuenta(g).length})</strong>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-sm mt-2" data-limpieza-resumen style={{ color: 'var(--text-muted)' }}>Se borrarán <strong>{elegidas.length}</strong> planificaciones{ficheros.length ? <> y <strong>{ficheros.length}</strong> {ficheros.length === 1 ? 'archivo' : 'archivos'} (vídeos e imágenes){bytes ? <> · unos <strong>{mbDe(bytes)}</strong> {'(solo cuenta lo que tiene peso registrado)'}</> : null}</> : ' (no tienen vídeos ni imágenes guardados)'}. <strong style={{ color: 'var(--danger)' }}>No se puede deshacer.</strong></p>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    <button type="button" onClick={borrarAntiguas} disabled={limp.borrando || !elegidas.length} data-borrar-antiguas className="text-sm font-medium px-4 py-2 rounded-md" style={{ background: 'var(--danger)', color: '#fff', opacity: limp.borrando || !elegidas.length ? 0.5 : 1 }}>{limp.borrando ? 'Borrando…' : `Borrar ${elegidas.length} ${elegidas.length === 1 ? 'planificación' : 'planificaciones'}`}</button>
+                    <Button variant="ghost" onClick={() => setLimp(null)} disabled={limp.borrando}>Cancelar</Button>
+                  </div>
+                </div>
+              )
+            })()}
+        </Panel>
+      )}
 
       {ed && (
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -728,7 +798,7 @@ export default function IGPlans() {
                           ? <button className="text-xs underline mr-3 font-medium" data-quitar-enviado style={{ color: 'var(--danger)' }} onClick={() => marcarEnviada(p, false)} title="La modelo dejará de verla hasta que la vuelvas a enviar">Quitar como enviado</button>
                           : <button className="text-xs underline mr-3 font-medium" data-enviar style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo: le aparece al instante">Enviar</button>)}
                         {p.estado !== 'borrador' && (p.hecha_at
-                          ? <button className="text-xs underline mr-3 font-medium" data-quitar-hecha style={{ color: 'var(--danger)' }} onClick={() => quitarHecha(p)}>Quitar marca de hecha</button>
+                          ? <button className="text-xs underline mr-3 font-medium" data-quitar-hecha style={{ color: 'var(--warning, #d97706)' }} onClick={() => quitarHecha(p)}>Quitar marca de hecha</button>
                           : <button className="text-xs underline mr-3" style={{ color: 'var(--success)' }} onClick={() => marcarHecha(p)}>✔ Marcar como hecha (borra los videos)</button>)}
                         <button className="text-xs underline mr-3" onClick={() => duplicarEstructura(p)}>Duplicar estructura</button>
                         {puedeBorrar && <button className="text-xs underline" style={{ color: 'var(--danger)' }} onClick={() => borrar(p)}>Borrar</button>}
