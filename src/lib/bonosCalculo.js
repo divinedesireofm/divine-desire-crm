@@ -53,13 +53,14 @@ export function esBonoChatterDelMes(plan) {
   if (plan?.chatter_del_mes === true || plan?.chatter_del_mes === false) return plan.chatter_del_mes
   return plan?.periodicidad === 'mensual' && /individual/i.test(plan?.nombre || '')
 }
+export const PREMIO_CHATTER_DEL_MES = 30 // premio por defecto si no se ha escrito otro
 // Premio en $ del chatter del mes de un bono: el que se haya escrito en el bono; si no hay, el importe fijo del bono manual antiguo
 // «Chatter del mes» (si existe), para que funcione desde el primer momento.
 export function premioChatterDelMes(plan, planes = []) {
-  if (num(plan?.chatter_del_mes_premio) > 0) return num(plan.chatter_del_mes_premio)
+  if (plan?.chatter_del_mes_premio !== null && plan?.chatter_del_mes_premio !== undefined && plan?.chatter_del_mes_premio !== '') return Math.max(0, num(plan.chatter_del_mes_premio)) // el que hayas escrito (0 = sin premio)
   const viejo = planes.find((x) => x.id !== plan?.id && (x.area || 'chatting') === (plan?.area || 'chatting') && /chatter\s+del\s+mes/i.test(x.nombre || ''))
   const regla = viejo ? reglasDePlan(viejo).find((r) => r.pago?.tipo === 'fijo' && num(r.pago.valor) > 0) : null
-  return regla ? num(regla.pago.valor) : 0
+  return regla ? num(regla.pago.valor) : PREMIO_CHATTER_DEL_MES
 }
 // Quién gana la carrera: filas = [{ id, x (facturado), excluido }]. Gana el que más factura (todos los empatados); excluidos y x<=0 no cuentan.
 export function ganadoresCarrera(filas) {

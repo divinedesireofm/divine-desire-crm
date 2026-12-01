@@ -96,11 +96,11 @@ export default function BonosCalculados({ area = 'chatting', cuentas, bonos, pag
     const guardar = (pl) => (form.id
       ? supabase.from('bonus_plans').update(pl).eq('id', form.id)
       : supabase.from('bonus_plans').insert([{ ...pl, created_by: profile?.id || null }]))
-    let r = await guardar({ ...payload, chatter_del_mes: form.chatter_del_mes === true || form.chatter_del_mes === false ? form.chatter_del_mes : null, chatter_del_mes_premio: num(form.chatter_del_mes_premio) > 0 ? num(form.chatter_del_mes_premio) : null })
+    let r = await guardar({ ...payload, chatter_del_mes: form.chatter_del_mes === true || form.chatter_del_mes === false ? form.chatter_del_mes : null, chatter_del_mes_premio: form.chatter_del_mes_premio === '' || form.chatter_del_mes_premio == null ? null : Math.max(0, num(form.chatter_del_mes_premio)) })
     let sinColumna = false
     if (r.error && /chatter_del_mes/.test(r.error.message || '')) { sinColumna = true; r = await guardar(payload) } // sin la migración 160 no existe la columna: se guarda igualmente
     if (r.error) { setErr(errMig(r.error.message)); return }
-    setForm(null); setMsg((form.id ? 'Bono actualizado. Los cálculos ya guardados no cambian hasta que vuelvas a guardar los datos de cada chatter.' : '✓ Bono creado.') + (sinColumna && (form.chatter_del_mes !== null || num(form.chatter_del_mes_premio) > 0) ? ' La opción y el premio del chatter del mes no se han podido guardar: ejecuta la migración 161 en Supabase.' : ''))
+    setForm(null); setMsg((form.id ? 'Bono actualizado. Los cálculos ya guardados no cambian hasta que vuelvas a guardar los datos de cada chatter.' : '✓ Bono creado.') + (sinColumna && (form.chatter_del_mes !== null || (form.chatter_del_mes_premio !== '' && form.chatter_del_mes_premio != null)) ? ' La opción y el premio del chatter del mes no se han podido guardar: ejecuta la migración 161 en Supabase.' : ''))
     await cargar()
   }
 
@@ -246,8 +246,8 @@ function FormPlan({ form, setForm, cuentas, onSubmit, onCancel }) {
         {esBonoChatterDelMes(form) && (
           <div className="mb-5 -mt-3 ml-6 flex items-center gap-2 text-sm" data-premio-chatter-mes>
             <span>Premio para el chatter del mes ($):</span>
-            <div className="w-28"><Input type="number" min="0" step="0.01" value={form.chatter_del_mes_premio ?? ''} onChange={(e) => set('chatter_del_mes_premio', e.target.value)} placeholder="Ej. 30" /></div>
-            <span className="text-xs" style={lbl}>Se suma solo a su bono (aparte de lo que le toque por las reglas).</span>
+            <div className="w-28"><Input type="number" min="0" step="0.01" value={form.chatter_del_mes_premio ?? ''} onChange={(e) => set('chatter_del_mes_premio', e.target.value)} placeholder="30 (por defecto)" /></div>
+            <span className="text-xs" style={lbl}>Se suma solo a su bono (aparte de lo que le toque por las reglas). Vacío = 30 $. Pon 0 si no quieres premio en dinero.</span>
           </div>
         )}
 
@@ -475,6 +475,16 @@ function PlanCard({ plan, planes = [], cuentas, calculos, bonos, pagos, onEditar
     ? filas.map((c) => { const v = valores(c); return { c, x: v.noAplica ? 0 : num(v.datos[campoDinero]) } }).filter((r) => r.x > 0).sort((a, b) => b.x - a.x)
     : []
   const mejor = ranking.length ? ranking[0].x : 0
+  // ¿Lo ya guardado de este periodo lleva el premio donde toca? (por ejemplo, datos guardados antes de existir el premio)
+  const guardadasPeriodo = calculos.filter((r) => r.periodo_desde === periodo.desde)
+  const ganGuardados = ganadoresCarrera(guardadasPeriodo.map((r) => ({ id: r.account_id, x: num((r.datos || {})[campoDinero] ?? r.facturado), excluido: !!r.no_aplica })))
+  const desfasadas = hayCarrera && premio > 0 ? guardadasPeriodo.filter((r) => !r.no_aplica && (Array.isArray(r.detalle) ? r.detalle : []).some((d) => d && d.premio) !== ganGuardados.has(r.account_id)) : []
+  const [aplicandoPremio, setAplicandoPremio] = useState(false)
+  async function aplicarPremio() {
+    setAplicandoPremio(true); setErr('')
+    try { await sincronizarPremio(null); await onCambio(); setMsg(`✓ Premio del ${tituloCarrera.toLowerCase()} aplicado (${money(premio)}) y enviado al cuadro general.`) } catch (e) { setErr(e.message || 'No se pudo aplicar el premio.') }
+    setAplicandoPremio(false)
+  }
   const ganadores = ranking.filter((r) => r.x === mejor)
   const posDe = (cid) => { const r = ranking.find((q) => q.c.id === cid); return r ? 1 + ranking.filter((q) => q.x > r.x).length : 0 }
   const th = (t) => <th key={t} className="px-3 py-2 text-left text-xs font-medium whitespace-nowrap" style={lbl}>{t}</th>
@@ -509,6 +519,12 @@ function PlanCard({ plan, planes = [], cuentas, calculos, bonos, pagos, onEditar
       </div>
       {hayCarrera && (
         <div className="mx-4 mb-3 rounded-lg px-4 py-3" data-chatter-del-mes style={{ background: 'color-mix(in srgb, var(--gold) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--gold) 45%, transparent)' }}>
+          {desfasadas.length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-3 text-sm" data-premio-pendiente>
+              <span style={{ color: 'var(--danger)' }}>⚠ Lo guardado de este periodo todavía no lleva el premio de {money(premio)} donde toca.</span>
+              <Button disabled={aplicandoPremio} onClick={aplicarPremio}>{aplicandoPremio ? '⏳ Aplicando…' : `Aplicar premio de ${money(premio)} ahora`}</Button>
+            </div>
+          )}
           {ranking.length === 0
             ? <p className="text-sm" style={lbl}>🏆 {tituloCarrera}: escribe la facturación de cada chatter y aquí aparecerá quién gana.</p>
             : <>
