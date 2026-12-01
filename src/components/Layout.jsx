@@ -94,7 +94,7 @@ export default function Layout() {
   }, [])
 
   const visibleSections = aplicarOrden(SECTIONS, ordenCfg)
-    .map((s) => ({ ...s, items: s.items.filter((item) => (!item.soloModelo || soloModeloCuenta) && (!item.soloCuenta || cuentaAcotada) && (!item.soloRoles || item.soloRoles.some((r) => roles.includes(r))) && !(cuentaAcotada && item.to === '/') && puedeVer(item.to, item.roles)) }))
+    .map((s) => ({ ...s, items: s.items.filter((item) => (!item.soloModelo || roles.includes('modelo')) && (!item.soloCuenta || cuentaAcotada) && (!item.soloRoles || item.soloRoles.some((r) => roles.includes(r))) && !(cuentaAcotada && item.to === '/') && puedeVer(item.to, item.roles)) }))
     .filter((s) => s.items.length > 0)
 
   // ---- Ordenar el menú (solo admin): se guarda para todo el equipo ----
@@ -327,6 +327,7 @@ export default function Layout() {
               <Panel className="p-6">
                 <p className="font-medium mb-1">No tienes acceso a este apartado</p>
                 <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Si lo necesitas, pídeselo al administrador.</p>
+                <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }} data-roles-cuenta>Roles de tu cuenta: {etiquetaRoles || 'ninguno'}</p>
               </Panel>
             ) : <>{reportePend && <BannerReporte marcarEnviado={marcarEnviado} />}<Outlet /></>}
           </PildoraGate>

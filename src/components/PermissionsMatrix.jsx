@@ -79,6 +79,10 @@ export default function PermissionsMatrix() {
         </p>
       </Panel>
 
+      <Panel className="p-4 mb-4" data-aviso-modelos>
+        <p className="text-sm"><strong>Modelos.</strong> Por defecto una modelo solo ve «Planificaciones» y «Mi perfil». Marca la columna <strong>Modelo</strong> en los apartados que quieras darle (por ejemplo Anuncios, Fechas importantes o Recursos). Entrará en el apartado, pero si la base de datos no le permite leer esos datos lo verá vacío: dímelo y se lo abro apartado por apartado.</p>
+      </Panel>
+
       <Panel className="p-4 mb-4">
         <p className="text-sm"><strong>Dentro de cada apartado</strong> hay un desplegable <span style={{ color: 'var(--accent)' }}>▸</span> con sus pestañas, datos y acciones (por ejemplo, en Cuentas de Instagram: Métricas de perfil, Stock mails, ver contraseñas, 2FA…). Despliégalo para dar o quitar cada cosa por separado. Si un rol no tiene el apartado, sus permisos de dentro no le sirven de nada (salen atenuados).</p>
         <div className="flex gap-2 mt-3">
@@ -172,7 +176,11 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                   </button>
                 ) : item.label}
               </td>
-              {ROLES_EDITABLES.map((r) => <CasillaPermiso key={r.id} item={item} rol={r} on={fijo ? true : efectivo(r.id, item)} fijo={fijo} cambiar={cambiar} />)}
+              {ROLES_EDITABLES.map((r) => {
+                // El panel general lo ven todos los roles del equipo; las modelos no tienen panel general (entran directas a sus planificaciones)
+                const itemCasilla = fijo && r.id === 'modelo' ? { ...item, soloRoles: ROLES_EDITABLES.filter((x) => x.id !== 'modelo').map((x) => x.id) } : item
+                return <CasillaPermiso key={r.id} item={itemCasilla} rol={r} on={fijo && r.id !== 'modelo' ? true : efectivo(r.id, item)} fijo={fijo} cambiar={cambiar} />
+              })}
             </tr>
             {abierto && hijos.map((h) => (
               <tr key={h.to} style={{ borderBottom: '1px solid var(--border)', background: 'color-mix(in srgb, var(--panel-alt) 55%, transparent)' }} data-hijo={h.to}>

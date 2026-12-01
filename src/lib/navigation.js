@@ -13,7 +13,7 @@ export const SECTIONS = [
       { to: '/recursos', label: 'Recursos', icon: 'file', roles: ['admin', 'manager', 'chatter', 'ig_manager', 'ig_assistant'] },
       { to: '/normas', label: 'Normas y reglas', icon: 'alert', roles: ['admin', 'manager', 'chatter', 'ig_manager', 'ig_assistant'] },
       { to: '/novedades', label: 'Novedades', icon: 'bell', roles: ['admin', 'manager', 'chatter', 'ig_manager', 'ig_assistant'] }
-      ,{ to: '/mis-planificaciones', label: 'Planificaciones', icon: 'calendar', roles: ['modelo'], soloModelo: true },
+      ,{ to: '/mis-planificaciones', label: 'Planificaciones', icon: 'calendar', roles: ['modelo'], soloModelo: true, soloRoles: ['modelo'] },
       { to: '/mi-perfil', label: 'Mi perfil', icon: 'diamond', roles: ['admin', 'manager', 'chatter', 'ig_manager', 'ig_assistant', 'reddit_manager', 'reddit_assistant', 'planner', 'masivos', 'modelo'] },
     ],
   },
@@ -170,14 +170,15 @@ export const PESTANAS = {
   '/fechas': [{ id: 'lista', label: 'Próximas' }, { id: 'calendario', label: 'Calendario' }],
   '/equipo': [{ id: 'extrabajadores', label: 'Extrabajadores' }],
 }
+// Si el admin da un apartado a las modelos, sus pestañas «normales» (las que ve todo el que entra) se abren con él.
 export const rolesDefectoTab = (ruta, id) => {
   const t = (PESTANAS[ruta] || []).find((x) => x.id === id)
-  return t?.roles || rolesDe(ruta)
+  return t ? (t.roles || [...rolesDe(ruta), 'modelo']) : rolesDe(ruta)
 }
 // Hijos de cada apartado (lo que se despliega en la tabla de permisos). `tipo`: pestana | dato | accion
 export const HIJOS = (() => {
   const h = {}
-  Object.keys(PESTANAS).forEach((ruta) => { h[ruta] = PESTANAS[ruta].map((t) => ({ to: permisoTab(ruta, t.id), label: t.label, tipo: 'pestana', roles: t.roles || rolesDe(ruta), soloRoles: t.soloRoles })) })
+  Object.keys(PESTANAS).forEach((ruta) => { h[ruta] = PESTANAS[ruta].map((t) => ({ to: permisoTab(ruta, t.id), label: t.label, tipo: 'pestana', roles: t.roles || [...rolesDe(ruta), 'modelo'], soloRoles: t.soloRoles })) })
   // Cuentas de Instagram: las pestañas con credenciales ya tenían su permiso propio (se conserva la clave)
   const ig = [['stock_mails', 'Stock mails'], ['propias', 'Cuentas propias'], ['modelos', 'Cuentas de modelos'], ['stock_ig', 'Stock Instagram'], ['eliminadas', 'Eliminadas']]
     .map(([id, label]) => ({ to: permisoSeccionIG(id), label, tipo: 'pestana', roles: ['admin', 'ig_manager'] }))
@@ -206,6 +207,7 @@ export const ROLES_EDITABLES = [
   { id: 'reddit_assistant', label: 'Asistente de Reddit' },
   { id: 'planner', label: 'Planner' },
   { id: 'masivos', label: 'Equipo de Masivos' },
+  { id: 'modelo', label: 'Modelo' },
 ]
 
 // Aplica el orden que el admin ha guardado desde el propio menú.
