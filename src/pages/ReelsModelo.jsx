@@ -47,6 +47,7 @@ export default function ReelsModelo({ modo = 'modelo' }) {
   const verId = params.get('ver') // viene del «Copiar link» de una planificación
   const [planes, setPlanes] = useState([])
   const [hechos, setHechos] = useState({}) // { planId: { 'dia:reel': true } }
+  const [noReal, setNoReal] = useState({}) // { planId: { 'dia:reel': true } } reels que la modelo ha marcado «No realizado» (ya no cuentan como pendientes)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [abierto, setAbierto] = useState(null)
@@ -64,12 +65,15 @@ export default function ReelsModelo({ modo = 'modelo' }) {
         const nom = Object.fromEntries((cu || []).map((c) => [c.id, c.username]))
         return [{ data: (data || []).filter((p) => p.enviado_at && p.estado !== 'borrador').map((p) => ({ ...p, usuario: nom[p.account_id] || '' })), error: e1 }, { data: ed }]
       })
-      : Promise.all([supabase.rpc('mis_planificaciones'), supabase.rpc('mis_reels_hechos')])
-    cargaPlanes.then(([{ data, error: err }, { data: h }]) => {
+      : Promise.all([supabase.rpc('mis_planificaciones'), supabase.rpc('mis_reels_hechos'), supabase.rpc('mis_reels_no_realizados')])
+    cargaPlanes.then(([{ data, error: err }, { data: h }, rn]) => {
       if (err) setError('No se pudieron cargar tus planificaciones.')
       const m = {}
       ;(h || []).forEach((x) => { (m[x.plan_id] = m[x.plan_id] || {})[x.dia + ':' + x.reel] = true })
       setHechos(m)
+      const mn = {}
+      ;((rn && rn.data) || []).forEach((x) => { (mn[x.plan_id] = mn[x.plan_id] || {})[x.dia + ':' + x.reel] = true })
+      setNoReal(mn)
       const lista = data || []
       setPlanes(lista)
       const pend = lista.find((p) => !completa(p, m))
@@ -82,16 +86,19 @@ export default function ReelsModelo({ modo = 'modelo' }) {
   }, [])
 
   const hechosDe = (id, m = hechos) => Object.keys(m[id] || {}).length
-  function completa(p, m = hechos) {
+  const noRealDe = (id, n = noReal) => Object.keys(n[id] || {}).length
+  // Reels ya resueltos: hechos + «No realizado» (los dos dejan de estar pendientes)
+  const resueltosDe = (id, m = hechos, n = noReal) => new Set([...Object.keys(m[id] || {}), ...Object.keys(n[id] || {})]).size
+  function completa(p, m = hechos, n = noReal) {
     if (p.hecha_at) return true
     const t = totalReels(p)
-    return t > 0 && hechosDe(p.id, m) >= t
+    return t > 0 && resueltosDe(p.id, m, n) >= t
   }
 
-  const porHacer = useMemo(() => planes.filter((p) => !completa(p)), [planes, hechos])
-  const hechas = useMemo(() => planes.filter((p) => completa(p)), [planes, hechos])
+  const porHacer = useMemo(() => planes.filter((p) => !completa(p)), [planes, hechos, noReal])
+  const hechas = useMemo(() => planes.filter((p) => completa(p)), [planes, hechos, noReal])
   // Reels al aire libre que aún faltan por hacer (para el filtro «Solo al aire libre»)
-  const pendAire = (p) => (p.dias || []).reduce((a, d, di) => a + (d.reels || []).filter((r, ri) => r.aire_libre && !hechos[p.id]?.[di + ':' + ri]).length, 0)
+  const pendAire = (p) => (p.dias || []).reduce((a, d, di) => a + (d.reels || []).filter((r, ri) => r.aire_libre && !hechos[p.id]?.[di + ':' + ri] && !noReal[p.id]?.[di + ':' + ri]).length, 0)
   const hayAire = !asist && vista === 'porhacer'
   const filtrando = hayAire && soloAire
   const totAire = porHacer.reduce((a, p) => a + pendAire(p), 0)
@@ -104,7 +111,7 @@ export default function ReelsModelo({ modo = 'modelo' }) {
 
   // Progreso global de lo pendiente (para el mensaje de ánimo)
   const totPend = porHacer.reduce((a, p) => a + totalReels(p), 0)
-  const hechPend = porHacer.reduce((a, p) => a + Math.min(hechosDe(p.id), totalReels(p)), 0)
+  const hechPend = porHacer.reduce((a, p) => a + Math.min(resueltosDe(p.id), totalReels(p)), 0)
   const aliento = asist ? null : alientoPorProgreso(hechPend, totPend, planes.length > 0)
   const pctGlobal = totPend ? Math.round((hechPend / totPend) * 100) : 100
 
@@ -114,8 +121,23 @@ export default function ReelsModelo({ modo = 'modelo' }) {
     const antes = plan ? completa(plan) : false
     const nuevo = { ...hechos, [planId]: { ...(hechos[planId] || {}) } }
     if (hecho) nuevo[planId][clave] = true; else delete nuevo[planId][clave]
-    setHechos(nuevo)
-    const despues = plan ? completa(plan, nuevo) : false
+    const nuevoN = { ...noReal, [planId]: { ...(noReal[planId] || {}) } }
+    if (hecho) delete nuevoN[planId][clave]   // un reel hecho ya no es «No realizado»
+    setHechos(nuevo); setNoReal(nuevoN)
+    avisarCambioDeEstado(plan, antes, plan ? completa(plan, nuevo, nuevoN) : false)
+  }
+  // La modelo marca o quita «No realizado»: el reel deja (o vuelve) de estar pendiente
+  function alNoRealizado(planId, clave, activo) {
+    const plan = planes.find((p) => p.id === planId)
+    const antes = plan ? completa(plan) : false
+    const nuevoN = { ...noReal, [planId]: { ...(noReal[planId] || {}) } }
+    if (activo) nuevoN[planId][clave] = true; else delete nuevoN[planId][clave]
+    const nuevo = { ...hechos, [planId]: { ...(hechos[planId] || {}) } }
+    if (activo) delete nuevo[planId][clave]   // un reel «No realizado» no cuenta como hecho
+    setNoReal(nuevoN); setHechos(nuevo)
+    avisarCambioDeEstado(plan, antes, plan ? completa(plan, nuevo, nuevoN) : false)
+  }
+  function avisarCambioDeEstado(plan, antes, despues) {
     if (plan && antes !== despues) {
       setAbierto(null)
       setToast(despues ? (asist ? '✅ ¡Planificación completada! Ahora está en «Subidos».' : '🎉 ¡Planificación completada! Ahora está en «Hechas».') : (asist ? 'Planificación devuelta a «Por subir».' : 'Planificación devuelta a «Por hacer».'))
@@ -168,8 +190,9 @@ export default function ReelsModelo({ modo = 'modelo' }) {
       ) : lista.map((p) => {
         const on = abierto === p.id
         const t = totalReels(p)
-        const h = p.hecha_at && !hechosDe(p.id) ? t : hechosDe(p.id)
-        const pct = t ? Math.min(100, Math.round((h / t) * 100)) : 0
+        const h = p.hecha_at && !hechosDe(p.id) && !noRealDe(p.id) ? t : hechosDe(p.id)
+        const nr = noRealDe(p.id)
+        const pct = t ? Math.min(100, Math.round(((h + nr) / t) * 100)) : 0
         return (
           <Panel key={p.id} className="p-4 sm:p-5 mb-3" data-plan-modelo={p.id}>
             <button onClick={() => setAbierto(on ? null : p.id)} className="w-full text-left flex items-start justify-between gap-3" aria-expanded={on}>
@@ -179,7 +202,8 @@ export default function ReelsModelo({ modo = 'modelo' }) {
                 <span className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm mt-1.5" data-resumen-reels={p.id}>
                   <span>🎬 <strong>{t}</strong> {t === 1 ? 'reel' : 'reels'}</span>
                   <span style={{ color: 'var(--success, #30a46c)' }}>{asist ? '⬆️' : '✅'} <strong>{h}</strong> {h === 1 ? V.hecho : V.hechos}</span>
-                  {t - h > 0 && <span style={{ color: 'var(--text-muted)' }}>⏳ <strong>{t - h}</strong> {V.porHacer}</span>}
+                  {nr > 0 && !asist && <span data-no-realizados-card={p.id} style={{ color: 'var(--warning, #d97706)' }}>🚫 <strong>{nr}</strong> no {nr === 1 ? 'realizado' : 'realizados'}</span>}
+                  {t - h - nr > 0 && <span style={{ color: 'var(--text-muted)' }}>⏳ <strong>{t - h - nr}</strong> {V.porHacer}</span>}
                   {filtrando && <span data-aire-plan={p.id}>🌳 <strong>{pendAire(p)}</strong> al aire libre por hacer</span>}
                 </span>
                 {t > 0 && (
@@ -187,13 +211,13 @@ export default function ReelsModelo({ modo = 'modelo' }) {
                     <span className="flex-1 rounded-full overflow-hidden" style={{ height: 8, background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
                       <span className="block h-full" data-barra={p.id} style={{ width: pct + '%', background: 'var(--success, #30a46c)' }} />
                     </span>
-                    <span className="text-xs tabular-nums whitespace-nowrap" data-progreso-card={p.id} style={{ color: 'var(--text-muted)' }}>{h}/{t}</span>
+                    <span className="text-xs tabular-nums whitespace-nowrap" data-progreso-card={p.id} style={{ color: 'var(--text-muted)' }}>{h + nr}/{t}</span>
                   </span>
                 )}
               </span>
               <span className="text-xs underline shrink-0 pt-0.5" style={{ color: 'var(--text-muted)' }}>{on ? 'Ocultar' : 'Ver'}</span>
             </button>
-            {on && <div className="mt-4"><PlanContenido plan={p} usuario={p.usuario} paraModelo={!asist} paraAsistente={asist} onHechos={alCambiar} soloAireLibre={filtrando} /></div>}
+            {on && <div className="mt-4"><PlanContenido plan={p} usuario={p.usuario} paraModelo={!asist} paraAsistente={asist} onHechos={alCambiar} onNoRealizado={alNoRealizado} soloAireLibre={filtrando} /></div>}
           </Panel>
         )
       })}

@@ -13,13 +13,27 @@ const esUrl = (t) => /^https?:\/\//i.test(String(t || '').trim())
 
 // Contenido de una planificación en solo lectura (se muestra desplegado dentro de la lista)
 // paraModelo: la modelo marca «hecho» y no ve «subido». paraAsistente: el asistente marca «subido» y no ve «hecho». Sin ninguno (admin, manager, planner): ve los dos, sin poder marcar.
-export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = false, paraAsistente = false, onHechos = null, soloAireLibre = false }) {
+export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = false, paraAsistente = false, onHechos = null, onNoRealizado = null, soloAireLibre = false }) {
   const texto = useMemo(() => textoPlan(plan, usuario || 'cuenta'), [plan, usuario])
   const lbl = { color: 'var(--text-muted)' }
   // Reels marcados como hechos por la modelo: ella los marca; el equipo los ve
   const [hechos, setHechos] = useState({}) // { 'dia:reel': fecha }
   const [errHecho, setErrHecho] = useState('')
   const [editados, setEditados] = useState({}) // { 'dia:reel': fecha } reels editados por el asistente
+  // «No realizado»: la modelo explica por escrito por qué no ha podido hacer un reel. { 'dia:reel': { motivo, at } }
+  const [noReal, setNoReal] = useState({})
+  const [motivoAbierto, setMotivoAbierto] = useState(null) // clave del reel cuyo cuadro de motivo está abierto
+  const [motivoTexto, setMotivoTexto] = useState('')
+  const [guardandoNR, setGuardandoNR] = useState(false)
+  const cargarNoReal = () => {
+    if (paraAsistente) return Promise.resolve()
+    const q = paraModelo ? supabase.rpc('mis_reels_no_realizados') : supabase.from('plan_reels_no_realizados').select('plan_id, dia, reel, motivo, marcado_at').eq('plan_id', plan.id)
+    return Promise.resolve(q).then(({ data }) => {
+      if (!data) return
+      const m = {}; data.filter((h) => h.plan_id === plan.id).forEach((h) => { m[h.dia + ':' + h.reel] = { motivo: h.motivo, at: h.marcado_at } }); setNoReal(m)
+    }).catch(() => {})
+  }
+  useEffect(() => { cargarNoReal() }, [plan.id, paraModelo, paraAsistente]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let vivo = true
     if (paraAsistente) return undefined   // el asistente no ve los «hechos» de la modelo
@@ -52,6 +66,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
         if (!data) return
         const m = {}; data.forEach((h) => { m[h.dia + ':' + h.reel] = h.editado_at }); setEditados(m)
       }).catch(() => {})
+      cargarNoReal()
     }, 20000)
     return () => clearInterval(t)
   }, [plan.id, paraModelo, paraAsistente])
@@ -66,21 +81,50 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
   async function marcar(di, ri) {
     const k = di + ':' + ri; const ya = !!hechos[k]
     setErrHecho('')
+    if (!ya && noReal[k]) {   // pasa de «No realizado» a «Hecho»: se quita el motivo
+      setNoReal((n0) => { const n = { ...n0 }; delete n[k]; return n })
+      Promise.resolve(supabase.rpc('marcar_reel_no_realizado', { p_plan: plan.id, p_dia: di, p_reel: ri, p_motivo: '', p_activo: false })).catch(() => {})
+      if (onNoRealizado) onNoRealizado(plan.id, k, false)
+    }
     setHechos((h) => { const n = { ...h }; if (ya) delete n[k]; else n[k] = new Date().toISOString(); return n })
     const { error } = await supabase.rpc('marcar_reel_hecho', { p_plan: plan.id, p_dia: di, p_reel: ri, p_hecho: !ya })
     if (error) { setErrHecho('No se pudo guardar el cambio. Inténtalo de nuevo.'); setHechos((h) => { const n = { ...h }; if (ya) n[k] = new Date().toISOString(); else delete n[k]; return n }) }
     else if (onHechos) onHechos(plan.id, di + ':' + ri, !ya)
   }
+  function abrirMotivo(k) { setErrHecho(''); setMotivoTexto(noReal[k]?.motivo || ''); setMotivoAbierto(k) }
+  async function guardarNoReal(di, ri) {
+    const k = di + ':' + ri; const motivo = motivoTexto.trim()
+    if (!motivo) { setErrHecho('Escribe por qué no has podido hacerlo.'); return }
+    setGuardandoNR(true); setErrHecho('')
+    const { error } = await supabase.rpc('marcar_reel_no_realizado', { p_plan: plan.id, p_dia: di, p_reel: ri, p_motivo: motivo, p_activo: true })
+    setGuardandoNR(false)
+    if (error) { setErrHecho('No se pudo guardar. Inténtalo de nuevo.'); return }
+    const eraHecho = !!hechos[k]
+    setNoReal((n0) => ({ ...n0, [k]: { motivo, at: new Date().toISOString() } }))
+    if (eraHecho) { setHechos((h) => { const n = { ...h }; delete n[k]; return n }); if (onHechos) onHechos(plan.id, k, false) }
+    setMotivoAbierto(null); setMotivoTexto('')
+    if (onNoRealizado) onNoRealizado(plan.id, k, true)
+  }
+  async function quitarNoReal(di, ri) {
+    const k = di + ':' + ri; const antes = noReal[k]
+    setErrHecho('')
+    setNoReal((n0) => { const n = { ...n0 }; delete n[k]; return n })
+    const { error } = await supabase.rpc('marcar_reel_no_realizado', { p_plan: plan.id, p_dia: di, p_reel: ri, p_motivo: '', p_activo: false })
+    if (error) { setErrHecho('No se pudo guardar el cambio. Inténtalo de nuevo.'); setNoReal((n0) => ({ ...n0, [k]: antes })) }
+    else if (onNoRealizado) onNoRealizado(plan.id, k, false)
+  }
   const fmtH = (ts) => new Date(ts).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   const total = (plan.dias || []).reduce((a, d) => a + (d.reels?.length || 0), 0)
   const hechosN = Object.keys(hechos).length
   const editadosN = Object.keys(editados).length
+  const noRealN = Object.keys(noReal).length
   const hecho = (k) => (paraAsistente ? !!editados[k] : paraModelo ? !!hechos[k] : !!hechos[k] && !!editados[k])   // reel «completo» según quien mira
   return (
     <div>
       {total > 0 && (
         <p className="text-sm mb-3 flex flex-wrap gap-x-5 gap-y-1" data-progreso>
           {!paraAsistente && <span data-progreso-hechos>✅ {paraModelo ? 'Reels hechos' : 'Hechos por la modelo'}: <strong>{hechosN}/{total}</strong></span>}
+          {!paraAsistente && noRealN > 0 && <span data-progreso-no-realizados style={{ color: 'var(--warning, #d97706)' }}>🚫 No realizados: <strong>{noRealN}</strong></span>}
           {!paraModelo && <span data-progreso-editados>⬆️ Subidos: <strong>{editadosN}/{total}</strong></span>}
         </p>
       )}
@@ -107,7 +151,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
             </div>
             <div className="space-y-3">
               {(d.reels || []).map((r, ri) => (soloAireLibre && !r.aire_libre ? null : (
-                <div key={ri} className="rounded-md p-3 text-sm" style={{ background: 'var(--panel-alt)', border: `1px solid ${hecho(di + ':' + ri) ? 'var(--success, #30a46c)' : 'var(--border)'}` }}>
+                <div key={ri} className="rounded-md p-3 text-sm" style={{ background: 'var(--panel-alt)', border: `1px solid ${noReal[di + ':' + ri] && !paraAsistente ? 'var(--warning, #d97706)' : hecho(di + ':' + ri) ? 'var(--success, #30a46c)' : 'var(--border)'}` }}>
                   <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
                     <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--gold, var(--accent))' }}>
                       {hecho(di + ':' + ri) ? '✅ ' : ''}{nOrigen(r.origen)} · {nTipo(r.tipo)}{r.fuente === 'original' ? ' · 💡 Idea original' : ''}{r.prueba ? ' · 🧪 Prueba' : ''}{r.aire_libre ? ' · 🌳 Al aire libre' : ''}
@@ -117,6 +161,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                         <span data-check-modelo={di + ':' + ri} className="text-xs px-2 py-0.5 rounded-full" style={hechos[di + ':' + ri] ? { background: 'var(--success, #30a46c)', color: '#fff' } : { border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
                           {hechos[di + ':' + ri] ? `✓ Modelo: hecho · ${fmtH(hechos[di + ':' + ri])}` : '☐ Modelo: pendiente'}
                         </span>
+                        {noReal[di + ':' + ri] && <span data-no-realizado-equipo={di + ':' + ri} className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'var(--warning, #d97706)', color: '#fff' }}>🚫 No realizado · {fmtH(noReal[di + ':' + ri].at)}</span>}
                         <span data-check-editado={di + ':' + ri} className="text-xs px-2 py-0.5 rounded-full" style={editados[di + ':' + ri] ? { background: 'var(--success, #30a46c)', color: '#fff' } : { border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
                           {editados[di + ':' + ri] ? `✓ Subido · ${fmtH(editados[di + ':' + ri])}` : '☐ Subido: pendiente'}
                         </span>
@@ -151,10 +196,41 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                   {r.texto?.trim() && <p className="whitespace-pre-wrap">📝 <TextoConLinks texto={r.texto} /></p>}
                   {r.edicion?.trim() && <p className="whitespace-pre-wrap mt-1">📹 <strong>Edición:</strong> <TextoConLinks texto={r.edicion} /></p>}
                   {!r.tematica?.trim() && !r.link?.trim() && !r.idea?.trim() && !(r.imagenes || []).length && !r.gancho?.trim() && !r.texto?.trim() && !r.edicion?.trim() && !r.video?.path && <p style={lbl}>Sin contenido todavía.</p>}
+                  {!paraModelo && !paraAsistente && noReal[di + ':' + ri] && (
+                    <div className="rounded-md p-3 mt-2 whitespace-pre-wrap" data-motivo-no-realizado={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
+                      <p className="text-xs font-semibold mb-1" style={{ color: 'var(--warning, #d97706)' }}>🚫 Motivo de la modelo por el que no se hizo</p>
+                      {noReal[di + ':' + ri].motivo}
+                    </div>
+                  )}
                   {paraModelo && <div className="mt-3"><button type="button" onClick={() => marcar(di, ri)} data-hecho={di + ':' + ri} className="text-base font-medium px-4 py-3 rounded-full w-full"
                         style={{ background: hechos[di + ':' + ri] ? 'var(--success, #30a46c)' : 'transparent', color: hechos[di + ':' + ri] ? '#fff' : 'var(--text)', border: '1px solid var(--success, #30a46c)' }}>
                         {hechos[di + ':' + ri] ? `✓ Hecho · ${fmtH(hechos[di + ':' + ri])}` : 'Marcar como hecho'}
-                      </button></div>}
+                      </button>
+                      {motivoAbierto === di + ':' + ri ? (
+                        <div className="mt-2 rounded-md p-3" data-no-realizado-form={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
+                          <label className="text-sm font-medium block mb-1">¿Por qué no has podido hacer este reel?</label>
+                          <textarea rows={3} autoFocus value={motivoTexto} onChange={(e) => setMotivoTexto(e.target.value)} data-no-realizado-motivo={di + ':' + ri}
+                            placeholder="Escríbelo aquí para que el equipo lo sepa (ej.: estaré fuera de casa, no tengo el material…)"
+                            className="w-full rounded-md px-3 py-2 text-base" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+                          <div className="flex gap-2 mt-2">
+                            <button type="button" onClick={() => guardarNoReal(di, ri)} disabled={guardandoNR || !motivoTexto.trim()} data-no-realizado-guardar={di + ':' + ri}
+                              className="flex-1 text-base font-medium px-4 py-3 rounded-full" style={{ background: 'var(--warning, #d97706)', color: '#fff', opacity: guardandoNR || !motivoTexto.trim() ? 0.5 : 1 }}>{guardandoNR ? 'Guardando…' : 'Guardar'}</button>
+                            <button type="button" onClick={() => { setMotivoAbierto(null); setMotivoTexto('') }} data-no-realizado-cancelar className="text-base px-4 py-3 rounded-full" style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }}>Cancelar</button>
+                          </div>
+                        </div>
+                      ) : noReal[di + ':' + ri] ? (
+                        <div className="mt-2 rounded-md p-3 text-sm" data-no-realizado={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
+                          <p className="font-medium" style={{ color: 'var(--warning, #d97706)' }}>🚫 No realizado · {fmtH(noReal[di + ':' + ri].at)}</p>
+                          <p className="whitespace-pre-wrap mt-1">{noReal[di + ':' + ri].motivo}</p>
+                          <div className="flex gap-4 mt-2">
+                            <button type="button" onClick={() => abrirMotivo(di + ':' + ri)} data-no-realizado-editar className="text-sm underline" style={{ color: 'var(--accent)' }}>Editar motivo</button>
+                            <button type="button" onClick={() => quitarNoReal(di, ri)} data-no-realizado-quitar className="text-sm underline" style={{ color: 'var(--text-muted)' }}>Quitar «No realizado»</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => abrirMotivo(di + ':' + ri)} data-no-realizado-btn={di + ':' + ri} className="mt-2 text-base font-medium px-4 py-3 rounded-full w-full"
+                          style={{ background: 'transparent', color: 'var(--text)', border: '1px solid var(--warning, #d97706)' }}>🚫 No realizado</button>
+                      )}</div>}
                   {paraAsistente && <div className="mt-3"><button type="button" onClick={() => marcarEditado(di, ri)} data-editado={di + ':' + ri} className="text-base font-medium px-4 py-3 rounded-full w-full"
                         style={{ background: editados[di + ':' + ri] ? 'var(--success, #30a46c)' : 'transparent', color: editados[di + ':' + ri] ? '#fff' : 'var(--text)', border: '1px solid var(--success, #30a46c)' }}>
                         {editados[di + ':' + ri] ? `✓ Subido · ${fmtH(editados[di + ':' + ri])}` : 'Marcar como subido'}

@@ -20,6 +20,7 @@ export function NotificationsProvider({ children }) {
   const activo = !!profile && hasAnyRole(['admin', 'manager', 'chatter', 'ig_manager', 'ig_assistant', 'reddit_manager', 'reddit_assistant', 'modelo'])
   const gestiona = hasAnyRole(['admin', 'manager', 'ig_manager'])
   const esModelo = hasAnyRole(['modelo'])
+  const cobraComoChatter = hasAnyRole(['chatter']) && !hasAnyRole(['admin', 'manager']) // quien solo cobra: ve únicamente sus pagos
   const [items, setItems] = useState([])
   const [leidas, setLeidas] = useState(() => new Set())
   const [cargado, setCargado] = useState(false)
@@ -92,6 +93,46 @@ export function NotificationsProvider({ children }) {
       } catch { /* sin planificaciones */ }
     }
 
+    // Pagos que le han enviado (marcados como Pagado). Al pulsar el aviso se abre ese pago en "Mis pagos".
+    if (cobraComoChatter) {
+      try {
+        const { data: pagos } = await supabase.from('chatter_payouts').select('*').eq('estado', 'Pagado').order('fecha', { ascending: false }).limit(20)
+        const limite = Date.now() - 21 * 86400000
+        ;(pagos || []).forEach((x) => {
+          const marcas = [x.pagado_at, x.updated_at, x.created_at, x.fecha].map((v) => (v ? new Date(v).getTime() : 0))
+          const t = Math.max(...marcas)
+          if (!t || t < limite) return
+          const total = Math.round((Number(x.fact_neta || 0) * Number(x.pct || 0) + Number(x.bonos || 0) + Number(x.adelanto || 0) + Number(x.penalizacion || 0) + Number(x.deuda || 0)) * 100) / 100
+          const [y, m, d] = String(x.fecha || '').slice(0, 10).split('-')
+          const importe = (total < 0 ? '−' : '') + '$' + Math.abs(total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          lista.push({ key: 'pago:' + x.id, tipo: 'pago', prioridad: 'alta', texto: `💸 Te han enviado tu pago${d ? ' del ' + d + '/' + m + '/' + y.slice(2) : ''}: ${importe}. Pulsa para ver el detalle`, ruta: '/pagos?pago=' + x.id, fecha: new Date(t).toISOString() })
+        })
+      } catch { /* sin pagos */ }
+    }
+
+    // Reels que una modelo ha marcado como «No realizado» (con su motivo) en los últimos 14 días: al pulsarlo se abre esa planificación
+    if (gestiona) {
+      try {
+        const { data: nr } = await supabase.from('plan_reels_no_realizados').select('plan_id, dia, reel, motivo, marcado_at').gte('marcado_at', hace14d).order('marcado_at', { ascending: false }).limit(50)
+        if ((nr || []).length) {
+          const { data: pl } = await supabase.from('ig_plans').select('id, account_id').in('id', Array.from(new Set(nr.map((x) => x.plan_id))))
+          const cuentasIds = Array.from(new Set((pl || []).map((x) => x.account_id).filter(Boolean)))
+          const { data: ac } = cuentasIds.length ? await supabase.from('instagram_accounts').select('id, username, models(stage_name)').in('id', cuentasIds) : { data: [] }
+          const cuentaDePlan = Object.fromEntries((pl || []).map((x) => [x.id, (ac || []).find((c) => c.id === x.account_id)]))
+          nr.forEach((x) => {
+            const c = cuentaDePlan[x.plan_id]
+            const quien = c?.models?.stage_name || (c?.username ? '@' + String(c.username).replace(/^@/, '') : 'Una modelo')
+            const motivo = String(x.motivo || '').trim()
+            lista.push({
+              key: `noreal:${x.plan_id}:${x.dia}:${x.reel}:${x.marcado_at}`, tipo: 'planificacion', prioridad: 'alta',
+              texto: `🚫 ${quien} no ha podido hacer el reel ${Number(x.reel) + 1} del día ${Number(x.dia) + 1}${c?.username ? ' (@' + String(c.username).replace(/^@/, '') + ')' : ''}: «${motivo.length > 140 ? motivo.slice(0, 140) + '…' : motivo}»`,
+              ruta: '/planificaciones?ver=' + x.plan_id, fecha: x.marcado_at,
+            })
+          })
+        }
+      } catch { /* sin reels no realizados */ }
+    }
+
     // Masivos asignados a esta persona: aviso al asignarlo y otro cuando llega la hora (10 min antes)
     try {
       const { data: ms } = await supabase.from('massive_calendar').select('id, formato, modelo_id, enviar_en, created_at')
@@ -125,7 +166,7 @@ export function NotificationsProvider({ children }) {
     setItems(lista)
     setLeidas(new Set((reads || []).map((r) => r.clave)))
     setCargado(true)
-  }, [profile, roles, gestiona, esModelo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [profile, roles, gestiona, esModelo, cobraComoChatter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!activo) return
@@ -148,9 +189,16 @@ export function NotificationsProvider({ children }) {
         clearTimeout(temporizador)
         temporizador = setTimeout(cargar, 300)
       })
-      .subscribe()
+    // Si la base de datos tiene el tiempo real activado para los pagos, el aviso llega al instante; si no, en menos de 30 s
+    if (cobraComoChatter) {
+      canal.on('postgres_changes', { event: '*', schema: 'public', table: 'chatter_payouts' }, () => {
+        clearTimeout(temporizador)
+        temporizador = setTimeout(cargar, 500)
+      })
+    }
+    canal.subscribe()
     return () => { clearTimeout(temporizador); supabase.removeChannel(canal) }
-  }, [activo, profile, cargar])
+  }, [activo, profile, cargar, cobraComoChatter])
 
   const marcarLeidas = useCallback(async (claves) => {
     if (!claves.length || !profile) return

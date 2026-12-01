@@ -130,11 +130,14 @@ export default function IGPlans() {
 
   // Reels que la modelo ha marcado como hechos, por planificación (se actualiza solo cada 30 s)
   const [hechosPlan, setHechosPlan] = useState({})
+  const [noRealPlan, setNoRealPlan] = useState({}) // reels que la modelo marcó «No realizado» (cuentan como resueltos)
   const [editadosPlan, setEditadosPlan] = useState({})
   async function cargarHechos() {
     if (!esAsistente) {
       const { data } = await supabase.from('plan_reels_hechos').select('plan_id').limit(10000)
       const m = {}; (data || []).forEach((h) => { m[h.plan_id] = (m[h.plan_id] || 0) + 1 }); setHechosPlan(m)
+      const { data: nr } = await supabase.from('plan_reels_no_realizados').select('plan_id').limit(10000)
+      const mn = {}; (nr || []).forEach((h) => { mn[h.plan_id] = (mn[h.plan_id] || 0) + 1 }); setNoRealPlan(mn)
     }
     const { data: ed2 } = await supabase.from('plan_reels_editados').select('plan_id').limit(10000)
     const m2 = {}; (ed2 || []).forEach((h) => { m2[h.plan_id] = (m2[h.plan_id] || 0) + 1 }); setEditadosPlan(m2)
@@ -166,7 +169,7 @@ export default function IGPlans() {
   const estadoPlan = (p) => {
     if (!p || p.estado === 'borrador') return 'borrador'
     const total = (p.dias || []).reduce((a, d) => a + (d.reels?.length || 0), 0)
-    return p.hecha_at || (total > 0 && (hechosPlan[p.id] || 0) >= total) ? 'completa' : 'proceso'
+    return p.hecha_at || (total > 0 && (hechosPlan[p.id] || 0) + (noRealPlan[p.id] || 0) >= total) ? 'completa' : 'proceso'
   }
   const delFiltro = useMemo(() => planes.filter((p) => (filtro === 'todas' || p.account_id === filtro) && (filtroModelo === 'todas' || modeloDe(p.account_id) === filtroModelo)), [planes, filtro, filtroModelo, cuentas])
   // Modelos con sus planificaciones (en la pestaña que estás viendo), para el desplegable de «Modelo»
@@ -177,7 +180,7 @@ export default function IGPlans() {
     const n = {}
     planes.filter(cuenta0).forEach((p) => { const id = modeloDe(p.account_id); n[id] = (n[id] || 0) + 1 })
     return [...m.entries()].sort((a, b) => (a[0] === 'sin') - (b[0] === 'sin') || String(a[1]).localeCompare(String(b[1]), 'es')).map(([id, nombre]) => ({ id, nombre, n: n[id] || 0 }))
-  }, [cuentas, planes, vista, esAsistente, hechosPlan]) // eslint-disable-line
+  }, [cuentas, planes, vista, esAsistente, hechosPlan, noRealPlan]) // eslint-disable-line
   const cuentasDelModelo = filtroModelo === 'todas' ? cuentas : cuentas.filter((c) => (c.model_id || 'sin') === filtroModelo)
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
@@ -190,7 +193,7 @@ export default function IGPlans() {
     const id = params.get('ver'); if (!id || tocoPestana.current) return
     const pl = planes.find((x) => x.id === id); if (!pl) return
     const e = estadoPlan(pl); setVista(e === 'borrador' ? 'borradores' : e === 'completa' ? 'planes' : 'proceso')
-  }, [planes, hechosPlan]) // eslint-disable-line
+  }, [planes, hechosPlan, noRealPlan]) // eslint-disable-line
   const texto = useMemo(() => (ed ? textoPlan(ed, usuarioDe(ed.account_id) || 'cuenta') : ''), [ed, cuentas])
   const totalReels = (p) => (p.dias || []).reduce((a, d) => a + (d.reels?.length || 0), 0)
 
@@ -694,6 +697,9 @@ export default function IGPlans() {
                           <span className="text-xs block" data-hechos-plan={p.id} style={{ color: (hechosPlan[p.id] || 0) >= totalReels(p) ? 'var(--success)' : 'var(--text-muted)' }}>
                             {(hechosPlan[p.id] || 0) >= totalReels(p) ? '✅' : '☑'} Reels hechos por la modelo: {hechosPlan[p.id] || 0}/{totalReels(p)}
                           </span>
+                        )}
+                        {p.estado !== 'borrador' && p.enviado_at && (noRealPlan[p.id] || 0) > 0 && !esAsistente && (
+                          <span className="text-xs block" data-no-realizados-plan={p.id} style={{ color: 'var(--warning, #d97706)' }}>🚫 No realizados: {noRealPlan[p.id]} · mira el motivo dentro</span>
                         )}
                         {p.estado !== 'borrador' && p.enviado_at && totalReels(p) > 0 && !esAsistente && (
                           <span className="text-xs block" data-editados-plan={p.id} style={{ color: (editadosPlan[p.id] || 0) >= totalReels(p) ? 'var(--success)' : 'var(--text-muted)' }}>
