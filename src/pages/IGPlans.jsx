@@ -21,7 +21,7 @@ const FUENTES = [{ id: 'inspiracion', n: '✨ Inspiración' }, { id: 'original',
 const esOriginal = (r) => r?.fuente === 'original'
 const reelVacio = (i = 0) => ({ fuente: 'inspiracion', idea: '', origen: 'nuevo', tipo: i % 2 === 0 ? 'sugerente' : 'marca_personal', link: '', gancho: '', texto: '', edicion: '', tematica: '', prueba: false, aire_libre: false })
 const estructura = (dias, porDia) => Array.from({ length: dias }, () => ({ reels: Array.from({ length: porDia }, (_, i) => reelVacio(i)) }))
-const VACIA = { id: null, account_id: '', titulo: '', reglas: '', mostrar_resumen: true, estado: 'guardada', responsable_id: '', created_at: null, dias: estructura(7, 2) }
+const VACIA = { id: null, account_id: '', titulo: '', reglas: '', mostrar_resumen: true, estado: 'borrador', responsable_id: '', created_at: null, dias: estructura(7, 2) }
 
 const sinArroba = (u) => String(u || '').replace(/^@/, '')
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
@@ -314,7 +314,7 @@ export default function IGPlans() {
     setMsg(''); setErr('')
     setAuto({ estado: '', hora: '' })
     const copia = {
-      id: null, account_id: p.account_id, titulo: tituloHoy(), reglas: ultimasReglas(p.account_id) || p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: 'guardada', responsable_id: profile?.id || '', created_at: null,
+      id: null, account_id: p.account_id, titulo: tituloHoy(), reglas: ultimasReglas(p.account_id) || p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: 'borrador', responsable_id: profile?.id || '', created_at: null,
       ...(p.periodo_hasta ? { periodo_desde: sumaDias(p.periodo_hasta, 1), periodo_hasta: sumaDias(p.periodo_hasta, 7) } : {}),
       dias: (p.dias || []).map((d) => ({ reels: (d.reels || []).map((r) => ({ fuente: r.fuente || 'inspiracion', idea: '', origen: r.origen, tipo: r.tipo, link: '', gancho: '', texto: '', edicion: '', tematica: '', prueba: false, aire_libre: false })) })),
     }
@@ -374,13 +374,14 @@ export default function IGPlans() {
     setDias((ds) => ds.filter((_, i) => i !== di))
   }
 
-  // destino: 'borrador' | 'guardada'
-  async function guardar(destino = 'guardada') {
+  // Un solo «Guardar»: una planificación nueva o que ya es borrador se guarda en Borradores hasta que se envía;
+  // una que ya estaba en proceso o enviada conserva su estado (editarla no la quita de donde está ni le quita el envío).
+  async function guardar() {
+    const destino = ed.id && ed.estado && ed.estado !== 'borrador' ? ed.estado : 'borrador'
     setErr(''); setMsg('')
     if (!ed.account_id) { setErr('Elige la cuenta de Instagram.'); return }
     if (ed.periodo_desde && ed.periodo_hasta && ed.periodo_hasta < ed.periodo_desde) { setErr('La fecha final del periodo no puede ser anterior a la inicial.'); return }
     if (ocupadoRef.current) { setErr('Se está autoguardando; vuelve a pulsar en un segundo.'); return }
-    if (destino === 'guardada') { const falt = faltantesPlan(ed.dias); if (falt.length && !confirm(avisoIncompleta(falt))) return }
     setGuardando(true)
     const payload = {
       account_id: ed.account_id,
@@ -388,7 +389,6 @@ export default function IGPlans() {
       titulo: ed.titulo.trim() || tituloHoy(),
       reglas: ed.reglas.trim(), mostrar_resumen: ed.mostrar_resumen, dias: ed.dias,
       estado: destino, responsable_id: ed.responsable_id || profile?.id || null, ...perPayload(ed),
-      ...(destino === 'borrador' ? { enviado_at: null, enviado_por: null } : {}),   // un borrador no está enviado: hay que enviarlo expresamente
     }
     const { data, error } = ed.id
       ? await supabase.from('ig_plans').update(payload).eq('id', ed.id).select().single()
@@ -398,7 +398,7 @@ export default function IGPlans() {
     baseRef.current = instantanea({ ...ed, titulo: data.titulo }); setAuto({ estado: '', hora: '' })
     limpiarPendientes()
     setEd((e) => ({ ...e, id: data.id, titulo: data.titulo, estado: data.estado, created_at: data.created_at }))
-    setMsg(destino === 'borrador' ? 'Guardada como borrador.' : 'Guardada: queda «En proceso» hasta que la modelo marque todos sus reels como hechos.')
+    setMsg(destino === 'borrador' ? 'Guardada en Borradores. Cuando esté lista, pulsa «Enviar» en la lista para pasársela a la modelo.' : 'Guardada.')
     cargar()
   }
   // Enviar a la modelo: en cuanto se marca como enviada, ella la ve en su pantalla.
@@ -471,7 +471,7 @@ export default function IGPlans() {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <Button variant="ghost" onClick={volver}>← Volver a las planificaciones</Button>
           <span className="text-xs" style={{ color: auto.estado === 'error' ? 'var(--danger)' : 'var(--text-muted)' }}>
-            {auto.estado === 'pendiente' ? 'Cambios sin guardar…' : auto.estado === 'ok' ? `Borrador guardado automáticamente a las ${auto.hora}` : auto.estado === 'error' ? 'No se pudo autoguardar: guarda a mano' : (ed.id && ed.estado !== 'borrador' ? 'Las planificaciones ya guardadas o enviadas no se autoguardan: usa «Guardar como completa»' : 'Se guarda sola como borrador mientras escribes y al salir')}
+            {auto.estado === 'pendiente' ? 'Cambios sin guardar…' : auto.estado === 'ok' ? `Borrador guardado automáticamente a las ${auto.hora}` : auto.estado === 'error' ? 'No se pudo autoguardar: guarda a mano' : (ed.id && ed.estado !== 'borrador' ? 'Las planificaciones ya guardadas o enviadas no se autoguardan: usa «Guardar»' : 'Se guarda sola como borrador mientras escribes y al salir')}
           </span>
         </div>
       )}
@@ -619,12 +619,11 @@ export default function IGPlans() {
               {err && <p className="text-sm mt-3" style={{ color: 'var(--danger)' }}>{err}</p>}
               {msg && <p className="text-sm mt-3" style={{ color: 'var(--success)' }}>{msg}</p>}
               <div className="flex flex-wrap gap-2 mt-4">
-                <Button onClick={() => guardar('guardada')} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar planificación'}</Button>
-                <Button variant="ghost" onClick={() => guardar('borrador')} disabled={guardando}>Guardar como borrador</Button>
+                <Button onClick={() => guardar()} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Button>
                 <Button variant="ghost" onClick={volver}>Cerrar</Button>
               </div>
               <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-                Pulsa «Enviar» en la lista (también desde «Borradores») para enviársela a la modelo: le aparece al instante y la planificación queda en «En proceso». Si hay que cambiar algo antes de que la modelo la vea, pulsa «Quitar como enviado» (rojo): ella dejará de verla hasta que la vuelvas a enviar. Los borradores quedan en la pestaña «Borradores» para revisarlos antes.
+                Pulsa «Enviar» en la lista (también desde «Borradores») para enviársela a la modelo: le aparece al instante y la planificación queda en «En proceso». Si hay que cambiar algo antes de que la modelo la vea, pulsa «Quitar como enviado» (rojo): ella dejará de verla hasta que la vuelvas a enviar. Todas las planificaciones se guardan en «Borradores» hasta que las envías.
               </p>
             </Panel>
           </div>
@@ -660,7 +659,7 @@ export default function IGPlans() {
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
         ) : listaVista.length === 0 ? (
           <p className="text-sm text-center py-6" style={{ color: 'var(--text-muted)' }}>
-            {vista === 'planes' ? 'Todavía no hay planificaciones completas. Una planificación pasa a Completas cuando la modelo marca todos sus reels como hechos.' : vista === 'proceso' ? (esAsistente ? 'Todavía no hay planificaciones enviadas en proceso. Cuando el equipo envíe una a la modelo, aparecerá aquí.' : 'No hay planificaciones en proceso. Pulsa «Nueva planificación» o pasa un borrador a En proceso.') : 'No hay borradores. Usa «Guardar como borrador» en una planificación para dejarla pendiente de revisar.'}
+            {vista === 'planes' ? 'Todavía no hay planificaciones completas. Una planificación pasa a Completas cuando la modelo marca todos sus reels como hechos.' : vista === 'proceso' ? (esAsistente ? 'Todavía no hay planificaciones enviadas en proceso. Cuando el equipo envíe una a la modelo, aparecerá aquí.' : 'No hay planificaciones en proceso. Envía un borrador y pasará aquí.') : 'No hay borradores. Pulsa «Nueva planificación»: se guarda aquí hasta que la envíes.'}
           </p>
         ) : (
           <ScrollSuperior altoMax="calc(100vh - 260px)">
