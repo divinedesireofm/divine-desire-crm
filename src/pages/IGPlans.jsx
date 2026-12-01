@@ -2,6 +2,7 @@ import { EnlacesDetectados } from '../components/TextoConLinks'
 import { useEffect, useMemo, useRef, useState, Fragment } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { PERMISO_PLANES_BORRAR } from '../lib/navigation'
 import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { useSearchParams } from 'react-router-dom'
@@ -104,8 +105,8 @@ export function textoPlan(p, usuario) {
 }
 
 export default function IGPlans() {
-  const { hasAnyRole, profile } = useAuth()
-  const puedeBorrar = hasAnyRole(['admin', 'ig_manager'])
+  const { hasAnyRole, profile, puedeVer } = useAuth()
+  const puedeBorrar = puedeVer(PERMISO_PLANES_BORRAR, ['admin', 'ig_manager'])   // se decide en Equipo → Permisos por rol
   // Asistente IG «a secas»: ve solo las planificaciones enviadas, sin poder crear ni editar nada; marca los reels subidos
   const esAsistente = hasAnyRole(['ig_assistant']) && !hasAnyRole(['admin', 'ig_manager', 'planner'])
   const [cuentas, setCuentas] = useState([])

@@ -106,6 +106,8 @@ export const PERMISO_IG_2FA = 'permiso:ig_2fa'
 export const PERMISO_IG_HISTORIAL = 'permiso:ig_historial'
 export const PERMISO_QUITAR_AVISOS = 'permiso:quitar_avisos_turno'
 export const permisoSeccionIG = (id) => `permiso:ig_seccion_${id}`
+// Quién puede borrar planificaciones (botón «Borrar» de cada una y «Limpiar antiguas»)
+export const PERMISO_PLANES_BORRAR = 'permiso:planes_borrar'
 // Acciones del apartado General de Cuentas de Instagram
 export const PERMISO_IG_EDITAR = 'permiso:ig_general_editar'
 export const PERMISO_IG_BAJA = 'permiso:ig_general_baja'
@@ -194,6 +196,7 @@ export const HIJOS = (() => {
     { to: PERMISO_IG_2FA, label: 'Ver 2FA (código y QR)', tipo: 'dato', roles: ['admin', 'ig_manager', 'ig_assistant'] },
     { to: PERMISO_IG_HISTORIAL, label: 'Ver el historial y restaurar cambios', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] }]
   h['/modelos'] = DATOS_MODELOS.map((d) => ({ to: permisoModelos(d.k), label: `Ver «${d.label}»`, tipo: 'dato', roles: d.roles }))
+  h['/planificaciones'] = [{ to: PERMISO_PLANES_BORRAR, label: 'Borrar planificaciones (botón «Borrar» y «Limpiar antiguas»)', tipo: 'accion', roles: ['admin', 'ig_manager'] }]
   h['/reportes-turno'] = [{ to: PERMISO_QUITAR_AVISOS, label: 'Quitar avisos de turno (reportes sin enviar y fichajes que faltan)', tipo: 'accion', roles: ['admin'] }]
   return h
 })()
