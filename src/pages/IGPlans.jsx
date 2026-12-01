@@ -440,16 +440,6 @@ export default function IGPlans() {
     setToast(vs.length ? `✓ Marcada como hecha · ${vs.length} video${vs.length === 1 ? '' : 's'} borrado${vs.length === 1 ? '' : 's'}` : '✓ Marcada como hecha'); setTimeout(() => setToast(''), 3500)
     cargar(true)
   }
-  // Borrador -> Completas (con aviso si le falta algo)
-  async function pasarACompleta(p) {
-    const falt = faltantesPlan(p.dias)
-    if (falt.length && !confirm(avisoIncompleta(falt))) return
-    const { error } = await supabase.from('ig_plans').update({ estado: 'guardada' }).eq('id', p.id)
-    if (error) { alert('No se pudo pasar a completas.'); return }
-    if (ed?.id === p.id) setEd((e) => ({ ...e, estado: 'guardada' }))
-    setToast('✓ Pasada a En proceso'); setTimeout(() => setToast(''), 3500)
-    cargar(true)
-  }
   async function quitarHecha(p) {
     const { error } = await supabase.from('ig_plans').update({ hecha_at: null, hecha_por: null, hecha_auto: false }).eq('id', p.id)
     if (error) { alert('No se pudo quitar la marca.'); return }
@@ -730,7 +720,6 @@ export default function IGPlans() {
                       <td className="px-3 py-2 text-right whitespace-nowrap cursor-default" onClick={(e) => e.stopPropagation()}>
                         <button className="text-xs underline mr-3" onClick={() => { navigator.clipboard.writeText(linkDe(p.id)).catch(() => {}); alert('Link copiado.') }}>🔗 Copiar link</button>
                         {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3 font-medium" data-enviar-borrador style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo y pasa a «En proceso» ya enviada">Enviar</button>}
-                        {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3" data-pasar-completa style={{ color: 'var(--success)' }} onClick={() => pasarACompleta(p)} title="Sacarla de borradores: queda En proceso hasta que la modelo marque todos sus reels">✔ Pasar a En proceso</button>}
                         {esAsistente ? (
                           <button className="text-xs underline mr-3" onClick={() => alternar(p.id)}>{abiertos.has(p.id) ? 'Ocultar' : 'Ver planificación'}</button>
                         ) : (<>
@@ -740,7 +729,7 @@ export default function IGPlans() {
                           ? <button className="text-xs underline mr-3 font-medium" data-quitar-enviado style={{ color: 'var(--danger)' }} onClick={() => marcarEnviada(p, false)} title="La modelo dejará de verla hasta que la vuelvas a enviar">Quitar como enviado</button>
                           : <button className="text-xs underline mr-3 font-medium" data-enviar style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo: le aparece al instante">Enviar</button>)}
                         {p.estado !== 'borrador' && (p.hecha_at
-                          ? <button className="text-xs underline mr-3" onClick={() => quitarHecha(p)}>Quitar marca de hecha</button>
+                          ? <button className="text-xs underline mr-3 font-medium" data-quitar-hecha style={{ color: 'var(--danger)' }} onClick={() => quitarHecha(p)}>Quitar marca de hecha</button>
                           : <button className="text-xs underline mr-3" style={{ color: 'var(--success)' }} onClick={() => marcarHecha(p)}>✔ Marcar como hecha (borra los videos)</button>)}
                         <button className="text-xs underline mr-3" onClick={() => duplicarEstructura(p)}>Duplicar estructura</button>
                         {puedeBorrar && <button className="text-xs underline" style={{ color: 'var(--danger)' }} onClick={() => borrar(p)}>Borrar</button>}
