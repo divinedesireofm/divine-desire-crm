@@ -1679,6 +1679,22 @@ function BonosTab({ cuentas, bonos, pagos, onCambio, area }) {
 
 // La tarjeta de un pago tal como la ve el chatter (también se usa en la vista previa del admin).
 // mgr: pago de manager de ese día { base, dias, trabajados, descuento, tareas, ajuste, total, desde, hasta } · tareasPend: tareas pendientes que se pagan con él · sintetico: solo hay pago de manager (sin pago de chatter ese día)
+// Premio del chatter del mes que va dentro de un bono (lo escribe el bono con cálculo en su nota: «… + 🏆 Chatter del mes $30.00»)
+const premioDeBono = (b) => {
+  const m = /🏆\s*([^$+]*?)\s*\$([\d,]+(?:\.\d+)?)/.exec(b?.nota || '')
+  return m ? { titulo: (m[1] || 'Chatter del mes').trim() || 'Chatter del mes', monto: Number(m[2].replace(/,/g, '')) } : null
+}
+function BannerChatterDelMes({ bonos, p, grande = true }) {
+  const lista = (bonos || []).filter((b) => b.aplicado_en === p.id).map(premioDeBono).filter(Boolean)
+  const total = r2(lista.reduce((t, x) => t + x.monto, 0))
+  if (!(total > 0)) return null
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-3 my-3" data-premio-chatter-mes style={{ background: 'color-mix(in srgb, var(--gold) 14%, transparent)', border: '1px solid color-mix(in srgb, var(--gold) 55%, transparent)' }}>
+      <span className={grande ? 'text-lg font-semibold' : 'text-sm font-semibold'}>🏆 {lista[0].titulo}<span className="block text-xs font-normal" style={{ color: 'var(--text-muted)' }}>Premio incluido en los bonos</span></span>
+      <strong className={`gold-text tabular-nums ${grande ? 'text-2xl' : 'text-base'}`}>+{money(total)}</strong>
+    </div>
+  )
+}
 function TarjetaPagoChatter({ p, bonos, sanciones, cuotas, tareas, pagos, abiertoInicial = false, mgr = null, tareasPend = [], sintetico = false }) {
   const sumT = r2(tareas.filter((x) => x.aplicado_en === p.id && x.aplicado_tipo !== 'manager').reduce((t, x) => t + num(x.monto), 0))
   const soloBonos = Math.max(0, r2(num(p.bonos) - sumT))
@@ -1702,6 +1718,7 @@ function TarjetaPagoChatter({ p, bonos, sanciones, cuotas, tareas, pagos, abiert
         <strong>{String(p.id).startsWith('tar-') ? 'Pago por tareas del' : sintetico ? 'Pago de manager del' : 'Pago del'} {fmtF(p.fecha)}{!sintetico && textoPeriodo(p) && <span className="block text-xs font-normal" style={{ color: 'var(--text-muted)' }} data-periodo-tarjeta>Periodo: {textoPeriodo(p)}</span>}</strong>
         <span>{p.estado === 'Pagado' ? 'Pagado' : 'Pendiente'} · <strong className="gold-text">{money(totalFinal)}</strong></span>
       </div>
+      {!sintetico && <BannerChatterDelMes bonos={bonos} p={p} />}
       <div className="space-y-1.5 text-sm">
         {filas.filter(([, v, fijo]) => (fijo === true) || (fijo === undefined && v !== '$0.00')).map(([k, v, , color]) => (
           <div key={k} className="flex justify-between"><span style={{ color: color || 'var(--text-muted)' }}>{k}</span><strong style={color ? { color } : undefined}>{v}</strong></div>
@@ -1750,7 +1767,20 @@ function DesglosePago({ p, bonos, sanciones, cuotas, tareas, pagos, abiertoInici
             <Fila k={`Facturación neta × ${Math.round(num(p.pct) * 100)}%`} sub={`${money(p.fact_neta)} × ${Math.round(num(p.pct) * 100)}%`} v={money(num(p.fact_neta) * num(p.pct))} colorK={COLOR_NETA} />
           </>}
           {(bs.length > 0 || otrosBonos > 0.009) && <Tit>Bonos (+)</Tit>}
-          {bs.map((x) => <Fila key={x.id} k={x.nombre} sub={x.nota || `Cobro ${fmtF(x.fecha_cobro)}`} v={'+' + money(x.monto)} color="var(--success)" />)}
+          {bs.map((x) => {
+            const pr = premioDeBono(x)
+            if (!pr) return <Fila key={x.id} k={x.nombre} sub={x.nota || `Cobro ${fmtF(x.fecha_cobro)}`} v={'+' + money(x.monto)} color="var(--success)" />
+            const resto = r2(num(x.monto) - pr.monto)
+            return (
+              <Fragment key={x.id}>
+                {resto > 0.009 && <Fila k={x.nombre} sub={(x.nota || '').replace(/\s*\+\s*🏆.*$/, '') || `Cobro ${fmtF(x.fecha_cobro)}`} v={'+' + money(resto)} color="var(--success)" />}
+                <div className="flex items-center justify-between gap-3 rounded-md px-3 py-2.5 my-1.5" style={{ background: 'color-mix(in srgb, var(--gold) 14%, transparent)', border: '1px solid color-mix(in srgb, var(--gold) 55%, transparent)' }} data-desglose-chatter-mes>
+                  <span className="text-base font-semibold">🏆 {pr.titulo}<span className="block text-[11px] font-normal" style={lbl}>{x.nombre} · cobro {fmtF(x.fecha_cobro)}</span></span>
+                  <strong className="gold-text tabular-nums text-xl whitespace-nowrap">+{money(pr.monto)}</strong>
+                </div>
+              </Fragment>
+            )
+          })}
           {otrosBonos > 0.009 && <Fila k="Otros bonos" sub="Añadidos a mano en el pago" v={'+' + money(otrosBonos)} color="var(--success)" />}
           {ts.length > 0 && <Tit>Pago por tareas (+)</Tit>}
           {ts.map((x) => <Fila key={x.id} k={x.titulo || 'Tarea'} sub="Pago por tarea" v={'+' + money(x.monto)} color="var(--success)" />)}
