@@ -388,6 +388,7 @@ export default function IGPlans() {
       titulo: ed.titulo.trim() || tituloHoy(),
       reglas: ed.reglas.trim(), mostrar_resumen: ed.mostrar_resumen, dias: ed.dias,
       estado: destino, responsable_id: ed.responsable_id || profile?.id || null, ...perPayload(ed),
+      ...(destino === 'borrador' ? { enviado_at: null, enviado_por: null } : {}),   // un borrador no está enviado: hay que enviarlo expresamente
     }
     const { data, error } = ed.id
       ? await supabase.from('ig_plans').update(payload).eq('id', ed.id).select().single()
@@ -400,11 +401,28 @@ export default function IGPlans() {
     setMsg(destino === 'borrador' ? 'Guardada como borrador.' : 'Guardada: queda «En proceso» hasta que la modelo marque todos sus reels como hechos.')
     cargar()
   }
-  // Marca manual de «ya la he enviado»: solo deja constancia en esta pantalla, no envía nada a ningún sitio
+  // Enviar a la modelo: en cuanto se marca como enviada, ella la ve en su pantalla.
+  // Desde Borradores se envía directamente: pasa a «En proceso» ya enviada (no hace falta pasarla antes).
+  async function enviarPlan(p) {
+    const eraBorrador = p.estado === 'borrador'
+    if (eraBorrador) {
+      const falt = faltantesPlan(p.dias)
+      if (falt.length && !confirm(avisoIncompleta(falt).replace('¿Seguro que quieres guardarla así?', '¿Seguro que quieres enviarla así a la modelo?'))) return
+    }
+    const cambios = { enviado_at: new Date().toISOString(), enviado_por: profile?.id || null, ...(eraBorrador ? { estado: 'guardada' } : {}) }
+    const { error } = await supabase.from('ig_plans').update(cambios).eq('id', p.id)
+    if (error) { alert('No se pudo enviar la planificación.'); return }
+    if (ed?.id === p.id && eraBorrador) setEd((e) => ({ ...e, estado: 'guardada' }))
+    setToast(eraBorrador ? '✓ Enviada a la modelo · ya está en «En proceso»' : '✓ Enviada a la modelo'); setTimeout(() => setToast(''), 3500)
+    cargar(true)
+  }
+  // Quitar el envío: la modelo deja de verla hasta que se vuelva a enviar. Sigue en «En proceso» (no vuelve a borrador).
   async function marcarEnviada(p, marcar) {
-    if (!marcar && !confirm('¿Quitar la marca de enviada de esta planificación?')) return
-    const { error } = await supabase.from('ig_plans').update(marcar ? { enviado_at: new Date().toISOString(), enviado_por: profile?.id || null } : { enviado_at: null, enviado_por: null }).eq('id', p.id)
-    if (error) { alert('No se pudo guardar la marca.'); return }
+    if (marcar) return enviarPlan(p)
+    if (!confirm('¿Quitar como enviado?\n\nLa modelo dejará de ver esta planificación hasta que la vuelvas a enviar. Seguirá en «En proceso».')) return
+    const { error } = await supabase.from('ig_plans').update({ enviado_at: null, enviado_por: null }).eq('id', p.id)
+    if (error) { alert('No se pudo quitar el envío.'); return }
+    setToast('Envío quitado · la modelo ya no la ve. Sigue en «En proceso»'); setTimeout(() => setToast(''), 3500)
     cargar(true)
   }
   // Planificación terminada: se borran sus videos del CRM para que no se acumulen (los enlaces y textos se conservan)
@@ -616,7 +634,7 @@ export default function IGPlans() {
                 <Button variant="ghost" onClick={volver}>Cerrar</Button>
               </div>
               <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-                Cuando ya se la hayas pasado a la modelo, pulsa «Enviar» en la lista principal para marcarla como enviada (es solo una marca, no se envía nada). Los borradores quedan en la pestaña «Borradores» para revisarlos antes.
+                Pulsa «Enviar» en la lista (también desde «Borradores») para enviársela a la modelo: le aparece al instante y la planificación queda en «En proceso». Si hay que cambiar algo antes de que la modelo la vea, pulsa «Quitar como enviado» (rojo): ella dejará de verla hasta que la vuelvas a enviar. Los borradores quedan en la pestaña «Borradores» para revisarlos antes.
               </p>
             </Panel>
           </div>
@@ -711,6 +729,7 @@ export default function IGPlans() {
                       <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{plural((p.dias || []).length, 'día', 'días')} · {plural(totalReels(p), 'reel', 'reels')}{videosDe(p.dias).length > 0 && <span> · 🎞 {plural(videosDe(p.dias).length, 'video', 'videos')}</span>}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap cursor-default" onClick={(e) => e.stopPropagation()}>
                         <button className="text-xs underline mr-3" onClick={() => { navigator.clipboard.writeText(linkDe(p.id)).catch(() => {}); alert('Link copiado.') }}>🔗 Copiar link</button>
+                        {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3 font-medium" data-enviar-borrador style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo y pasa a «En proceso» ya enviada">Enviar</button>}
                         {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3" data-pasar-completa style={{ color: 'var(--success)' }} onClick={() => pasarACompleta(p)} title="Sacarla de borradores: queda En proceso hasta que la modelo marque todos sus reels">✔ Pasar a En proceso</button>}
                         {esAsistente ? (
                           <button className="text-xs underline mr-3" onClick={() => alternar(p.id)}>{abiertos.has(p.id) ? 'Ocultar' : 'Ver planificación'}</button>
@@ -718,8 +737,8 @@ export default function IGPlans() {
                         <button className="text-xs underline mr-3" onClick={() => abrir(p)}>Abrir / editar</button>
                         <button className="text-xs underline mr-3" onClick={() => { navigator.clipboard.writeText(textoPlan(p, usuarioDe(p.account_id))).catch(() => {}); setMsg(''); alert('Texto copiado.') }}>Copiar texto</button>
                         {p.estado !== 'borrador' && (p.enviado_at
-                          ? <button className="text-xs underline mr-3" onClick={() => marcarEnviada(p, false)}>Quitar marca de enviada</button>
-                          : <button className="text-xs underline mr-3" style={{ color: 'var(--success)' }} onClick={() => marcarEnviada(p, true)} title="Clic para marcarla como enviada">Enviar</button>)}
+                          ? <button className="text-xs underline mr-3 font-medium" data-quitar-enviado style={{ color: 'var(--danger)' }} onClick={() => marcarEnviada(p, false)} title="La modelo dejará de verla hasta que la vuelvas a enviar">Quitar como enviado</button>
+                          : <button className="text-xs underline mr-3 font-medium" data-enviar style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo: le aparece al instante">Enviar</button>)}
                         {p.estado !== 'borrador' && (p.hecha_at
                           ? <button className="text-xs underline mr-3" onClick={() => quitarHecha(p)}>Quitar marca de hecha</button>
                           : <button className="text-xs underline mr-3" style={{ color: 'var(--success)' }} onClick={() => marcarHecha(p)}>✔ Marcar como hecha (borra los videos)</button>)}
