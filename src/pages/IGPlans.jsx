@@ -440,21 +440,28 @@ export default function IGPlans() {
     setToast(vs.length ? `✓ Marcada como hecha · ${vs.length} video${vs.length === 1 ? '' : 's'} borrado${vs.length === 1 ? '' : 's'}` : '✓ Marcada como hecha'); setTimeout(() => setToast(''), 3500)
     cargar(true)
   }
-  // ---- Limpieza: borrar las planificaciones de hace más de 2 meses (para liberar espacio) ----
-  const [limp, setLimp] = useState(null) // null = cerrado · { cargando, lista, sel:{borrador,hecha,otras}, borrando, resultado }
-  const fechaCorte = () => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d }
+  // ---- Limpieza: borrar las planificaciones de un periodo elegido (para liberar espacio) ----
+  const [limp, setLimp] = useState(null) // null = cerrado · { desde, hasta, cargando, lista, sel:{borrador,hecha,otras}, borrando, resultado }
+  const isoLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  const haceMeses = (n) => { const d = new Date(); d.setMonth(d.getMonth() - n); return isoLocal(d) }
+  const fmtDia = (iso) => (iso ? iso.split('-').reverse().join('/') : '')
+  const textoRango = (l) => (l.desde && l.hasta ? `entre el ${fmtDia(l.desde)} y el ${fmtDia(l.hasta)}` : l.hasta ? `hasta el ${fmtDia(l.hasta)}` : l.desde ? `desde el ${fmtDia(l.desde)}` : 'en cualquier fecha')
   const grupoLimpieza = (p) => (p.estado === 'borrador' ? 'borrador' : p.hecha_at ? 'hecha' : 'otras')
   const mbDe = (bytes) => (bytes >= 1048576 ? (bytes / 1048576).toFixed(bytes >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB')
-  async function abrirLimpieza() {
-    setLimp({ cargando: true, lista: [], sel: { borrador: true, hecha: true, otras: true }, borrando: false, resultado: '' })
-    const { data, error } = await supabase.from('ig_plans').select('id, titulo, account_id, estado, created_at, hecha_at, dias').lt('created_at', fechaCorte().toISOString()).order('created_at', { ascending: true }).limit(1000)
-    if (error) { setLimp({ cargando: false, lista: [], sel: {}, borrando: false, resultado: 'No se pudieron buscar las planificaciones antiguas.' }); return }
-    setLimp((l) => ({ ...l, cargando: false, lista: data || [] }))
+  async function buscarLimpieza(desde, hasta) {
+    setLimp((l) => ({ ...(l || {}), desde, hasta, cargando: true, lista: [], sel: { borrador: true, hecha: true, otras: true }, borrando: false, resultado: '' }))
+    if (!desde && !hasta) { setLimp((l) => ({ ...l, cargando: false })); return }
+    let q = supabase.from('ig_plans').select('id, titulo, account_id, estado, created_at, hecha_at, dias').order('created_at', { ascending: true }).limit(1000)
+    if (desde) q = q.gte('created_at', new Date(desde + 'T00:00:00').toISOString())
+    if (hasta) q = q.lte('created_at', new Date(hasta + 'T23:59:59.999').toISOString())
+    const { data, error } = await q
+    setLimp((l) => (l && l.desde === desde && l.hasta === hasta ? (error ? { ...l, cargando: false, resultado: 'No se pudieron buscar las planificaciones.' } : { ...l, cargando: false, lista: data || [] }) : l))
   }
+  const abrirLimpieza = () => buscarLimpieza('', haceMeses(2))
   async function borrarAntiguas() {
     const aBorrar = limp.lista.filter((p) => limp.sel[grupoLimpieza(p)])
     if (!aBorrar.length) return
-    if (!confirm(`Se van a BORRAR ${aBorrar.length} planificaciones (y sus vídeos e imágenes) de hace más de 2 meses.\n\nNo se puede deshacer. ¿Continuar?`)) return
+    if (!confirm(`Se van a BORRAR ${aBorrar.length} planificaciones (y sus vídeos e imágenes) creadas ${textoRango(limp)}.\n\nNo se puede deshacer. ¿Continuar?`)) return
     setLimp((l) => ({ ...l, borrando: true, resultado: '' }))
     let borradas = 0, archivos = 0, bytes = 0, fallos = 0
     for (let i = 0; i < aBorrar.length; i += 50) {
@@ -470,7 +477,7 @@ export default function IGPlans() {
       if (r.ok) { archivos += ficheros.length; bytes += ficheros.reduce((a, f) => a + (Number(f.size) || 0), 0) }
     }
     const texto = `✓ ${borradas} ${borradas === 1 ? 'planificación borrada' : 'planificaciones borradas'} · ${archivos} ${archivos === 1 ? 'archivo eliminado' : 'archivos eliminados'}${bytes ? ` (≈ ${mbDe(bytes)} liberados)` : ''}${fallos ? ` · ${fallos} no se pudieron borrar` : ''}`
-    setLimp({ cargando: false, lista: [], sel: {}, borrando: false, resultado: texto })
+    setLimp((l) => ({ ...l, cargando: false, lista: [], borrando: false, resultado: texto }))
     cargar(true)
   }
   async function quitarHecha(p) {
@@ -506,9 +513,27 @@ export default function IGPlans() {
             <p className="font-medium">🧹 Limpiar planificaciones antiguas</p>
             <button type="button" onClick={() => setLimp(null)} aria-label="Cerrar limpieza" className="text-sm" style={{ color: 'var(--text-muted)' }}>✕</button>
           </div>
-          {limp.cargando ? <p className="text-sm mt-2" style={{ color: 'var(--text-muted)' }}>Buscando planificaciones de hace más de 2 meses…</p>
-            : limp.resultado && !limp.lista.length ? <p className="text-sm mt-2" data-limpieza-resultado style={{ color: limp.resultado.startsWith('✓') ? 'var(--success)' : 'var(--danger)' }}>{limp.resultado}</p>
-            : !limp.lista.length ? <p className="text-sm mt-2" data-limpieza-vacia style={{ color: 'var(--text-muted)' }}>No hay planificaciones creadas antes del {fmtExacta(fechaCorte().toISOString()).split(',')[0]} (hace más de 2 meses). No hay nada que borrar.</p>
+          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>Elige el periodo (por fecha de creación) de las planificaciones que quieres borrar para liberar espacio.</p>
+          <div className="flex flex-wrap items-end gap-3 mt-3">
+            <div>
+              <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Desde (vacío = desde el principio)</label>
+              <Input type="date" value={limp.desde || ''} max={limp.hasta || isoLocal(new Date())} disabled={limp.borrando} data-limpieza-desde onChange={(e) => buscarLimpieza(e.target.value, limp.hasta || '')} />
+            </div>
+            <div>
+              <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Hasta (incluido)</label>
+              <Input type="date" value={limp.hasta || ''} min={limp.desde || undefined} max={isoLocal(new Date())} disabled={limp.borrando} data-limpieza-hasta onChange={(e) => buscarLimpieza(limp.desde || '', e.target.value)} />
+            </div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Atajos:</span>
+              {[1, 2, 3, 6].map((n) => (
+                <button key={n} type="button" disabled={limp.borrando} data-limpieza-atajo={n} onClick={() => buscarLimpieza('', haceMeses(n))} className="text-xs px-2 py-1 rounded-full" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Más de {n} {n === 1 ? 'mes' : 'meses'}</button>
+              ))}
+            </div>
+          </div>
+          {limp.cargando ? <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>Buscando planificaciones…</p>
+            : limp.resultado && !limp.lista.length ? <p className="text-sm mt-3" data-limpieza-resultado style={{ color: limp.resultado.startsWith('✓') ? 'var(--success)' : 'var(--danger)' }}>{limp.resultado}</p>
+            : !limp.desde && !limp.hasta ? <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>Elige al menos una fecha.</p>
+            : !limp.lista.length ? <p className="text-sm mt-3" data-limpieza-vacia style={{ color: 'var(--text-muted)' }}>No hay planificaciones creadas {textoRango(limp)}. No hay nada que borrar.</p>
             : (() => {
               const grupos = [['borrador', 'Borradores'], ['hecha', 'Marcadas como hechas'], ['otras', 'Otras (en proceso, sin terminar)']]
               const cuenta = (g) => limp.lista.filter((p) => grupoLimpieza(p) === g)
@@ -516,8 +541,8 @@ export default function IGPlans() {
               const ficheros = elegidas.flatMap((p) => videosDe(p.dias))
               const bytes = ficheros.reduce((a, f) => a + (Number(f.size) || 0), 0)
               return (
-                <div className="mt-2">
-                  <p className="text-sm">Hay <strong>{limp.lista.length}</strong> {limp.lista.length === 1 ? 'planificación creada' : 'planificaciones creadas'} antes del <strong>{fmtExacta(fechaCorte().toISOString()).split(',')[0]}</strong> (hace más de 2 meses){limp.lista.length >= 1000 ? ' · se muestran las 1000 más antiguas; repite la limpieza para seguir' : ''}. Marca cuáles borrar:</p>
+                <div className="mt-3">
+                  <p className="text-sm" data-limpieza-hay>Hay <strong>{limp.lista.length}</strong> {limp.lista.length === 1 ? 'planificación creada' : 'planificaciones creadas'} <strong>{textoRango(limp)}</strong>{limp.lista.length >= 1000 ? ' · se muestran las 1000 más antiguas; repite la limpieza para seguir' : ''}. Marca cuáles borrar:</p>
                   <div className="mt-2 space-y-1">
                     {grupos.map(([g, nombre]) => (
                       <label key={g} className="flex items-center gap-2 text-sm cursor-pointer" data-limpieza-grupo={g}>
