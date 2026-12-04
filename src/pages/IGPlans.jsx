@@ -1,5 +1,5 @@
 import { EnlacesDetectados } from '../components/TextoConLinks'
-import { useEffect, useMemo, useRef, useState, Fragment } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { PERMISO_PLANES_BORRAR } from '../lib/navigation'
@@ -131,7 +131,25 @@ export default function IGPlans() {
   const [toast, setToast] = useState('')
   const [params] = useSearchParams()
   const [abiertos, setAbiertos] = useState(() => new Set(params.get('ver') ? [params.get('ver')] : []))
-  const alternar = (id) => setAbiertos((s0) => { const n = new Set(s0); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  // Al desplegar una planificación se recuerda dónde estabas (scroll de la tabla y de la página); al plegarla se vuelve exactamente ahí.
+  const posiciones = useRef({})   // id → { w: scroll de la ventana, c: [{ el, top }] de cada contenedor con scroll que rodea la fila }
+  const volverA = useRef(null)
+  const scrollersDe = (id) => {
+    const out = []; let e = document.querySelector(`tr[data-plan-fila="${id}"]`)?.parentElement
+    while (e && e !== document.documentElement) { if (/(auto|scroll)/.test(getComputedStyle(e).overflowY)) out.push({ el: e, top: e.scrollTop }); e = e.parentElement }
+    return out
+  }
+  const alternar = (id) => {
+    if (abiertos.has(id)) { volverA.current = posiciones.current[id] || null; delete posiciones.current[id] }
+    else { posiciones.current[id] = { w: window.scrollY, c: scrollersDe(id) } }
+    setAbiertos((s0) => { const n = new Set(s0); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  }
+  useLayoutEffect(() => {
+    const v = volverA.current; if (!v) return
+    volverA.current = null
+    v.c.forEach(({ el, top }) => { if (el.isConnected) el.scrollTop = top })
+    window.scrollTo(window.scrollX, v.w)
+  }, [abiertos])
   const linkDe = (id) => `${window.location.origin}/planificaciones?ver=${id}`
 
   // Reels que la modelo ha marcado como hechos, por planificación (se actualiza solo cada 30 s)
@@ -817,7 +835,7 @@ export default function IGPlans() {
                         </td>
                       </tr>
                     )}
-                    <tr className="fila-plan cursor-pointer" title={abiertos.has(p.id) ? 'Clic para ocultar' : 'Clic para ver la planificación'} aria-expanded={abiertos.has(p.id)}
+                    <tr className="fila-plan cursor-pointer" data-plan-fila={p.id} title={abiertos.has(p.id) ? 'Clic para ocultar' : 'Clic para ver la planificación'} aria-expanded={abiertos.has(p.id)}
                       style={{ borderBottom: abiertos.has(p.id) ? 'none' : '1px solid var(--border)', background: abiertos.has(p.id) ? 'var(--panel-alt)' : undefined }}
                       onClick={() => { if (window.getSelection && String(window.getSelection()).length) return; alternar(p.id) }}
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
