@@ -12,6 +12,7 @@ import VideoReel from '../components/VideoReel'
 import { subirVideo, subirImagenReel, borrarVideos, videosDe, quitarVideos } from '../lib/planVideos'
 import ImagenesReel from '../components/ImagenesReel'
 import ScrollSuperior from '../components/ScrollSuperior'
+import { ModelAvatar } from '../components/ModelAvatar'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -736,20 +737,44 @@ export default function IGPlans() {
               >{label}</button>
             ))}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="min-w-[200px]">
-              <Select value={filtroModelo} onChange={(e) => { setFiltroModelo(e.target.value); setFiltro('todas') }} data-filtro-modelo>
-                <option value="todas">Todas las modelos</option>
-                {modelosOpc.map((m) => <option key={m.id} value={m.id}>{m.nombre} ({m.n})</option>)}
-              </Select>
-            </div>
-            <div className="min-w-[220px]">
-              <Select value={filtro} onChange={(e) => setFiltro(e.target.value)} data-filtro-cuenta>
-                <option value="todas">Todas las cuentas</option>
-                {cuentasDelModelo.map((c) => <option key={c.id} value={c.id}>@{sinArroba(c.username)}</option>)}
-              </Select>
-            </div>
+          <div className="min-w-[220px]">
+            <Select value={filtro} onChange={(e) => setFiltro(e.target.value)} data-filtro-cuenta>
+              <option value="todas">Todas las cuentas</option>
+              {cuentasDelModelo.map((c) => <option key={c.id} value={c.id}>@{sinArroba(c.username)}</option>)}
+            </Select>
           </div>
+        </div>
+        {/* Filtro por modelo: tarjetas con su foto. Pulsa una para ver solo sus planificaciones; vuelve a pulsarla (o «Todas») para quitar el filtro */}
+        <div className="flex flex-wrap gap-2 mb-4" data-filtro-modelo role="tablist" aria-label="Filtrar por modelo">
+          {(() => {
+            const total = modelosOpc.reduce((a, m) => a + m.n, 0)
+            const tarjeta = (id, nombre, n, avatar) => {
+              const sel = filtroModelo === id
+              return (
+                <button
+                  key={id} type="button" role="tab" aria-selected={sel} data-modelo-card={id} data-seleccionada={sel ? 'si' : 'no'}
+                  onClick={() => { setFiltroModelo(sel && id !== 'todas' ? 'todas' : id); setFiltro('todas') }}
+                  title={sel && id !== 'todas' ? 'Pulsa para quitar el filtro' : `Ver solo ${nombre}`}
+                  className="flex items-center gap-2 rounded-xl text-left"
+                  style={{ padding: '6px 12px 6px 6px', background: sel ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `2px solid ${sel ? 'var(--accent)' : 'var(--border)'}`, color: sel ? 'var(--accent)' : 'var(--text)', opacity: n === 0 && !sel ? 0.6 : 1, cursor: 'pointer' }}
+                >
+                  {avatar}
+                  <span className="leading-tight">
+                    <span className="block text-sm font-medium">{nombre}</span>
+                    <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{n} {n === 1 ? 'planificación' : 'planificaciones'}</span>
+                  </span>
+                </button>
+              )
+            }
+            return (
+              <>
+                {tarjeta('todas', 'Todas', total, <span aria-hidden="true" style={{ width: 44, height: 44, minWidth: 44, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--accent-soft)', color: 'var(--accent)', fontSize: 18 }}>👥</span>)}
+                {modelosOpc.map((m) => tarjeta(m.id, m.nombre, m.n, m.id === 'sin'
+                  ? <span aria-hidden="true" style={{ width: 44, height: 44, minWidth: 44, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--panel)', border: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: 18 }}>?</span>
+                  : <ModelAvatar name={m.nombre} size={44} />))}
+              </>
+            )
+          })()}
         </div>
         {loading ? (
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
