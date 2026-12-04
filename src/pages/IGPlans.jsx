@@ -115,6 +115,10 @@ export default function IGPlans() {
   const [loading, setLoading] = useState(true)
   const [filtro, setFiltro] = useState('todas')
   const [filtroModelo, setFiltroModelo] = useState('todas') // 'todas' | id de modelo | 'sin'
+  // Altura de la cabecera fija de la tabla: la fila de la planificación abierta se ancla justo debajo de ella
+  const theadRef = useRef(null)
+  const [theadH, setTheadH] = useState(37)
+  useEffect(() => { const h = theadRef.current?.offsetHeight; if (h && h !== theadH) setTheadH(h) })
   const [ed, setEd] = useState(null) // planificación en edición
   const [nDias, setNDias] = useState(7)
   const [nPorDia, setNPorDia] = useState(2)
@@ -788,13 +792,14 @@ export default function IGPlans() {
           </p>
         ) : (
           <ScrollSuperior altoMax="calc(100vh - 260px)">
+            {/* La fila de la planificación abierta se queda fija bajo la cabecera mientras bajas por su contenido */}
+            <style>{`tr.fila-plan[aria-expanded="true"] > td { position: sticky; top: ${Math.max(0, theadH - 1)}px; z-index: 2; background: var(--panel-alt); box-shadow: 0 1px 0 var(--border); }`}</style>
             <table className="w-full text-sm">
-              <thead style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--panel)' }}>
+              <thead ref={theadRef} style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--panel)' }}>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
                   {(vista === 'borradores' ? ['Cuenta', 'Fecha de creación', 'Periodo', 'Responsable', 'Estado', 'Contenido', ''] : ['Cuenta', 'Fecha de envío', 'Fecha de creación', 'Periodo', 'Responsable', 'Estado', 'Contenido', '']).map((c) => <th key={c} className="text-left px-3 py-2 font-medium whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}
                 </tr>
               </thead>
-              <tbody>
                 {listaVista.map((p, idx, arr) => {
                   const est = ESTADOS[estadoPlan(p)] || ESTADOS.proceso
                   const claveGrupo = (x) => (vista === 'borradores' ? semanaDe(x.created_at).clave : x.enviado_at ? semanaDe(x.enviado_at).clave : 'sin-enviar')
@@ -802,7 +807,7 @@ export default function IGPlans() {
                   const nuevaSemana = idx === 0 || claveGrupo(arr[idx - 1]) !== claveGrupo(p)
                   const nCols = vista === 'borradores' ? 7 : 8
                   return (
-                    <Fragment key={p.id}>
+                    <tbody key={p.id}>
                     {nuevaSemana && (
                       <tr>
                         <td colSpan={nCols} className="px-3 pt-5 pb-1.5" style={{ borderTop: idx === 0 ? 'none' : '2px solid var(--accent)' }}>
@@ -872,10 +877,9 @@ export default function IGPlans() {
                         </td>
                       </tr>
                     )}
-                    </Fragment>
+                    </tbody>
                   )
                 })}
-              </tbody>
             </table>
           </ScrollSuperior>
         )}
