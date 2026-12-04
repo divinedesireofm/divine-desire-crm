@@ -188,7 +188,11 @@ export default function IGPlans() {
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
   const enProceso = visibles.filter((p) => estadoPlan(p) === 'proceso')
   const completas = visibles.filter((p) => estadoPlan(p) === 'completa')
-  const listaVista = vista === 'borradores' ? borradores : vista === 'planes' ? completas : enProceso
+  // En proceso y Completas se agrupan por la semana en que se ENVIARON a la modelo (las aún sin enviar van arriba, en «Sin enviar»).
+  // Los borradores no se han enviado nunca, así que siguen agrupados por la semana en que se crearon.
+  const ts = (x) => { const t = new Date(x).getTime(); return Number.isNaN(t) ? 0 : t }
+  const porEnvio = (arr) => [...arr].sort((a, b) => (!b.enviado_at - !a.enviado_at) || (a.enviado_at ? ts(b.enviado_at) - ts(a.enviado_at) : ts(b.created_at) - ts(a.created_at)))
+  const listaVista = vista === 'borradores' ? borradores : porEnvio(vista === 'planes' ? completas : enProceso)
   // Un enlace «?ver=…» abre la pestaña donde está esa planificación (mientras no hayas cambiado de pestaña tú)
   const tocoPestana = useRef(false)
   useEffect(() => {
@@ -787,20 +791,24 @@ export default function IGPlans() {
             <table className="w-full text-sm">
               <thead style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--panel)' }}>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  {['Cuenta', 'Fecha de creación', 'Periodo', 'Responsable', 'Estado', 'Contenido', ''].map((c) => <th key={c} className="text-left px-3 py-2 font-medium whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}
+                  {(vista === 'borradores' ? ['Cuenta', 'Fecha de creación', 'Periodo', 'Responsable', 'Estado', 'Contenido', ''] : ['Cuenta', 'Fecha de envío', 'Fecha de creación', 'Periodo', 'Responsable', 'Estado', 'Contenido', '']).map((c) => <th key={c} className="text-left px-3 py-2 font-medium whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {listaVista.map((p, idx, arr) => {
                   const est = ESTADOS[estadoPlan(p)] || ESTADOS.proceso
-                  const sem = semanaDe(p.created_at)
-                  const nuevaSemana = idx === 0 || semanaDe(arr[idx - 1].created_at).clave !== sem.clave
+                  const claveGrupo = (x) => (vista === 'borradores' ? semanaDe(x.created_at).clave : x.enviado_at ? semanaDe(x.enviado_at).clave : 'sin-enviar')
+                  const sem = vista === 'borradores' ? semanaDe(p.created_at) : p.enviado_at ? semanaDe(p.enviado_at) : { clave: 'sin-enviar', texto: '' }
+                  const nuevaSemana = idx === 0 || claveGrupo(arr[idx - 1]) !== claveGrupo(p)
+                  const nCols = vista === 'borradores' ? 7 : 8
                   return (
                     <Fragment key={p.id}>
                     {nuevaSemana && (
                       <tr>
-                        <td colSpan={7} className="px-3 pt-5 pb-1.5" style={{ borderTop: idx === 0 ? 'none' : '2px solid var(--accent)' }}>
-                          <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--accent)' }}>Semana del {sem.texto}</span>
+                        <td colSpan={nCols} className="px-3 pt-5 pb-1.5" style={{ borderTop: idx === 0 ? 'none' : '2px solid var(--accent)' }}>
+                          <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--accent)' }} data-semana-grupo={sem.clave}>
+                            {sem.clave === 'sin-enviar' ? 'Sin enviar (todavía no la ve la modelo)' : vista === 'borradores' ? `Semana de creación del ${sem.texto}` : `Enviadas la semana del ${sem.texto}`}
+                          </span>
                         </td>
                       </tr>
                     )}
@@ -810,6 +818,7 @@ export default function IGPlans() {
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = abiertos.has(p.id) ? 'var(--panel-alt)' : '' }}>
                       <td className="px-3 py-2 whitespace-nowrap"><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan>{cuenta(p.account_id).models.stage_name}</span>}</td>
+                      {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{textoPeriodo(p) || <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{nombreDe(p.responsable_id || p.created_by)}</td>
@@ -858,7 +867,7 @@ export default function IGPlans() {
                     </tr>
                     {abiertos.has(p.id) && (
                       <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                        <td colSpan={7} className="px-3 pb-4 pt-1">
+                        <td colSpan={nCols} className="px-3 pb-4 pt-1">
                           <PlanContenido plan={p} usuario={usuarioDe(p.account_id)} linkPlan={linkDe(p.id)} paraAsistente={esAsistente} />
                         </td>
                       </tr>
