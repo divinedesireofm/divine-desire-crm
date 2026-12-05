@@ -134,22 +134,53 @@ export default function IGPlans() {
   // Al desplegar una planificación se recuerda dónde estabas (scroll de la tabla y de la página); al plegarla se vuelve exactamente ahí.
   const posiciones = useRef({})   // id → { w: scroll de la ventana, c: [{ el, top }] de cada contenedor con scroll que rodea la fila }
   const volverA = useRef(null)
+  const irA = useRef(null)   // planificación recién desplegada a la que hay que llevar la vista (cuando ya está pintada)
   const scrollersDe = (id) => {
     const out = []; let e = document.querySelector(`tr[data-plan-fila="${id}"]`)?.parentElement
     while (e && e !== document.documentElement) { if (/(auto|scroll)/.test(getComputedStyle(e).overflowY)) out.push({ el: e, top: e.scrollTop }); e = e.parentElement }
     return out
   }
+  // Al desplegar, la tabla se desplaza para que el INICIO de la planificación (su fila) quede justo bajo la cabecera fija
+  const irAlInicio = (id) => {
+    const tr = document.querySelector(`tr[data-plan-fila="${id}"]`)
+    const c = tr?.closest('div.overflow-x-auto'); if (!tr || !c) return
+    const th = c.querySelector('thead')
+    const delta = tr.getBoundingClientRect().top - c.getBoundingClientRect().top - (th ? th.offsetHeight : 0)
+    c.scrollTo({ top: Math.max(0, c.scrollTop + delta), behavior: 'smooth' })
+    c.scrollIntoView({ block: 'nearest', behavior: 'smooth' })   // y que la tabla entera se vea en la página
+  }
   const alternar = (id) => {
     if (abiertos.has(id)) { volverA.current = posiciones.current[id] || null; delete posiciones.current[id] }
-    else { posiciones.current[id] = { w: window.scrollY, c: scrollersDe(id) } }
+    else { posiciones.current[id] = { w: window.scrollY, c: scrollersDe(id) }; irA.current = id }
     setAbiertos((s0) => { const n = new Set(s0); if (n.has(id)) n.delete(id); else n.add(id); return n })
   }
   useLayoutEffect(() => {
+    if (irA.current) { const id = irA.current; irA.current = null; irAlInicio(id) }
     const v = volverA.current; if (!v) return
     volverA.current = null
     v.c.forEach(({ el, top }) => { if (el.isConnected) el.scrollTop = top })
     window.scrollTo(window.scrollX, v.w)
   }, [abiertos])
+  // El navegador deja la fila anclada hasta el final de TODA la tabla; aquí se «empuja» hacia arriba cuando el final de su
+  // planificación llega a la cabecera, para que se suelte y no tape a las siguientes.
+  useEffect(() => {
+    const c = theadRef.current?.closest('div.overflow-x-auto'); if (!c) return undefined
+    let raf = 0
+    const actualizar = () => {
+      raf = 0
+      const th = theadRef.current; if (!th) return
+      const limite = th.getBoundingClientRect().bottom - 1
+      document.querySelectorAll('tr.fila-plan[aria-expanded="true"]').forEach((tr) => {
+        const fin = tr.closest('tbody')?.getBoundingClientRect().bottom ?? Infinity
+        const empuje = Math.min(0, fin - (limite + tr.getBoundingClientRect().height))
+        tr.querySelectorAll(':scope > td').forEach((td) => { td.style.transform = empuje ? `translateY(${empuje}px)` : '' })
+      })
+    }
+    const pedir = () => { if (!raf) raf = requestAnimationFrame(actualizar) }
+    c.addEventListener('scroll', pedir, { passive: true }); window.addEventListener('resize', pedir)
+    actualizar()
+    return () => { c.removeEventListener('scroll', pedir); window.removeEventListener('resize', pedir); if (raf) cancelAnimationFrame(raf) }
+  }, [vista, loading, abiertos, theadH]) // eslint-disable-line react-hooks/exhaustive-deps
   const linkDe = (id) => `${window.location.origin}/planificaciones?ver=${id}`
 
   // Reels que la modelo ha marcado como hechos, por planificación (se actualiza solo cada 30 s)
