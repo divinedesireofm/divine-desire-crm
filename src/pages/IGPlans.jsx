@@ -256,6 +256,17 @@ export default function IGPlans() {
   function limpiarPendientes() { const ps = porBorrar.current; porBorrar.current = []; if (ps.length) borrarVideos(ps) }
   const marcarParaBorrar = (dias) => { videosDe(dias).forEach((v) => porBorrar.current.push(v.path)) }
 
+  // Escribe el contenido de una planificación. Al EDITAR una existente anota la fecha de última edición (editada_at);
+  // si la columna aún no existe en Supabase (migración 163 sin ejecutar) guarda igual, sin esa fecha.
+  async function escribirPlan(id, payload) {
+    const hacer = (pl) => (id
+      ? supabase.from('ig_plans').update(pl).eq('id', id).select().single()
+      : supabase.from('ig_plans').insert([pl]).select().single())
+    if (!id) return hacer(payload)
+    const r = await hacer({ ...payload, editada_at: new Date().toISOString() })
+    if (r.error && /editada_at/.test(r.error.message || '')) return hacer(payload)
+    return r
+  }
   async function autoGuardar(e) {
     if (ocupadoRef.current) { pendRef.current = e; return }
     ocupadoRef.current = true
@@ -263,9 +274,7 @@ export default function IGPlans() {
       account_id: e.account_id, titulo: e.titulo.trim() || tituloHoy(), reglas: e.reglas.trim(), mostrar_resumen: e.mostrar_resumen,
       dias: e.dias, estado: 'borrador', responsable_id: e.responsable_id || profile?.id || null, ...perPayload(e),
     }
-    const { data, error } = e.id
-      ? await supabase.from('ig_plans').update(payload).eq('id', e.id).select().single()
-      : await supabase.from('ig_plans').insert([payload]).select().single()
+    const { data, error } = await escribirPlan(e.id, payload)
     ocupadoRef.current = false
     if (error) { setAuto({ estado: 'error', hora: '' }); return false }
     baseRef.current = instantanea(e)
@@ -418,9 +427,7 @@ export default function IGPlans() {
       reglas: ed.reglas.trim(), mostrar_resumen: ed.mostrar_resumen, dias: ed.dias,
       estado: destino, responsable_id: ed.responsable_id || profile?.id || null, ...perPayload(ed),
     }
-    const { data, error } = ed.id
-      ? await supabase.from('ig_plans').update(payload).eq('id', ed.id).select().single()
-      : await supabase.from('ig_plans').insert([payload]).select().single()
+    const { data, error } = await escribirPlan(ed.id, payload)
     setGuardando(false)
     if (error) { setErr(error.message.includes('does not exist') || error.message.includes('column') ? (/periodo_/.test(error.message) ? 'Falta ejecutar la migración 94 en Supabase (fechas de periodo).' : 'Falta ejecutar la migración 52b en Supabase.') : 'No se pudo guardar. Revisa que tengas acceso a esa cuenta.'); return }
     baseRef.current = instantanea({ ...ed, titulo: data.titulo }); setAuto({ estado: '', hora: '' })
@@ -451,6 +458,21 @@ export default function IGPlans() {
     const { error } = await supabase.from('ig_plans').update({ enviado_at: null, enviado_por: null }).eq('id', p.id)
     if (error) { alert('No se pudo quitar el envío.'); return }
     setToast('Envío quitado · la modelo ya no la ve. Sigue en «En proceso»'); setTimeout(() => setToast(''), 3500)
+    cargar(true)
+  }
+  // Devolver una planificación «En proceso» a Borradores (cuando hay que cambiar muchas cosas): la modelo deja de verla
+  // hasta que se vuelva a enviar desde Borradores. Lo que ya marcó la modelo (hechos / no realizados) no se borra.
+  async function pasarABorrador(p) {
+    const marcados = (hechosPlan[p.id] || 0) + (noRealPlan[p.id] || 0)
+    const aviso = `¿Pasar «${p.titulo}» a Borradores?\n\n` +
+      (p.enviado_at ? 'La modelo dejará de verla hasta que la vuelvas a enviar desde Borradores.\n' : '') +
+      (marcados ? `Los ${marcados} reels que la modelo ya marcó (hechos / no realizados) se conservan.\n` : '') +
+      'Sigue sin borrarse nada del contenido.'
+    if (!confirm(aviso)) return
+    const { error } = await supabase.from('ig_plans').update({ estado: 'borrador', enviado_at: null, enviado_por: null }).eq('id', p.id)
+    if (error) { alert('No se pudo pasar a Borradores.'); return }
+    if (ed?.id === p.id) setEd((e) => ({ ...e, estado: 'borrador' }))
+    setToast('Pasada a Borradores · la modelo ya no la ve. Edítala y vuelve a enviarla cuando esté lista'); setTimeout(() => setToast(''), 4500)
     cargar(true)
   }
   // Planificación terminada: se borran sus videos del CRM para que no se acumulen (los enlaces y textos se conservan)
@@ -815,7 +837,7 @@ export default function IGPlans() {
             <table className="w-full text-sm">
               <thead ref={theadRef} style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--panel)' }}>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  {(vista === 'borradores' ? ['Cuenta', 'Fecha de creación', 'Periodo', 'Responsable', 'Estado', 'Contenido', ''] : ['Cuenta', 'Fecha de envío', 'Fecha de creación', 'Periodo', 'Responsable', 'Estado', 'Contenido', '']).map((c) => <th key={c} className="text-left px-3 py-2 font-medium whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}
+                  {(vista === 'borradores' ? ['Cuenta', 'Fecha de creación', 'Última edición', 'Periodo', 'Responsable', 'Estado', 'Contenido', ''] : ['Cuenta', 'Fecha de envío', 'Fecha de creación', 'Última edición', 'Periodo', 'Responsable', 'Estado', 'Contenido', '']).map((c) => <th key={c} className="text-left px-3 py-2 font-medium whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}
                 </tr>
               </thead>
                 {listaVista.map((p, idx, arr) => {
@@ -823,7 +845,7 @@ export default function IGPlans() {
                   const claveGrupo = (x) => (vista === 'borradores' ? semanaDe(x.created_at).clave : x.enviado_at ? semanaDe(x.enviado_at).clave : 'sin-enviar')
                   const sem = vista === 'borradores' ? semanaDe(p.created_at) : p.enviado_at ? semanaDe(p.enviado_at) : { clave: 'sin-enviar', texto: '' }
                   const nuevaSemana = idx === 0 || claveGrupo(arr[idx - 1]) !== claveGrupo(p)
-                  const nCols = vista === 'borradores' ? 7 : 8
+                  const nCols = vista === 'borradores' ? 8 : 9
                   return (
                     <tbody key={p.id}>
                     {nuevaSemana && (
@@ -843,6 +865,7 @@ export default function IGPlans() {
                       <td className="px-3 py-2 whitespace-nowrap"><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan>{cuenta(p.account_id).models.stage_name}</span>}</td>
                       {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{textoPeriodo(p) || <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{nombreDe(p.responsable_id || p.created_by)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">
@@ -880,6 +903,7 @@ export default function IGPlans() {
                         {p.estado !== 'borrador' && (p.enviado_at
                           ? <button className="text-xs underline mr-3 font-medium" data-quitar-enviado style={{ color: 'var(--danger)' }} onClick={() => marcarEnviada(p, false)} title="La modelo dejará de verla hasta que la vuelvas a enviar">Quitar como enviado</button>
                           : <button className="text-xs underline mr-3 font-medium" data-enviar style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo: le aparece al instante">Enviar</button>)}
+                        {estadoPlan(p) === 'proceso' && <button className="text-xs underline mr-3" data-pasar-borrador onClick={() => pasarABorrador(p)} title="Si hay que cambiar muchas cosas: vuelve a Borradores y la modelo deja de verla hasta que la envíes de nuevo">Pasar a Borradores</button>}
                         {p.estado !== 'borrador' && (p.hecha_at
                           ? <button className="text-xs underline mr-3 font-medium" data-quitar-hecha style={{ color: 'var(--warning, #d97706)' }} onClick={() => quitarHecha(p)}>Quitar marca de hecha</button>
                           : <button className="text-xs underline mr-3" style={{ color: 'var(--success)' }} onClick={() => marcarHecha(p)}>✔ Marcar como hecha (borra los videos)</button>)}
