@@ -14,12 +14,13 @@ import { useOrdenPestanas } from '../lib/ordenPestanas'
 import ModalMotivo, { hoyLocal } from '../components/ModalMotivo'
 import { SECCIONES, ORDEN_SECCIONES, ESTADOS_CUENTA, ESTADOS_GENERAL, estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import QrCelda from '../components/QrCelda'
-import { PERMISO_IG_2FA, PERMISO_IG_HISTORIAL, PERMISO_IG_CONTRASENAS, permisoSeccionIG, PERMISO_IG_EDITAR, PERMISO_IG_BAJA, PERMISO_IG_BORRAR, PERMISO_IG_ORDENAR, PERMISO_IG_EXPORTAR } from '../lib/navigation'
+import { PERMISO_IG_2FA, PERMISO_IG_HISTORIAL, PERMISO_IG_CONTRASENAS, permisoSeccionIG, PERMISO_IG_EDITAR, PERMISO_IG_BAJA, PERMISO_IG_ORDENAR, PERMISO_IG_EXPORTAR } from '../lib/navigation'
 import { urlInstagram, usuarioIG } from '../lib/instagramLink'
 import InsigniaVerificada from '../components/InsigniaVerificada'
 import { useVerificadasIG, esVerificadaIG } from '../lib/verificadasIG'
 import HistorialIG from '../components/HistorialIG'
 import ExportarCuentasIG from '../components/ExportarCuentasIG'
+import FotoIG from '../components/FotoIG'
 import { moverFila, guardarOrden } from '../lib/ordenManual'
 import { copiarFotosIG, releerFotosIG } from '../lib/fotosIG'
 
@@ -31,16 +32,6 @@ const COLS = [
   { k: 'asignacion', n: 'Asignación' }, { k: 'dias', n: 'Días' }, { k: 'obs', n: 'Observaciones', w: 260 },
   { k: 'restr', n: 'Restricciones', w: 260 }, { k: 'acc', n: '' },
 ]
-// Foto de perfil del propio Instagram (la última leída con ScrapeCreators); si no hay o no carga, la inicial de la cuenta
-function FotoIG({ url, url2, nombre, size = 36 }) {
-  // url = copia permanente guardada; url2 = enlace de Instagram (puede haber caducado). Se prueba primero la permanente.
-  const lista = [url, url2].filter(Boolean)
-  const [i, setI] = useState(0)
-  const base = { width: size, height: size, minWidth: size, borderRadius: '50%', flexShrink: 0 }
-  if (lista[i]) return <img key={lista[i]} src={lista[i]} alt={nombre} loading="lazy" referrerPolicy="no-referrer" onError={() => setI((n) => n + 1)} style={{ ...base, objectFit: 'cover', border: '1px solid var(--border)' }} />
-  return <span aria-hidden="true" style={{ ...base, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 600, fontSize: 14 }}>{(nombre || '?').charAt(0).toUpperCase()}</span>
-}
-
 const ORDENABLES = [{ k: 'manual', n: 'Orden manual (arrastrar)' }, ...COLS.filter((c) => c.k !== 'acc')]
 const vacio = (v) => v === null || v === undefined || v === ''
 
@@ -75,7 +66,6 @@ export default function InstagramAccounts() {
   // Acciones del apartado General: se ajustan desde Equipo → Permisos → Cuentas de Instagram
   const canEdit = puedeVer(PERMISO_IG_EDITAR, ['admin', 'ig_manager', 'ig_assistant'])
   const canBaja = puedeVer(PERMISO_IG_BAJA, ['admin', 'ig_manager'])
-  const canBorrar = puedeVer(PERMISO_IG_BORRAR, ['admin', 'ig_manager'])
   const canOrdenar = puedeVer(PERMISO_IG_ORDENAR, ['admin', 'ig_manager'])
   const verExportar = puedeVer(PERMISO_IG_EXPORTAR, ['admin', 'ig_manager', 'ig_assistant'])
   const canEditSecciones = canDelete
@@ -492,13 +482,6 @@ export default function InstagramAccounts() {
     if (err) { setError('No se pudo cambiar el responsable: ' + err.message); load() }
   }
 
-  async function borrarCuenta(a) {
-    if (!confirm(`¿Eliminar la cuenta @${a.username}?\n\nSe borrarán también sus planificaciones, reels ganadores y registros de seguidores. No se puede deshacer.`)) return
-    const { error: err } = await supabase.from('instagram_accounts').delete().eq('id', a.id)
-    if (err) { setError('No se pudo eliminar: ' + err.message); return }
-    if (editingId === a.id) finEdicion()
-    load()
-  }
 
   const pestanas = (
     <div className="flex flex-wrap gap-2 mb-5">
@@ -773,11 +756,6 @@ export default function InstagramAccounts() {
                           {canBaja && verSecciones && (
                             <button onClick={() => { setModalErr(null); setBajaDe(a) }} className="text-xs hover:underline" style={{ color: 'var(--gold)' }} title="Pasar a Eliminadas (eliminada, suspendida o perdida) indicando el motivo">
                               Dar de baja
-                            </button>
-                          )}
-                          {canBorrar && (
-                            <button onClick={() => borrarCuenta(a)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }} title="Borra la cuenta y todo su historial para siempre">
-                              Borrar
                             </button>
                           )}
                         </div>

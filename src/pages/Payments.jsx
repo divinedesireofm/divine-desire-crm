@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { useSearchParams } from 'react-router-dom'
+import { useNotifications } from '../context/NotificationsContext'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import { getProfilesByRoles } from '../lib/roles'
@@ -1695,7 +1697,7 @@ function BannerChatterDelMes({ bonos, p, grande = true }) {
     </div>
   )
 }
-function TarjetaPagoChatter({ p, bonos, sanciones, cuotas, tareas, pagos, abiertoInicial = false, mgr = null, tareasPend = [], sintetico = false }) {
+function TarjetaPagoChatter({ p, bonos, sanciones, cuotas, tareas, pagos, abiertoInicial = false, mgr = null, tareasPend = [], sintetico = false, destacado = false }) {
   const sumT = r2(tareas.filter((x) => x.aplicado_en === p.id && x.aplicado_tipo !== 'manager').reduce((t, x) => t + num(x.monto), 0))
   const soloBonos = Math.max(0, r2(num(p.bonos) - sumT))
   const sumPend = r2(tareasPend.reduce((t, x) => t + num(x.monto), 0))
@@ -1713,7 +1715,7 @@ function TarjetaPagoChatter({ p, bonos, sanciones, cuotas, tareas, pagos, abiert
     ['+ Pago de manager', money(mgr?.total), !!mgr],
   ]
   return (
-    <Panel className="p-5 mb-3">
+    <Panel className="p-5 mb-3" {...(destacado ? { 'data-pago-destacado': true, style: { boxShadow: '0 0 0 2px var(--accent)' } } : {})}>
       <div className="flex justify-between items-center mb-3">
         <strong>{String(p.id).startsWith('tar-') ? 'Pago por tareas del' : sintetico ? 'Pago de manager del' : 'Pago del'} {fmtF(p.fecha)}{!sintetico && textoPeriodo(p) && <span className="block text-xs font-normal" style={{ color: 'var(--text-muted)' }} data-periodo-tarjeta>Periodo: {textoPeriodo(p)}</span>}</strong>
         <span>{p.estado === 'Pagado' ? 'Pagado' : 'Pendiente'} · <strong className="gold-text">{money(totalFinal)}</strong></span>
@@ -1820,6 +1822,9 @@ function DesglosePago({ p, bonos, sanciones, cuotas, tareas, pagos, abiertoInici
 // =====================================================================================
 function MisPagos() {
   const { profile } = useAuth()
+  const [params] = useSearchParams()
+  const nt = useNotifications()
+  const pagoAbrir = params.get('pago') // viene del aviso "Te han enviado tu pago"
   const [perMgr, setPerMgr] = useState([]) // mis pagos de manager (sueldo), ya registrados
   const [filas, setFilas] = useState(null)
   const [bonos, setBonos] = useState([])
@@ -1836,6 +1841,13 @@ function MisPagos() {
       supabase.from('manager_pay_periods').select('*').limit(2000),
     ]).then(([{ data: p }, { data: b }, { data: s }, { data: c }, { data: t }, pm]) => { setFilas(p || []); setBonos(b || []); setSanciones(s || []); setCuotas(c || []); setTareas(t || []); setPerMgr(pm?.error ? [] : (pm?.data || [])) })
   }, [])
+  // Si se llega desde el aviso: marca el aviso como leído y lleva la vista hasta ese pago
+  useEffect(() => {
+    if (!pagoAbrir || filas === null) return
+    nt?.marcarLeidas?.(['pago:' + pagoAbrir])
+    const t = setTimeout(() => { document.querySelector('[data-pago-destacado]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, 250)
+    return () => clearTimeout(t)
+  }, [pagoAbrir, filas === null]) // eslint-disable-line react-hooks/exhaustive-deps
   // Pago de manager registrado como un resumen listo para mostrar
   const mgrDeFila = (x) => {
     const desde = x.periodo_desde, hasta = x.periodo_hasta
@@ -1864,7 +1876,7 @@ function MisPagos() {
               <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Total cobrado</p>
               <p className="text-xl font-display font-semibold gold-text tabular-nums">{money(total)}</p>
             </Panel>
-            {lista.map((it) => <TarjetaPagoChatter key={it.k} p={it.p} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareas} pagos={filas} mgr={it.mgr} tareasPend={it.sintetico ? [] : extrasBonos(it.p)} sintetico={!!it.sintetico} />)}
+            {lista.map((it) => <TarjetaPagoChatter key={it.k} destacado={!!pagoAbrir && String(it.p.id) === String(pagoAbrir)} abiertoInicial={!!pagoAbrir && String(it.p.id) === String(pagoAbrir)} p={it.p} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareas} pagos={filas} mgr={it.mgr} tareasPend={it.sintetico ? [] : extrasBonos(it.p)} sintetico={!!it.sintetico} />)}
           </>
         )}
     </div>

@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext'
 import { PERMISO_IG_CONTRASENAS, PERMISO_IG_2FA } from '../lib/navigation'
 import { urlInstagram, usuarioIG } from '../lib/instagramLink'
 import InsigniaVerificada from './InsigniaVerificada'
+import FotoIG from './FotoIG'
 import { useVerificadasIG, esVerificadaIG } from '../lib/verificadasIG'
 import { conjuntoExtrabajadores, conEtiqueta, ETIQUETA_EXTRA } from '../lib/personasIG'
 
@@ -224,6 +225,30 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     })
   }, [cfg.tabla, mostrarNuevo, editId]) // eslint-disable-line
 
+  // Fotos de perfil (Cuentas propias y Cuentas de modelos): se buscan por usuario entre las cuentas del General.
+  // La copia permanente guardada va primero; si no hay o no carga, el enlace de la última lectura; si tampoco, la inicial.
+  const [fotosIG, setFotosIG] = useState({})   // usuario (sin @, en minúsculas) → { url, url2 }
+  const claveUsuario = (t) => { try { return String(usuarioIG(t) || '').trim().replace(/^@+/, '').toLowerCase() } catch { return '' } }
+  useEffect(() => {
+    if (!cfg.foto) return undefined
+    let vivo = true
+    Promise.all([
+      supabase.from('instagram_accounts').select('id, username, foto_url').limit(5000),
+      supabase.from('ig_profile_stats').select('account_id, profile_pic_url, captured_at').order('captured_at', { ascending: false }).limit(2000),
+    ]).then(([{ data: cuentas }, { data: st }]) => {
+      if (!vivo) return
+      const leidas = {}; (st || []).forEach((r) => { if (r.profile_pic_url && !(r.account_id in leidas)) leidas[r.account_id] = r.profile_pic_url })
+      const m = {}
+      ;(cuentas || []).forEach((a) => {
+        const k = claveUsuario(a.username); if (!k) return
+        const nueva = { url: a.foto_url || null, url2: leidas[a.id] || null }
+        if (!m[k] || (!m[k].url && !m[k].url2 && (nueva.url || nueva.url2))) m[k] = nueva   // si hay dos con el mismo usuario, la que tenga foto
+      })
+      setFotosIG(m)
+    }).catch(() => {})
+    return () => { vivo = false }
+  }, [cfg.tabla, cfg.foto, version]) // eslint-disable-line
+
   useEffect(() => {
     const el = panelRef.current
     if (!el || typeof ResizeObserver === 'undefined') return undefined
@@ -397,6 +422,10 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     if (c.usuarioIG && v) {
       const url = urlInstagram(v)
       const cuerpoIG = <CeldaCopia completo titulo={c.n} texto={usuarioIG(v)}>{url ? <a href={url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta de Instagram">{v}</a> : null}{esVerificadaIG(verificadas, v) && <> <InsigniaVerificada size={14} /></>}</CeldaCopia>
+      if (cfg.foto && c.principal) {
+        const f = fotosIG[claveUsuario(v)]
+        return <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }} data-foto-ig><FotoIG url={f?.url} url2={f?.url2} nombre={claveUsuario(v) || String(v)} size={34} />{cuerpoIG}</div>
+      }
       return cuerpoIG
     }
     if (c.enlaceDe && v) {

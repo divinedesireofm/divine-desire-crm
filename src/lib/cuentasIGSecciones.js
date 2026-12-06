@@ -74,6 +74,7 @@ export const SECCIONES = {
     subtitulo: 'Cuentas de Instagram que creamos nosotros, con sus credenciales, creador y estado. Todo lo que cambies aquí se refleja en el resto de apartados.',
     singular: 'cuenta propia', vacio: 'Todavía no hay cuentas propias.',
     sincroniza: true, // al asignar una modelo, la cuenta se añade (o se actualiza) en el cuadro General
+    foto: true,       // foto de perfil de Instagram junto al usuario (se toma de las cuentas del General)
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     cols: [
       { k: 'usuario', n: 'Usuario', tipo: 'texto', principal: true, usuarioIG: true },
@@ -95,6 +96,7 @@ export const SECCIONES = {
     subtitulo: 'Cuentas de Instagram que las modelos traen consigo y son suyas: las trabajamos nosotros. Todo lo que cambies aquí se refleja en el resto de apartados.',
     singular: 'cuenta de modelo', vacio: 'Todavía no hay cuentas de modelos.',
     sincroniza: true, // al asignar una modelo, la cuenta se añade (o se actualiza) en el cuadro General
+    foto: true,       // foto de perfil de Instagram junto al usuario (se toma de las cuentas del General)
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     cols: [
       { k: 'usuario', n: 'Usuario', tipo: 'texto', principal: true, usuarioIG: true },

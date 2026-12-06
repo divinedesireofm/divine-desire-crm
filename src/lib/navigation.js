@@ -111,7 +111,6 @@ export const PERMISO_PLANES_BORRAR = 'permiso:planes_borrar'
 // Acciones del apartado General de Cuentas de Instagram
 export const PERMISO_IG_EDITAR = 'permiso:ig_general_editar'
 export const PERMISO_IG_BAJA = 'permiso:ig_general_baja'
-export const PERMISO_IG_BORRAR = 'permiso:ig_general_borrar'
 export const PERMISO_IG_ORDENAR = 'permiso:ig_general_ordenar'
 export const PERMISO_IG_EXPORTAR = 'permiso:ig_exportar'
 // Quién ve cada dato de la tabla de Modelos (se decide en Equipo → Permisos)
@@ -189,7 +188,6 @@ export const HIJOS = (() => {
   h['/instagram'] = [tIG('general'), ...ig, tIG('metricas'), tIG('cero'),
     { to: PERMISO_IG_EDITAR, label: 'General: editar cuentas y cambiar estado o responsable desde la tabla', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] },
     { to: PERMISO_IG_BAJA, label: 'General: dar de baja (pasar a Eliminadas)', tipo: 'accion', roles: ['admin', 'ig_manager'] },
-    { to: PERMISO_IG_BORRAR, label: 'General: borrar una cuenta para siempre', tipo: 'accion', roles: ['admin', 'ig_manager'] },
     { to: PERMISO_IG_ORDENAR, label: 'General: reordenar las cuentas arrastrando', tipo: 'accion', roles: ['admin', 'ig_manager'] },
     { to: PERMISO_IG_EXPORTAR, label: 'Exportar las cuentas (todas las pestañas)', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] },
     { to: PERMISO_IG_CONTRASENAS, label: 'Ver contraseñas', tipo: 'dato', roles: ['admin', 'ig_manager'] },
