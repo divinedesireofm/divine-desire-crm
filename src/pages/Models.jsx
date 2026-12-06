@@ -15,6 +15,15 @@ import { DATOS_MODELOS, permisoModelos } from '../lib/navigation'
 // «Baja» ya no se elige aquí: se hace con el botón «Dar de baja» de la fila (quita también el acceso)
 const STATUS_OPTIONS = ['en_preparacion', 'activa', 'pausada']
 const STATUS_LABELS = { en_preparacion: 'En preparación', activa: 'Activa', pausada: 'Pausada', en_negociacion: 'En negociación', baja: 'Baja' }
+// Lo que cuelga de una modelo y se cuenta antes de borrarla para siempre (el aviso enseña cuánto hay)
+const TABLAS_CUELGAN = [
+  ['weekly_metrics', 'métricas semanales'], ['shift_report_details', 'detalles de informes de turno'], ['content_assignments', 'contenidos asignados'],
+  ['model_requests', 'solicitudes de la modelo'], ['model_voices', 'voces / audios'], ['model_procesos', 'pasos de proceso'], ['instagram_accounts', 'cuentas de Instagram vinculadas'],
+]
+// Tablas de su ficha: si bloquean el borrado (sin «on delete cascade») se vacían y se reintenta
+const TABLAS_FICHA = ['model_private', 'model_general', 'model_procesos']
+// El error de Postgres dice: «update or delete on table "models" violates foreign key constraint "x" on table "OTRA"». Interesa OTRA.
+const tablaQueBloquea = (msg) => /violates foreign key constraint "[^"]*" on table "([^"]+)"/.exec(msg || '')?.[1] || null
 const EMPTY_FORM = { stage_name: '', status: 'en_preparacion', commission_percent: '', email: '', phone: '', notes: '', notas_privadas: '' }
 
 export default function Models() {
@@ -56,6 +65,14 @@ export default function Models() {
   const [eaMsg, setEaMsg] = useState(null)        // { ok: bool, text }
   const [bajaBusy, setBajaBusy] = useState(null)  // modelo a la que se está dando de baja / reactivando
   const [aviso, setAviso] = useState(null)        // { ok: bool, text } resultado de dar de baja / reactivar
+  const [vista, setVista] = useState('activas')   // 'activas' | 'bajas'
+  const [borrarDe, setBorrarDe] = useState(null)  // modelo de baja que se va a borrar para siempre
+  const [borrarTxt, setBorrarTxt] = useState('')
+  const [borrarInfo, setBorrarInfo] = useState(null)   // { cargando, filas: [[etiqueta, n]] }
+  const [borrarBusy, setBorrarBusy] = useState(false)
+  const [borrarErr, setBorrarErr] = useState('')
+  const activas = models.filter((m) => m.status !== 'baja')
+  const bajas = models.filter((m) => m.status === 'baja')
 
   async function invocar(body) {
     const { data, error: er } = await supabase.functions.invoke('team-admin', { body })
@@ -126,7 +143,7 @@ export default function Models() {
     if (editAcc?.id === m.id) setEditAcc(null)
     if (fichaAbierta === m.id) setFichaAbierta(null)
     if (procAbierto?.id === m.id) setProcAbierto(null)
-    setAviso({ ok: true, text: m.user_id ? `${m.stage_name} dada de baja ✓ Ya no tiene acceso al CRM.` : `${m.stage_name} dada de baja ✓ (no tenía acceso al CRM).` })
+    setAviso({ ok: true, text: m.user_id ? `${m.stage_name} dada de baja ✓ Ya no tiene acceso al CRM. La encontrarás en «Dadas de baja».` : `${m.stage_name} dada de baja ✓ (no tenía acceso al CRM). La encontrarás en «Dadas de baja».` })
     load(); refrescarFotosModelos()
   }
   // Vuelve a dejarla en «Activa» y le devuelve el acceso (si lo tenía)
@@ -142,7 +159,53 @@ export default function Models() {
     const { error: er } = await supabase.from('models').update({ status: 'activa' }).eq('id', m.id)
     setBajaBusy(null)
     if (er) { load(); setAviso({ ok: false, text: `Se devolvió el acceso a ${m.stage_name}, pero no se pudo cambiar su estado a Activa: ${er.message}. Vuelve a pulsar «Reactivar».` }); return }
-    setAviso({ ok: true, text: `${m.stage_name} reactivada ✓ (estado Activa${suspendido ? ' y con acceso' : ''}).` })
+    setAviso({ ok: true, text: `${m.stage_name} reactivada ✓ Vuelve a estar en «Modelos» (estado Activa${suspendido ? ' y con acceso' : ''}).` })
+    load(); refrescarFotosModelos()
+  }
+
+  // Antes de borrar: cuenta lo que hay colgando de ella para que el aviso sea concreto
+  async function abrirBorrado(m) {
+    setBorrarDe(m); setBorrarTxt(''); setBorrarErr(''); setBorrarInfo({ cargando: true, filas: [] }); setAviso(null)
+    const res = await Promise.all(TABLAS_CUELGAN.map(async ([t, etiqueta]) => {
+      const { count, error: er } = await supabase.from(t).select('*', { count: 'exact', head: true }).eq('model_id', m.id)
+      return er ? null : [etiqueta, count || 0]
+    }))
+    setBorrarInfo({ cargando: false, filas: res.filter((x) => x && x[1] > 0) })
+  }
+  // Borra la modelo de la base de datos. Sin vuelta atrás.
+  async function borrarDefinitivo() {
+    const m = borrarDe
+    if (!m || m.status !== 'baja') return
+    if (borrarTxt.trim().toLowerCase() !== (m.stage_name || '').trim().toLowerCase()) return
+    setBorrarBusy(true); setBorrarErr('')
+    // Si su usuario aún puede entrar, se bloquea antes de borrar nada
+    if (m.user_id && activos[m.user_id] !== false) {
+      const r = await invocar({ action: 'delete', user_id: m.user_id })
+      if (r.error) { setBorrarBusy(false); setBorrarErr(`No se pudo quitar su acceso antes de borrarla: ${r.error}. No se ha borrado nada.`); return }
+      setActivos((a) => ({ ...a, [m.user_id]: false }))
+    }
+    let res = null; const vaciadas = []
+    for (let i = 0; i < 4; i++) {
+      res = await supabase.from('models').delete().eq('id', m.id).select('id')
+      if (!res.error) break
+      const bloqueo = res.error.code === '23503' ? tablaQueBloquea(res.error.message) : null
+      if (!bloqueo || !TABLAS_FICHA.includes(bloqueo) || vaciadas.includes(bloqueo)) break
+      const r2 = await supabase.from(bloqueo).delete().eq('model_id', m.id)
+      if (r2.error) { res = r2; break }
+      vaciadas.push(bloqueo)
+    }
+    setBorrarBusy(false)
+    const extra = vaciadas.length ? ` Antes de fallar se vació parte de su ficha (${vaciadas.join(', ')}).` : ''
+    if (res.error) {
+      const t = tablaQueBloquea(res.error.message)
+      setBorrarErr(res.error.code === '23503' && t ? `No se puede borrar: aún tiene datos en «${t}» que lo impiden.${extra}` : `No se pudo borrar: ${res.error.message}.${extra}`)
+      return
+    }
+    if (!(res.data || []).length) { setBorrarErr(`No se pudo borrar: la base de datos no lo ha permitido (¿permisos?) o ya no existe.${extra}`); load(); return }
+    const foto = (m.photo_url || '').split('/model-photos/')[1]
+    if (foto) supabase.storage.from('model-photos').remove([foto])
+    setBorrarDe(null); setBorrarTxt('')
+    setAviso({ ok: true, text: `${m.stage_name} borrada para siempre ✓` + (m.user_id ? ' Su usuario de acceso no se borra: sigue bloqueado.' : '') })
     load(); refrescarFotosModelos()
   }
 
@@ -310,8 +373,8 @@ export default function Models() {
               onChange={(e) => setForm({ ...form, stage_name: e.target.value })}
               required
             />
-            <Select value={form.status} disabled={form.status === 'baja'} title={form.status === 'baja' ? 'Está de baja: usa «Reactivar» en la fila para volver a activarla' : undefined} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-              {(form.status === 'baja' ? [...STATUS_OPTIONS, 'baja'] : STATUS_OPTIONS).map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+            <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+              {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
             </Select>
             <Input
               type="number"
@@ -423,6 +486,38 @@ export default function Models() {
         </Panel>
       )}
 
+      <div className="flex gap-2 mb-4" data-pestanas-modelos>
+        {[['activas', `Modelos (${activas.length})`], ['bajas', `Dadas de baja (${bajas.length})`]].map(([id, label]) => (
+          <button key={id} onClick={() => setVista(id)} data-pestana={id} className="px-3 py-1.5 rounded-full text-sm"
+            style={{ background: vista === id ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `1px solid ${vista === id ? 'var(--accent)' : 'var(--border)'}`, color: vista === id ? 'var(--accent)' : 'var(--text)' }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {borrarDe && vista === 'bajas' && canEdit && (
+        <Panel className="p-5 mb-4" data-panel-borrar style={{ border: '1px solid var(--danger)' }}>
+          <p className="text-sm font-medium mb-1" style={{ color: 'var(--danger)' }}>🗑️ Borrar para siempre a {borrarDe.stage_name}</p>
+          <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
+            Esto <strong>no se puede deshacer</strong>. Se elimina su ficha, sus datos privados y su proceso, y puede arrastrar consigo datos que dependen de ella (por ejemplo, sus métricas semanales).
+            Si solo quieres que no moleste, déjala en «Dadas de baja»: no tiene acceso y no sale en las listas activas.
+          </p>
+          <div className="text-xs mb-3 px-3 py-2 rounded-md" data-borrar-info style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+            {borrarInfo?.cargando ? 'Contando lo que depende de ella…' : borrarInfo?.filas.length
+              ? <>Hoy tiene registrados: {borrarInfo.filas.map(([e, n]) => `${n} ${e}`).join(' · ')}. Algunos se borrarán con ella y otros quedarán sin modelo. No he podido comprobar cuáles; es lo que he podido contar y pueden colgar más cosas.</>
+              : 'No he encontrado datos registrados que dependan de ella (puede haber otros que no se cuentan aquí).'}
+          </div>
+          <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>Para confirmar, escribe su nombre exacto: <strong style={{ color: 'var(--text)' }}>{borrarDe.stage_name}</strong></label>
+          <div className="flex gap-2 flex-wrap items-center">
+            <div style={{ maxWidth: 280, flex: 1 }}><Input data-borrar-input placeholder={borrarDe.stage_name} value={borrarTxt} onChange={(e) => setBorrarTxt(e.target.value)} /></div>
+            <button data-borrar-confirmar disabled={borrarBusy || borrarInfo?.cargando || borrarTxt.trim().toLowerCase() !== (borrarDe.stage_name || '').trim().toLowerCase()} onClick={borrarDefinitivo}
+              className="px-4 py-2 rounded-md text-sm font-medium disabled:opacity-40" style={{ background: 'var(--danger)', color: '#fff' }}>{borrarBusy ? 'Borrando…' : 'Borrar para siempre'}</button>
+            <Button type="button" variant="ghost" disabled={borrarBusy} onClick={() => setBorrarDe(null)}>Cancelar</Button>
+          </div>
+          {borrarErr && <p className="text-sm mt-3" data-borrar-error style={{ color: 'var(--danger)' }}>{borrarErr}</p>}
+        </Panel>
+      )}
+
       {aviso && (
         <p className="text-sm mb-3 px-4 py-2 rounded-md flex items-center justify-between gap-3" data-aviso-baja style={{ color: aviso.ok ? 'var(--success)' : 'var(--danger)', background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
           <span>{aviso.text}</span>
@@ -430,7 +525,7 @@ export default function Models() {
         </p>
       )}
 
-      <Panel>
+      {vista === 'activas' && <Panel>
         {loading ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
         ) : (
@@ -444,9 +539,9 @@ export default function Models() {
                 </tr>
               </thead>
               <tbody>
-                {models.length === 0 ? (
+                {activas.length === 0 ? (
                   <tr><td colSpan={nCols} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>Todavía no hay datos aquí.</td></tr>
-                ) : models.map((m) => {
+                ) : activas.map((m) => {
                   const pr = progresoFicha(fichas[m.id])
                   const abierta = fichaAbierta === m.id
                   return (
@@ -493,15 +588,7 @@ export default function Models() {
                 )}
                 {ver.acceso && (
                   <Td>
-                    {m.status === 'baja'
-                      ? (m.user_id && activos[m.user_id] !== false
-                          // Estaba de baja de antes y su acceso sigue activo: se avisa y se puede quitar
-                          ? <div className="flex items-center gap-2 whitespace-nowrap">
-                              <span className="text-xs" data-baja-con-acceso style={{ color: '#F97316' }}>⚠️ De baja, pero con acceso</span>
-                              {canEdit && <button disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }}>Quitar acceso</button>}
-                            </div>
-                          : <span className="text-xs" data-baja-sin-acceso style={{ color: 'var(--text-muted)' }}>⛔ Sin acceso (de baja)</span>)
-                      : m.user_id
+                    {m.user_id
                       ? <div className="flex items-center gap-2 whitespace-nowrap">
                           {activos[m.user_id] === false
                             ? <span className="text-xs" style={{ color: 'var(--danger)' }}>⛔ Suspendido</span>
@@ -518,9 +605,7 @@ export default function Models() {
                     <button onClick={() => startEdit(m)} className="text-xs hover:underline" style={{ color: 'var(--accent)' }}>
                       Editar
                     </button>
-                    {m.status === 'baja'
-                      ? <button data-reactivar-modelo disabled={bajaBusy === m.id} onClick={() => reactivarModelo(m)} className="text-xs hover:underline" style={{ color: 'var(--success)' }}>{bajaBusy === m.id ? 'Reactivando…' : 'Reactivar'}</button>
-                      : <button data-baja-modelo disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }} title="Quita el acceso al CRM y la pasa a estado baja. Se conserva todo y se puede reactivar">{bajaBusy === m.id ? 'Dando de baja…' : 'Dar de baja'}</button>}
+                    <button data-baja-modelo disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }} title="Quita el acceso al CRM y la pasa a «Dadas de baja». Se conserva todo y se puede reactivar">{bajaBusy === m.id ? 'Dando de baja…' : 'Dar de baja'}</button>
                   </div>
                 </Td>}
                       </tr>
@@ -549,7 +634,64 @@ export default function Models() {
             </table>
           </div>
         )}
-      </Panel>
+      </Panel>}
+
+      {vista === 'bajas' && (
+        <Panel>
+          {loading ? (
+            <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm" data-tabla-bajas>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                    {[['Nombre', true], ['Comisión', ver.comision], ['Email', ver.email], ['Teléfono/Whatsapp/Telegram', ver.telefono], ['Notas', ver.notas], ['Acceso', ver.acceso], ['', canEdit]].filter(([, v]) => v).map(([n], i) => (
+                      <th key={n + i} className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-muted)' }}>{n}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {bajas.length === 0 ? (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>No hay ninguna modelo dada de baja.</td></tr>
+                  ) : bajas.map((m) => (
+                    <tr key={m.id} data-baja-fila={m.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <Td>
+                        <div className="flex items-center gap-3">
+                          <ModelAvatar name={m.stage_name} url={m.photo_url || null} size={44} />
+                          <p>{m.stage_name}</p>
+                        </div>
+                      </Td>
+                      {ver.comision && <Td>{m.commission_percent ? `${m.commission_percent}%` : '—'}</Td>}
+                      {ver.email && <Td><CeldaCopia completo muted titulo="Email" texto={privados[m.id]?.email} /></Td>}
+                      {ver.telefono && <Td><CeldaCopia completo muted titulo="Teléfono / Whatsapp / Telegram" texto={privados[m.id]?.phone} /></Td>}
+                      {ver.notas && <Td style={{ color: 'var(--text-muted)' }}>{m.notes || '—'}</Td>}
+                      {ver.acceso && (
+                        <Td>
+                          {m.user_id && activos[m.user_id] !== false
+                            // De baja de antes (desplegable antiguo) y con el acceso todavía activo: se avisa y se puede quitar
+                            ? <div className="flex items-center gap-2 whitespace-nowrap">
+                                <span className="text-xs" data-baja-con-acceso style={{ color: '#F97316' }}>⚠️ De baja, pero con acceso</span>
+                                {canEdit && <button disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }}>Quitar acceso</button>}
+                              </div>
+                            : <span className="text-xs" data-baja-sin-acceso style={{ color: 'var(--text-muted)' }}>⛔ Sin acceso</span>}
+                        </Td>
+                      )}
+                      {canEdit && (
+                        <Td>
+                          <div className="flex items-center gap-3 whitespace-nowrap">
+                            <button data-reactivar-modelo disabled={bajaBusy === m.id} onClick={() => reactivarModelo(m)} className="text-xs hover:underline" style={{ color: 'var(--success)' }}>{bajaBusy === m.id ? 'Reactivando…' : 'Reactivar'}</button>
+                            <button data-borrar-modelo onClick={() => abrirBorrado(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }}>Borrar definitivamente</button>
+                          </div>
+                        </Td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
     </div>
   )
 }
