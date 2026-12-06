@@ -12,7 +12,8 @@ import { readFunctionError } from '../lib/functions'
 import CeldaCopia from '../components/CeldaCopia'
 import { DATOS_MODELOS, permisoModelos } from '../lib/navigation'
 
-const STATUS_OPTIONS = ['en_preparacion', 'activa', 'pausada', 'baja']
+// «Baja» ya no se elige aquí: se hace con el botón «Dar de baja» de la fila (quita también el acceso)
+const STATUS_OPTIONS = ['en_preparacion', 'activa', 'pausada']
 const STATUS_LABELS = { en_preparacion: 'En preparación', activa: 'Activa', pausada: 'Pausada', en_negociacion: 'En negociación', baja: 'Baja' }
 const EMPTY_FORM = { stage_name: '', status: 'en_preparacion', commission_percent: '', email: '', phone: '', notes: '', notas_privadas: '' }
 
@@ -53,6 +54,8 @@ export default function Models() {
   const [eaPass, setEaPass] = useState('')
   const [eaBusy, setEaBusy] = useState(false)
   const [eaMsg, setEaMsg] = useState(null)        // { ok: bool, text }
+  const [bajaBusy, setBajaBusy] = useState(null)  // modelo a la que se está dando de baja / reactivando
+  const [aviso, setAviso] = useState(null)        // { ok: bool, text } resultado de dar de baja / reactivar
 
   async function invocar(body) {
     const { data, error: er } = await supabase.functions.invoke('team-admin', { body })
@@ -92,6 +95,55 @@ export default function Models() {
     }
     setEaBusy(false)
     if (res?.error) setEaMsg({ ok: false, text: res.error })
+  }
+
+  // Dar de baja a una modelo que deja la agencia: se le quita el acceso al CRM y pasa a estado «baja».
+  // Se conserva todo lo suyo (ficha, cuentas, planificaciones, histórico) y se puede reactivar.
+  async function darDeBaja(m) {
+    const yaBaja = m.status === 'baja'
+    const activo = !!m.user_id && activos[m.user_id] !== false
+    const txt = yaBaja
+      ? `¿Quitar el acceso al CRM de ${m.stage_name}?\n\nYa figura de baja. No podrá volver a entrar y se le cerrará la sesión si la tiene abierta.`
+      : `¿Dar de baja a ${m.stage_name}?\n\n` + (m.user_id ? 'Se le quitará el acceso al CRM: no podrá volver a entrar y se le cerrará la sesión si la tiene abierta.\n' : '')
+        + 'Se conserva todo lo suyo (ficha, cuentas, planificaciones e histórico) y podrás reactivarla cuando quieras.'
+    if (!confirm(txt)) return
+    setBajaBusy(m.id); setAviso(null)
+    if (activo) {
+      const res = await invocar({ action: 'delete', user_id: m.user_id })
+      if (res.error) { setBajaBusy(null); setAviso({ ok: false, text: `No se pudo quitar el acceso de ${m.stage_name}: ${res.error}${yaBaja ? '' : ' No se ha dado de baja.'}` }); return }
+      setActivos((a) => ({ ...a, [m.user_id]: false }))
+    }
+    if (!yaBaja) {
+      const { error: er } = await supabase.from('models').update({ status: 'baja' }).eq('id', m.id)
+      if (er) {
+        setBajaBusy(null); load()
+        setAviso({ ok: false, text: `Se quitó el acceso de ${m.stage_name}, pero no se pudo cambiar su estado a baja: ${er.message}. Vuelve a pulsar «Dar de baja».` })
+        return
+      }
+    }
+    setBajaBusy(null)
+    if (editingId === m.id) { setShowForm(false); setEditingId(null) }
+    if (editAcc?.id === m.id) setEditAcc(null)
+    if (fichaAbierta === m.id) setFichaAbierta(null)
+    if (procAbierto?.id === m.id) setProcAbierto(null)
+    setAviso({ ok: true, text: m.user_id ? `${m.stage_name} dada de baja ✓ Ya no tiene acceso al CRM.` : `${m.stage_name} dada de baja ✓ (no tenía acceso al CRM).` })
+    load(); refrescarFotosModelos()
+  }
+  // Vuelve a dejarla en «Activa» y le devuelve el acceso (si lo tenía)
+  async function reactivarModelo(m) {
+    const suspendido = !!m.user_id && activos[m.user_id] === false
+    if (!confirm(`¿Reactivar a ${m.stage_name}?\n\nVolverá a estado «Activa»` + (suspendido ? ' y recuperará su acceso al CRM.' : '.'))) return
+    setBajaBusy(m.id); setAviso(null)
+    if (suspendido) {
+      const res = await invocar({ action: 'reactivate', user_id: m.user_id })
+      if (res.error) { setBajaBusy(null); setAviso({ ok: false, text: `No se pudo devolver el acceso a ${m.stage_name}: ${res.error} No se ha reactivado.` }); return }
+      setActivos((a) => ({ ...a, [m.user_id]: true }))
+    }
+    const { error: er } = await supabase.from('models').update({ status: 'activa' }).eq('id', m.id)
+    setBajaBusy(null)
+    if (er) { load(); setAviso({ ok: false, text: `Se devolvió el acceso a ${m.stage_name}, pero no se pudo cambiar su estado a Activa: ${er.message}. Vuelve a pulsar «Reactivar».` }); return }
+    setAviso({ ok: true, text: `${m.stage_name} reactivada ✓ (estado Activa${suspendido ? ' y con acceso' : ''}).` })
+    load(); refrescarFotosModelos()
   }
 
   function abrirAcceso(m) {
@@ -258,8 +310,8 @@ export default function Models() {
               onChange={(e) => setForm({ ...form, stage_name: e.target.value })}
               required
             />
-            <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-              {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+            <Select value={form.status} disabled={form.status === 'baja'} title={form.status === 'baja' ? 'Está de baja: usa «Reactivar» en la fila para volver a activarla' : undefined} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+              {(form.status === 'baja' ? [...STATUS_OPTIONS, 'baja'] : STATUS_OPTIONS).map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
             </Select>
             <Input
               type="number"
@@ -371,6 +423,13 @@ export default function Models() {
         </Panel>
       )}
 
+      {aviso && (
+        <p className="text-sm mb-3 px-4 py-2 rounded-md flex items-center justify-between gap-3" data-aviso-baja style={{ color: aviso.ok ? 'var(--success)' : 'var(--danger)', background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+          <span>{aviso.text}</span>
+          <button onClick={() => setAviso(null)} className="text-xs hover:underline" style={{ color: 'var(--text-muted)' }}>Cerrar</button>
+        </p>
+      )}
+
       <Panel>
         {loading ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
@@ -434,7 +493,15 @@ export default function Models() {
                 )}
                 {ver.acceso && (
                   <Td>
-                    {m.user_id
+                    {m.status === 'baja'
+                      ? (m.user_id && activos[m.user_id] !== false
+                          // Estaba de baja de antes y su acceso sigue activo: se avisa y se puede quitar
+                          ? <div className="flex items-center gap-2 whitespace-nowrap">
+                              <span className="text-xs" data-baja-con-acceso style={{ color: '#F97316' }}>⚠️ De baja, pero con acceso</span>
+                              {canEdit && <button disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }}>Quitar acceso</button>}
+                            </div>
+                          : <span className="text-xs" data-baja-sin-acceso style={{ color: 'var(--text-muted)' }}>⛔ Sin acceso (de baja)</span>)
+                      : m.user_id
                       ? <div className="flex items-center gap-2 whitespace-nowrap">
                           {activos[m.user_id] === false
                             ? <span className="text-xs" style={{ color: 'var(--danger)' }}>⛔ Suspendido</span>
@@ -447,11 +514,14 @@ export default function Models() {
                   </Td>
                 )}
                 {canEdit && <Td>
-                  {canEdit && (
+                  <div className="flex items-center gap-3 whitespace-nowrap">
                     <button onClick={() => startEdit(m)} className="text-xs hover:underline" style={{ color: 'var(--accent)' }}>
                       Editar
                     </button>
-                  )}
+                    {m.status === 'baja'
+                      ? <button data-reactivar-modelo disabled={bajaBusy === m.id} onClick={() => reactivarModelo(m)} className="text-xs hover:underline" style={{ color: 'var(--success)' }}>{bajaBusy === m.id ? 'Reactivando…' : 'Reactivar'}</button>
+                      : <button data-baja-modelo disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }} title="Quita el acceso al CRM y la pasa a estado baja. Se conserva todo y se puede reactivar">{bajaBusy === m.id ? 'Dando de baja…' : 'Dar de baja'}</button>}
+                  </div>
                 </Td>}
                       </tr>
                       {abierta && (
