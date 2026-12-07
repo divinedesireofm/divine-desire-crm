@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select, PageHeader, DeltaBadge } from '../components/ui'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const PASOS_CALENTAMIENTO = [
   { key: 'perfil_completo', label: 'Perfil completo (foto, bio, destacadas)' },
@@ -77,7 +78,7 @@ export default function ZeroAccounts({ embebido = false }) {
 
       <div className="mb-6 max-w-xs">
         <Select value={cuentaId} onChange={(e) => setCuentaId(e.target.value)}>
-          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${c.models.stage_name})` : ''}</option>)}
+          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${etiquetaModelo(c.models.stage_name)})` : ''}</option>)}
         </Select>
       </div>
 

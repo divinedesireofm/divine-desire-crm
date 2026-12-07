@@ -5,6 +5,7 @@ import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { TURNOS_FAN, traerComprasFans, aplanar, rankingFans } from '../lib/topFans'
 import { claveFan } from '../lib/fanFicha'
 import FichaFan from '../components/FichaFan'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const hoy = () => iso(new Date())
@@ -72,7 +73,7 @@ export default function TopFans() {
       { label: '#', get: (r) => ranking.indexOf(r) + 1 }, { label: 'Usuario', get: (r) => r.user }, { label: 'Nombre', get: (r) => r.nombre },
       { label: 'Gasto total', get: (r) => r.total.toFixed(2) }, { label: 'PPV', get: (r) => r.ppv.toFixed(2) }, { label: 'Tips', get: (r) => r.tips.toFixed(2) },
       { label: 'Compras', get: (r) => r.n }, { label: 'Mañana', get: (r) => r.porTurno.mañana.toFixed(2) }, { label: 'Tarde', get: (r) => r.porTurno.tarde.toFixed(2) }, { label: 'Noche', get: (r) => r.porTurno.noche.toFixed(2) },
-      { label: 'Última compra', get: (r) => fmtF(r.ultima) }, { label: 'Modelos', get: (r) => Array.from(r.modelos).join(', ') }, { label: 'Chatters', get: (r) => Array.from(r.chatters).join(', ') },
+      { label: 'Última compra', get: (r) => fmtF(r.ultima) }, { label: 'Modelos', get: (r) => Array.from(r.modelos).map(etiquetaModelo).join(', ') }, { label: 'Chatters', get: (r) => Array.from(r.chatters).join(', ') },
     ])
   }
 
@@ -89,7 +90,7 @@ export default function TopFans() {
           {campo('Periodo', <Select value={preset} onChange={(e) => cambiarPreset(e.target.value)} data-f-periodo>{PRESETS.map((p) => <option key={p.id} value={p.id}>{p.n}</option>)}</Select>)}
           {campo('Chatter', <Select value={fChatter} onChange={(e) => setFChatter(e.target.value)} data-f-chatter><option value="todos">Todos</option>{chatters.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</Select>)}
           {campo('Turno', <Select value={fTurno} onChange={(e) => setFTurno(e.target.value)} data-f-turno><option value="todos">Todos</option>{TURNOS_FAN.map((t) => <option key={t.id} value={t.id}>{t.n}</option>)}</Select>)}
-          {campo('Modelo', <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)} data-f-modelo><option value="todos">Todas</option>{modelos.map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}</Select>)}
+          {campo('Modelo', <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)} data-f-modelo><option value="todos">Todas</option>{modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}</Select>)}
           {campo('Etiqueta', <Select value={fEtiqueta} onChange={(e) => setFEtiqueta(e.target.value)} data-f-etiqueta><option value="todas">Todas</option>{todasEtiquetas.map((t) => <option key={t} value={t}>{t}</option>)}</Select>)}
           <div className="col-span-2">{campo('Buscar fan', <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="@usuario o nombre" data-f-buscar />)}</div>
         </div>
@@ -134,7 +135,7 @@ export default function TopFans() {
                         <td className="px-3 py-2 tabular-nums">{r.n}</td>
                         {['mañana', 'tarde', 'noche'].map((t) => <td key={t} className="px-3 py-2 tabular-nums" style={{ color: r.porTurno[t] ? 'var(--text)' : 'var(--text-muted)' }}>{r.porTurno[t] ? money(r.porTurno[t]) : '—'}</td>)}
                         <td className="px-3 py-2 whitespace-nowrap">{fmtF(r.ultima)}</td>
-                        <td className="px-3 py-2" style={lbl}>{Array.from(r.modelos).join(', ')}</td>
+                        <td className="px-3 py-2" style={lbl}>{Array.from(r.modelos).map(etiquetaModelo).join(', ')}</td>
                         <td className="px-3 py-2">{Array.from(r.chatters).join(', ')}</td>
                       </tr>
                     ))}

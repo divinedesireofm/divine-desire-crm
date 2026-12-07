@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { iaCallJSON, getVoiceGuide, withVoiceGuide } from '../lib/ai'
 import ReelsModelo from './ReelsModelo'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const EMPTY = { titulo: '', categoria: '', fecha_publicacion: '', reproducciones: '', alcance: '', visitas_perfil: '', seguidores_ganados: '', riesgo_restriccion: false, notas: '' }
 const CATEGORIAS = ['rol', 'pregunta_fan', 'chiste_texto', 'cuerpo_estetica', 'romantico', 'humor_remate', 'otro']
@@ -139,7 +140,7 @@ function ReelsEquipo() {
 
       <div className="mb-6 max-w-xs">
         <Select value={cuentaId} onChange={(e) => setCuentaId(e.target.value)}>
-          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${c.models.stage_name})` : ''}</option>)}
+          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${etiquetaModelo(c.models.stage_name)})` : ''}</option>)}
         </Select>
       </div>
 

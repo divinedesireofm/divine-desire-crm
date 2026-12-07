@@ -6,6 +6,7 @@ import { avisosDeFechas, iso } from '../lib/fechasEventos'
 import { horaDoble } from '../lib/masivos'
 import { cargarFaltasAsistencia, textoFalta } from '../lib/asistenciaFaltante'
 import { fechaHoraDoble } from '../lib/horasTurno'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const DIAS_ALERTA_CONTENIDO = 14
 const Ctx = createContext(null)
@@ -78,7 +79,7 @@ export function NotificationsProvider({ children }) {
     const [{ data: notifs }, { data: reads }, r3, r4] = await Promise.all(consultas)
 
     const lista = (notifs || []).map((n) => ({ key: 'n:' + n.id, tipo: n.tipo, prioridad: n.prioridad, texto: n.texto, ruta: n.ruta, fecha: n.created_at }))
-    ;((r3 && r3.data) || []).forEach((c) => lista.push({ key: 'cont:' + c.id, tipo: 'contenido', prioridad: 'alta', texto: `${c.models?.stage_name}: "${c.titulo}" lleva más de 14 días sin entregarse`, ruta: '/contenido', fecha: null }))
+    ;((r3 && r3.data) || []).forEach((c) => lista.push({ key: 'cont:' + c.id, tipo: 'contenido', prioridad: 'alta', texto: `${etiquetaModelo(c.models?.stage_name)}: "${c.titulo}" lleva más de 14 días sin entregarse`, ruta: '/contenido', fecha: null }))
     ;((r4 && r4.data) || []).forEach((p) => lista.push({ key: 'pwd:' + p.id, tipo: 'pendiente', prioridad: 'alta', texto: `${p.full_name} todavía no ha creado su contraseña`, ruta: '/equipo', fecha: null }))
 
     // Planificaciones de reels enviadas a la modelo en los últimos 7 días
@@ -121,7 +122,7 @@ export function NotificationsProvider({ children }) {
           const cuentaDePlan = Object.fromEntries((pl || []).map((x) => [x.id, (ac || []).find((c) => c.id === x.account_id)]))
           nr.forEach((x) => {
             const c = cuentaDePlan[x.plan_id]
-            const quien = c?.models?.stage_name || (c?.username ? '@' + String(c.username).replace(/^@/, '') : 'Una modelo')
+            const quien = etiquetaModelo(c?.models?.stage_name) || (c?.username ? '@' + String(c.username).replace(/^@/, '') : 'Una modelo')
             const motivo = String(x.motivo || '').trim()
             lista.push({
               key: `noreal:${x.plan_id}:${x.dia}:${x.reel}:${x.marcado_at}`, tipo: 'planificacion', prioridad: 'alta',
@@ -140,7 +141,7 @@ export function NotificationsProvider({ children }) {
       if ((ms || []).length) {
         const ids = Array.from(new Set(ms.map((x) => x.modelo_id).filter(Boolean)))
         const { data: mods } = ids.length ? await supabase.from('models').select('id, stage_name').in('id', ids) : { data: [] }
-        const nom = Object.fromEntries((mods || []).map((x) => [x.id, x.stage_name]))
+        const nom = Object.fromEntries((mods || []).map((x) => [x.id, etiquetaModelo(x.stage_name)]))
         ms.forEach((x) => {
           const que = `${x.formato || 'masivo'} para ${nom[x.modelo_id] || 'una modelo'} (${horaDoble(x.enviar_en)})`
           const t = new Date(x.enviar_en).getTime()

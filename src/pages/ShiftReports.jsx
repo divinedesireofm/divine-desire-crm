@@ -7,6 +7,7 @@ import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import ModelName from '../components/ModelAvatar'
 import { reducirImagen, leerVentasDeCapturas } from '../lib/leerCapturas'
 import { horarioTurno, fechaHoraDoble } from '../lib/horasTurno'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const TURNOS = [
   { id: 'noche', n: 'Mañana', h: horarioTurno('noche') },
@@ -543,7 +544,7 @@ export default function ShiftReports() {
         const { data } = await supabase.from('shift_report_details').select('*, models(stage_name)').eq('report_id', r.id)
         det = data || []
       }
-      det.forEach((d) => filas.push({ ...r, modelo: d.models?.stage_name, texto: d.texto, trafico: d.trafico, facturacion: d.facturacion, tips: d.tips, fans: (d.fans_compradores || []).join(', '), compras: (d.compras || []).map((c) => `${c.fan} ${c.user} ${fmt$(c.monto)} ${c.tipo === 'tip' ? 'tip' : 'PPV'}`).join(' | ') }))
+      det.forEach((d) => filas.push({ ...r, modelo: etiquetaModelo(d.models?.stage_name), texto: d.texto, trafico: d.trafico, facturacion: d.facturacion, tips: d.tips, fans: (d.fans_compradores || []).join(', '), compras: (d.compras || []).map((c) => `${c.fan} ${c.user} ${fmt$(c.monto)} ${c.tipo === 'tip' ? 'tip' : 'PPV'}`).join(' | ') }))
     }
     exportCSV('reportes_de_turno', filas, [
       { label: 'Fecha', get: (r) => fmtFecha(r.fecha) },
@@ -793,7 +794,7 @@ export default function ShiftReports() {
                                               onChange={(v) => setEditDet((e) => ({ ...e, compras: v, err: '' }))}
                                               nuevo={editDet.nuevo}
                                               setNuevo={(v) => setEditDet((e) => ({ ...e, nuevo: v }))}
-                                              etiqueta={d.models?.stage_name}
+                                              etiqueta={etiquetaModelo(d.models?.stage_name)}
                                             />
                                             {editDet.err && <p className="text-xs mt-2" style={{ color: 'var(--danger)' }}>{editDet.err}</p>}
                                             <div className="flex gap-2 mt-3">

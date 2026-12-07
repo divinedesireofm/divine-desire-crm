@@ -8,6 +8,7 @@ import MasivoGate from './MasivoGate'
 import PildoraGate from './PildoraGate'
 import ShiftTimer from './ShiftTimer'
 import { useReportePendiente, useEnTurno } from '../lib/reportePendiente'
+import { useModelosListos } from '../lib/modelPhotos'
 import AvisoSalidaModal from './AvisoSalidaModal'
 import { BloqueoReporte, BannerReporte } from './ReporteObligatorio'
 import NotificationBell from './NotificationBell'
@@ -55,6 +56,7 @@ const TONO_SECCION = {
 
 export default function Layout() {
   const { profile, roles, puedeVer, signOut, hasRole } = useAuth()
+  const modelosListos = useModelosListos()   // las pantallas esperan a saber qué modelos están de baja para marcarlas como «exmodelo»
   const esAdmin = hasRole('admin')
   const soloModeloCuenta = roles.length > 0 && roles.every((r) => r === 'modelo')
   const soloPlannerCuenta = roles.length > 0 && roles.every((r) => r === 'planner')
@@ -333,7 +335,7 @@ export default function Layout() {
                 <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Si lo necesitas, pídeselo al administrador.</p>
                 <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }} data-roles-cuenta>Roles de tu cuenta: {etiquetaRoles || 'ninguno'}</p>
               </Panel>
-            ) : <>{reportePend && <BannerReporte marcarEnviado={marcarEnviado} />}<Outlet /></>}
+            ) : <>{reportePend && <BannerReporte marcarEnviado={marcarEnviado} />}{modelosListos ? <Outlet /> : null}</>}
           </PildoraGate>
         </AnnouncementGate>
       </main>

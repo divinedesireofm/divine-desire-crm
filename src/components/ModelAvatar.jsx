@@ -1,4 +1,4 @@
-import { useFotosModelos } from '../lib/modelPhotos'
+import { useFotosModelos, etiquetaModelo } from '../lib/modelPhotos'
 
 // Círculo con la foto de la modelo; si no tiene, muestra su inicial.
 export function ModelAvatar({ name, url, size = 22 }) {
@@ -20,7 +20,7 @@ export default function ModelName({ name, size = 20, className = '', style, chil
   return (
     <span className={`inline-flex items-center gap-1.5 align-middle ${className}`} style={style}>
       <ModelAvatar name={name} size={Math.round(size * ESCALA)} />
-      <span>{children ?? name}</span>
+      <span>{children ?? etiquetaModelo(name)}</span>
     </span>
   )
 }

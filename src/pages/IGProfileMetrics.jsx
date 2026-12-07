@@ -12,6 +12,7 @@ import { PanelAlertas, PanelRanking, PanelPublicacion, PanelComparativa } from '
 import { computeAlertas } from '../lib/igAlertas'
 import InsigniaVerificada from '../components/InsigniaVerificada'
 import { useVerificadasIG, esVerificadaIG, refrescarVerificadas } from '../lib/verificadasIG'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 // Las cuentas suspendidas o en reposo no se miden: no aparecen en este cuadro
 const SIN_METRICAS = ['SUSPENDIDA', 'EN REPOSO', 'SUSPENDIDA INDEFINIDAMENTE']
@@ -361,7 +362,7 @@ export default function IGProfileMetrics() {
                         <FotoIG url={f.foto_url} url2={f.foto} nombre={f.username} />
                         <div>
                           <div className="font-medium"><a href={f.profile_link || urlInstagram(f.username)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="underline" style={{ color: 'var(--accent)' }} title={`Abrir el perfil de @${f.username} en Instagram`} data-perfil-ig>@{f.username}</a>{(f.ult?.is_verified || esVerificadaIG(verificadas, f.username)) && <> <InsigniaVerificada size={14} /></>}{f.ult?.is_private ? ' 🔒' : ''}</div>
-                          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{f.models?.stage_name || 'Sin modelo'}</div>
+                          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{etiquetaModelo(f.models?.stage_name) || 'Sin modelo'}</div>
                         </div>
                       </div>
                     </td>

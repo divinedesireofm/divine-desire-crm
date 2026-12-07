@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { readFunctionError } from '../lib/functions'
 import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../components/ui'
 import PermissionsMatrix from '../components/PermissionsMatrix'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager de Chatting', chatter: 'Chatter', ig_manager: 'Manager de Instagram', ig_assistant: 'Asistente IG', reddit_manager: 'Manager de Reddit', reddit_assistant: 'Asistente de Reddit', planner: 'Planner', masivos: 'Masivos', modelo: 'Modelo' }
 // El rol «modelo» ya no se gestiona desde aquí: las modelos se enlazan desde la sección Modelos («Dar acceso»)
@@ -431,7 +432,7 @@ function NuevoUsuarioModal({ form: f, setForm: setF, asignables, onClose, onSave
               <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>A qué modelo se enlaza esta cuenta</label>
               <Select value={f.model_id || ''} onChange={(e) => setF({ ...f, model_id: e.target.value })}>
                 <option value="">Selecciona…</option>
-                {modelosSinCuenta.map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}
+                {modelosSinCuenta.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
               </Select>
               {modelosSinCuenta.length === 0 && (
                 <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>No hay modelos sin cuenta todavía (todas ya tienen una, o no has creado ninguna en "Modelos").</p>

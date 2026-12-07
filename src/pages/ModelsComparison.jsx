@@ -3,6 +3,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, Ca
 import { supabase } from '../lib/supabase'
 import { Panel, PageHeader, DeltaBadge } from '../components/ui'
 import ModelName from '../components/ModelAvatar'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const COLORES = ['var(--accent)', 'var(--gold)', 'var(--success)', 'var(--danger)', '#a78bfa', '#38bdf8']
 
@@ -42,7 +43,7 @@ export default function ModelsComparison() {
   const chartData = semanasUnicas.map((week) => {
     const fila = { week }
     seleccionadas.forEach((id) => {
-      const nombre = modelos.find((m) => m.id === id)?.stage_name || id
+      const nombre = etiquetaModelo(modelos.find((m) => m.id === id)?.stage_name) || id
       const row = (datosPorModelo[id] || []).find((r) => r.week_start === week)
       fila[nombre] = row ? Number(row.billing_total ?? row.of_net_sales) || 0 : null
     })
@@ -87,7 +88,7 @@ export default function ModelsComparison() {
                   <Tooltip contentStyle={{ background: 'var(--panel)', border: '1px solid var(--border)', borderRadius: 8 }} />
                   <Legend />
                   {seleccionadas.map((id, i) => {
-                    const nombre = modelos.find((m) => m.id === id)?.stage_name || id
+                    const nombre = etiquetaModelo(modelos.find((m) => m.id === id)?.stage_name) || id
                     return <Line key={id} type="monotone" dataKey={nombre} stroke={COLORES[i % COLORES.length]} strokeWidth={2} dot={false} connectNulls />
                   })}
                 </LineChart>
@@ -107,7 +108,7 @@ export default function ModelsComparison() {
                 </thead>
                 <tbody>
                   {seleccionadas.map((id) => {
-                    const nombre = modelos.find((m) => m.id === id)?.stage_name || id
+                    const nombre = etiquetaModelo(modelos.find((m) => m.id === id)?.stage_name) || id
                     const filas = datosPorModelo[id] || []
                     const ult = filas[filas.length - 1]
                     const ant = filas[filas.length - 2]

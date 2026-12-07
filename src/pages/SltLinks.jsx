@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { actualizarEnlacesSLT, enVivoSLT } from '../lib/slt'
 import { Panel, Button, Select, PageHeader } from '../components/ui'
 import ScrollSuperior from '../components/ScrollSuperior'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es-ES', { maximumFractionDigits: 0 }))
 const pct = (a, b) => (b > 0 ? (a / b * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '%' : '—')
@@ -147,7 +148,7 @@ export default function SltLinks() {
     <select value={valor || ''} onChange={(e) => onChange(e.target.value)} disabled={!puedeAsignar} onClick={(e) => e.stopPropagation()}
       className="rounded px-2 py-1 text-xs max-w-[190px]" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>
       <option value="">— Sin asignar —</option>
-      {cuentas.map((c) => <option key={c.id} value={c.id}>@{String(c.username || '').replace(/^@/, '')}{c.models?.stage_name ? ` · ${c.models.stage_name}` : ''}</option>)}
+      {cuentas.map((c) => <option key={c.id} value={c.id}>@{String(c.username || '').replace(/^@/, '')}{c.models?.stage_name ? ` · ${etiquetaModelo(c.models.stage_name)}` : ''}</option>)}
     </select>
   )
   const nombreCuenta = (id) => { const c = cuentaDe.get(id); return c ? <strong>@{String(c.username || '').replace(/^@/, '')}</strong> : <span style={{ color: 'var(--danger)' }}>Sin asignar</span> }

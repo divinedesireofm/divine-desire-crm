@@ -6,6 +6,7 @@ import { Panel, Button } from '../components/ui'
 import { urlInstagram } from '../lib/instagramLink'
 import InsigniaVerificada from '../components/InsigniaVerificada'
 import { refrescarVerificadas } from '../lib/verificadasIG'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const PERIODOS = [[7, 'Últimos 7 días'], [14, 'Últimos 14 días'], [30, 'Últimos 30 días'], [90, 'Últimos 3 meses'], [180, 'Últimos 6 meses'], [365, 'Últimos 12 meses']]
 const PESTANAS = [['graficas', 'Gráficas'], ['historial', 'Historial'], ['top', 'Top vídeos'], ['relacionadas', 'Relacionadas']]
@@ -206,7 +207,7 @@ export default function IGAccountAnalytics({ cuenta, puedeActualizar, onVolver }
           <div className="min-w-0 flex-1">
             <p className="font-display text-lg font-semibold"><a href={enlace} target="_blank" rel="noopener noreferrer" className="underline" style={{ color: 'var(--accent)' }}>@{cuenta.username}</a>{ult?.is_verified && <> <InsigniaVerificada size={18} /></>}</p>
             {ult?.full_name && <p className="text-sm">{ult.full_name}</p>}
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{cuenta.models?.stage_name || 'Sin modelo'}{primera ? ` · Seguimiento desde ${fLarga(primera.captured_at)}` : ''}{ult ? ` · Última lectura ${fLarga(ult.captured_at)}` : ''}</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{etiquetaModelo(cuenta.models?.stage_name) || 'Sin modelo'}{primera ? ` · Seguimiento desde ${fLarga(primera.captured_at)}` : ''}{ult ? ` · Última lectura ${fLarga(ult.captured_at)}` : ''}</p>
             {ult?.biography && <p className="text-xs mt-1 whitespace-pre-line break-words" style={{ color: 'var(--text-muted)' }}>{ult.biography}</p>}
           </div>
           <div className="grid grid-cols-3 gap-4 text-center">

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, PageHeader, DeltaBadge } from '../components/ui'
 import { iaCallJSON, getVoiceGuide, withVoiceGuide } from '../lib/ai'
 import { leerLibro, parsearModelo } from '../lib/excelImport'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const REGLAS_ANALISIS = `Eres el analista de métricas semanales de la agencia Divine Desire (gestión de creadoras de OnlyFans). Analizas los datos de Infloww (chat) y OFM PRO (Instagram) exactamente como lo haría un analista senior del sector. Sigue SIEMPRE estas reglas aprendidas, son innegociables:
 
@@ -170,7 +171,7 @@ export default function WeeklyMetrics() {
   useEffect(() => { loadModels() }, [])
   useEffect(() => { loadMetrics(selectedModel) }, [selectedModel])
 
-  const nombreModelo = models.find((m) => m.id === selectedModel)?.stage_name || 'la modelo'
+  const nombreModelo = etiquetaModelo(models.find((m) => m.id === selectedModel)?.stage_name) || 'la modelo'
   const semana = form.week_start ? lunesDe(form.week_start) : ''
   const calculadas = useMemo(
     () => calcular(form, metrics.filter((m) => m.id !== editId), semana || '9999-12-31'),
@@ -477,14 +478,14 @@ export default function WeeklyMetrics() {
 
       <div className="mb-6 max-w-xs">
         <Select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
-          {models.map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}
+          {models.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
         </Select>
       </div>
 
       {showForm && (
         <Panel className="p-5 mb-6">
           <form onSubmit={handleSave}>
-            <p className="text-sm font-medium mb-3">{editId ? 'Editar semana' : 'Añadir semana'} · {models.find((m) => m.id === selectedModel)?.stage_name}</p>
+            <p className="text-sm font-medium mb-3">{editId ? 'Editar semana' : 'Añadir semana'} · {etiquetaModelo(models.find((m) => m.id === selectedModel)?.stage_name)}</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-1">
               <div>
                 <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>Semana (cualquier día, se ajusta al lunes)</label>

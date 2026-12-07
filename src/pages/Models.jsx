@@ -20,6 +20,8 @@ const TABLAS_CUELGAN = [
   ['weekly_metrics', 'métricas semanales'], ['shift_report_details', 'detalles de informes de turno'], ['content_assignments', 'contenidos asignados'],
   ['model_requests', 'solicitudes de la modelo'], ['model_voices', 'voces / audios'], ['model_procesos', 'pasos de proceso'], ['instagram_accounts', 'cuentas de Instagram vinculadas'],
 ]
+// Sitios donde el nombre queda guardado como TEXTO (no enlazado): al borrarla se quita para que no quede su nombre por ahí
+const TEXTOS_NOMBRE = [['requests', 'modelo', 'peticiones'], ['ig_eliminadas', 'modelo', 'cuentas eliminadas']]
 // Tablas de su ficha: si bloquean el borrado (sin «on delete cascade») se vacían y se reintenta
 const TABLAS_FICHA = ['model_private', 'model_general', 'model_procesos']
 // El error de Postgres dice: «update or delete on table "models" violates foreign key constraint "x" on table "OTRA"». Interesa OTRA.
@@ -170,7 +172,11 @@ export default function Models() {
       const { count, error: er } = await supabase.from(t).select('*', { count: 'exact', head: true }).eq('model_id', m.id)
       return er ? null : [etiqueta, count || 0]
     }))
-    setBorrarInfo({ cargando: false, filas: res.filter((x) => x && x[1] > 0) })
+    const txt = await Promise.all(TEXTOS_NOMBRE.map(async ([t, col, etiqueta]) => {
+      const { count, error: er } = await supabase.from(t).select('*', { count: 'exact', head: true }).eq(col, m.stage_name)
+      return er ? null : [`${etiqueta} con su nombre escrito`, count || 0]
+    }))
+    setBorrarInfo({ cargando: false, filas: [...res, ...txt].filter((x) => x && x[1] > 0) })
   }
   // Borra la modelo de la base de datos. Sin vuelta atrás.
   async function borrarDefinitivo() {
@@ -204,8 +210,15 @@ export default function Models() {
     if (!(res.data || []).length) { setBorrarErr(`No se pudo borrar: la base de datos no lo ha permitido (¿permisos?) o ya no existe.${extra}`); load(); return }
     const foto = (m.photo_url || '').split('/model-photos/')[1]
     if (foto) supabase.storage.from('model-photos').remove([foto])
+    // Quita su nombre de los textos sueltos (peticiones, cuentas eliminadas) para que no quede por ningún lado
+    const sinLimpiar = []
+    for (const [t, col, etiqueta] of TEXTOS_NOMBRE) {
+      const { error: er } = await supabase.from(t).update({ [col]: null }).eq(col, m.stage_name)
+      if (er) sinLimpiar.push(etiqueta)
+    }
     setBorrarDe(null); setBorrarTxt('')
-    setAviso({ ok: true, text: `${m.stage_name} borrada para siempre ✓` + (m.user_id ? ' Su usuario de acceso no se borra: sigue bloqueado.' : '') })
+    setAviso({ ok: !sinLimpiar.length, text: `${m.stage_name} borrada para siempre ✓` + (m.user_id ? ' Su usuario de acceso no se borra: sigue bloqueado.' : '')
+      + (sinLimpiar.length ? ` Pero su nombre sigue escrito en: ${sinLimpiar.join(', ')} (no se pudo quitar).` : '') })
     load(); refrescarFotosModelos()
   }
 
@@ -500,7 +513,7 @@ export default function Models() {
           <p className="text-sm font-medium mb-1" style={{ color: 'var(--danger)' }}>🗑️ Borrar para siempre a {borrarDe.stage_name}</p>
           <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
             Esto <strong>no se puede deshacer</strong>. Se elimina su ficha, sus datos privados y su proceso, y puede arrastrar consigo datos que dependen de ella (por ejemplo, sus métricas semanales).
-            Si solo quieres que no moleste, déjala en «Dadas de baja»: no tiene acceso y no sale en las listas activas.
+            Su nombre también se quitará de los textos donde esté escrito (peticiones, cuentas eliminadas). Si solo quieres que no moleste, déjala en «Dadas de baja»: no tiene acceso y se muestra como «exmodelo».
           </p>
           <div className="text-xs mb-3 px-3 py-2 rounded-md" data-borrar-info style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
             {borrarInfo?.cargando ? 'Contando lo que depende de ella…' : borrarInfo?.filas.length

@@ -8,6 +8,7 @@ import { exportCSV } from '../lib/csv'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import ImportarInflow from '../components/ImportarInflow'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const hoy = () => iso(new Date())
@@ -439,7 +440,7 @@ export default function Recaptures() {
         <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>Modelo</label>
         <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)}>
           <option value="todos">Todas</option>
-          {modelos.map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}
+          {modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
         </Select>
       </div>
     </div>
@@ -749,7 +750,7 @@ export default function Recaptures() {
                         <td className="px-3 py-2 tabular-nums">{money(r.tips)}</td>
                         <td className="px-3 py-2 tabular-nums">{r.n}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{fmtF(r.ultima)}</td>
-                        <td className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>{Array.from(r.modelos).join(', ')}</td>
+                        <td className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>{Array.from(r.modelos).map(etiquetaModelo).join(', ')}</td>
                         <td className="px-3 py-2">{Array.from(r.chatters).join(', ')}</td>
                         <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{r.origen}</td>
                       </tr>

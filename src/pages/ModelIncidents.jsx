@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import ModelName from '../components/ModelAvatar'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const TIPOS = { salud: 'Salud', conflicto: 'Conflicto', disciplinaria: 'Disciplinaria', otro: 'Otro' }
 const ESTADO_COLOR = { abierta: 'var(--danger)', resuelta: 'var(--success)' }
@@ -62,7 +63,7 @@ export default function ModelIncidents() {
         <Panel className="p-5 mb-6">
           <form onSubmit={crear} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Select value={form.model_id} onChange={(e) => setForm({ ...form, model_id: e.target.value })}>
-              {modelos.map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}
+              {modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
             </Select>
             <Select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
               {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

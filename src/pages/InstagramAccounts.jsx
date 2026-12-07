@@ -23,6 +23,7 @@ import ExportarCuentasIG from '../components/ExportarCuentasIG'
 import FotoIG from '../components/FotoIG'
 import { moverFila, guardarOrden } from '../lib/ordenManual'
 import { copiarFotosIG, releerFotosIG } from '../lib/fotosIG'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 // Columnas: k = clave de orden, n = cabecera. Todo se ve completo salvo 2FA, Observaciones y Restricciones, que se abrevian (con «ver más») si son largas: `w` es su ancho máximo.
 const COLS = [
@@ -556,7 +557,7 @@ export default function InstagramAccounts() {
       {C({ t: 'Modelo', children: (
         <Select value={form.model_id} onChange={(e) => setForm({ ...form, model_id: e.target.value })}>
           <option value="">Sin modelo asignado</option>
-          {models.map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}
+          {models.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
         </Select>) })}
       {C({ t: 'Estado', children: (
         <Select value={form.estado_cuenta} onChange={(e) => setForm({ ...form, estado_cuenta: e.target.value })}>
@@ -646,7 +647,7 @@ export default function InstagramAccounts() {
             <div className="w-44">
               <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)} aria-label="Modelo">
                 <option value="todos">Modelo: todas</option><option value="sin">Sin modelo</option>
-                {models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}
+                {models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
               </Select>
             </div>
             <div className="w-40">
@@ -724,7 +725,7 @@ export default function InstagramAccounts() {
                         </CeldaCopia>
                         </div>
                       </td>
-                      <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Modelo" texto={a.models?.stage_name} /></td>
+                      <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Modelo" texto={etiquetaModelo(a.models?.stage_name)} /></td>
                       <td className="px-4 align-middle" style={fila}>{canEdit ? <EstadoEditable valor={estadoDeCuenta(a)} opciones={ESTADOS_GENERAL} onCambio={(n) => cambiarEstadoCuenta(a, n)} /> : <CeldaCopia completo titulo="Estado" texto={estadoDeCuenta(a)}><Etiqueta estado={estadoDeCuenta(a)} /></CeldaCopia>}</td>
                       <td className="px-4 align-middle" style={fila}>{canEdit ? (
                         <select data-responsable-inline value={a.assigned_to || ''} onChange={(e) => cambiarResponsable(a, e.target.value)} title="Pulsa para cambiar el responsable" className="text-sm rounded-md px-2 py-1 outline-none cursor-pointer" style={{ background: 'var(--panel-alt)', color: a.assigned_to ? 'var(--text)' : 'var(--text-muted)', border: '1px solid var(--border)', maxWidth: 200 }}>

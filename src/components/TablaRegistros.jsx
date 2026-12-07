@@ -13,6 +13,7 @@ import InsigniaVerificada from './InsigniaVerificada'
 import FotoIG from './FotoIG'
 import { useVerificadasIG, esVerificadaIG } from '../lib/verificadasIG'
 import { conjuntoExtrabajadores, conEtiqueta, ETIQUETA_EXTRA } from '../lib/personasIG'
+import { etiquetaModelo } from '../lib/modelPhotos'
 
 const vacio = (v) => v === null || v === undefined || v === ''
 const cmp = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true }))
@@ -364,7 +365,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
         </Select>
       )
     } else if (c.tipo === 'modeloSel') {
-      control = <Select value={val} onChange={(e) => set(e.target.value)}><option value="">Sin modelo asignada</option>{modelosLista.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => <option key={m.id} value={m.id}>{m.stage_name}</option>)}</Select>
+      control = <Select value={val} onChange={(e) => set(e.target.value)}><option value="">Sin modelo asignada</option>{modelosLista.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}</Select>
     } else if (c.tipo === 'modelo') control = <Input list="lista-modelos-ig" value={val} onChange={(e) => set(e.target.value)} placeholder="Modelo" />
     else if (c.tipo === 'largo') control = <textarea rows={2} value={val} onChange={(e) => set(e.target.value)} className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', resize: 'vertical' }} />
     else if (c.stockIG) {
@@ -434,7 +435,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     }
     let cuerpo
     if (c.tipo === 'persona') cuerpo = canEdit && c.k === 'responsable' ? <PersonaEditable valor={v} personas={personas} extras={extras} onCambio={(n) => cambiarEstadoFila(f, c.k, n, 'el responsable')} /> : <CeldaCopia completo titulo={c.n} texto={conEtiqueta(v, extras)} />
-    else if (c.tipo === 'modeloSel') cuerpo = <CeldaCopia completo titulo={c.n} texto={nombreModelo(v)} />
+    else if (c.tipo === 'modeloSel') cuerpo = <CeldaCopia completo titulo={c.n} texto={etiquetaModelo(nombreModelo(v))} />
     else if (c.tipo === 'secreto') cuerpo = verPass ? <CeldaSecreto valor={v} /> : <Candado />
     else if (c.tipo === 'estado') cuerpo = canEdit && cfg.estados ? <EstadoEditable valor={v} opciones={cfg.estados} onCambio={(n) => cambiarEstadoFila(f, c.k, n)} /> : vacio(v) ? <span style={{ color: 'var(--text-muted)' }}>—</span> : <Etiqueta estado={v} />
     else if (c.tipo === 'enlace') cuerpo = <CeldaCopia completo titulo={c.n} texto={v} muted>{v ? <a href={v} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>{String(v).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a> : null}</CeldaCopia>
