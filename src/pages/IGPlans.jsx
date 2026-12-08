@@ -204,14 +204,16 @@ export default function IGPlans() {
   async function cargar(silencioso = false) {
     if (!silencioso) setLoading(true)
     const [{ data: c }, { data: p }, eq] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, model_id, models(stage_name)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, model_id, models(stage_name, status)').order('username'),
       supabase.from('ig_plans').select('*').order('created_at', { ascending: false }).limit(300),
       getProfilesByRoles(['admin', 'ig_manager', 'ig_assistant', 'planner']),
     ])
     setEquipo(eq || [])
     supabase.from('profiles').select('id, full_name').then(({ data: ps }) => setTodosNombres(Object.fromEntries((ps || []).map((x) => [x.id, x.full_name]))))
-    setCuentas(c || [])
-    setPlanes(p || [])
+    // Las modelos dadas de baja (exmodelos) no salen aquí: ni sus cuentas ni sus planificaciones (no se borra nada; si se reactiva, vuelven)
+    const deBaja = new Set((c || []).filter((x) => x.models?.status === 'baja').map((x) => x.id))
+    setCuentas((c || []).filter((x) => !deBaja.has(x.id)))
+    setPlanes((p || []).filter((x) => !deBaja.has(x.account_id)))
     cargarHechos()
     setLoading(false)
   }
