@@ -5,7 +5,7 @@ import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../compon
 import Desplegable from '../components/Desplegable'
 import FichaModelo from '../components/FichaModelo'
 import ProcesoModelo, { PlantillaProcesos } from '../components/ProcesoModelo'
-import { tieneFicha } from '../lib/fichaModelo'
+import { tieneFicha, tieneLimites } from '../lib/fichaModelo'
 import { ModelAvatar } from '../components/ModelAvatar'
 import { reducirImagen, refrescarFotosModelos } from '../lib/modelPhotos'
 import { readFunctionError } from '../lib/functions'
@@ -48,6 +48,8 @@ export default function Models() {
   const [fichas, setFichas] = useState({})     // { model_id: datos } — ficha general, la ve todo el equipo
   const [fichaAbierta, setFichaAbierta] = useState(null)
   const [fichaCerrando, setFichaCerrando] = useState(false)
+  const [limAbierta, setLimAbierta] = useState(null)       // hoja de límites de contenido abierta (id de modelo)
+  const [limCerrando, setLimCerrando] = useState(false)
   const [procAbierto, setProcAbierto] = useState(null)   // modelo cuyo proceso está desplegado
   const [procCerrando, setProcCerrando] = useState(false)
   const [progreso, setProgreso] = useState({})            // { model_id: { total, hechos } }
@@ -145,6 +147,7 @@ export default function Models() {
     if (editingId === m.id) { setShowForm(false); setEditingId(null) }
     if (editAcc?.id === m.id) setEditAcc(null)
     if (fichaAbierta === m.id) setFichaAbierta(null)
+    if (limAbierta === m.id) setLimAbierta(null)
     if (procAbierto?.id === m.id) setProcAbierto(null)
     setAviso({ ok: true, text: m.user_id ? `${m.stage_name} dada de baja ✓ Ya no tiene acceso al CRM. La encontrarás en «Dadas de baja».` : `${m.stage_name} dada de baja ✓ (no tenía acceso al CRM). La encontrarás en «Dadas de baja».` })
     load(); refrescarFotosModelos()
@@ -278,6 +281,7 @@ export default function Models() {
   }
   const alternarProceso = (m) => { if (procAbierto?.id === m.id && !procCerrando) { setProcCerrando(true) } else { setProcCerrando(false); setProcAbierto(m) } }
   const actualizarProgreso = (id, lista) => setProgreso((p) => ({ ...p, [id]: { total: lista.length, hechos: lista.filter((x) => x.hecho_at).length } }))
+  const alternarLimites = (id) => { if (limAbierta === id && !limCerrando) { setLimCerrando(true) } else { setLimCerrando(false); setLimAbierta(id) } }
   const alternarFicha = (id) => { if (fichaAbierta === id && !fichaCerrando) { setFichaCerrando(true) } else { setFichaCerrando(false); setFichaAbierta(id) } }
 
   async function subirFoto(m, file) {
@@ -557,6 +561,9 @@ export default function Models() {
                   const abierta = fichaAbierta === m.id
                   const fichaOn = abierta && !fichaCerrando
                   const conFicha = tieneFicha(fichas[m.id])
+                  const limAbre = limAbierta === m.id
+                  const limOn = limAbre && !limCerrando
+                  const conLimites = tieneLimites(fichas[m.id])
                   const pg = progreso[m.id]
                   const procOn = procAbierto?.id === m.id && !procCerrando
                   return (
@@ -585,7 +592,7 @@ export default function Models() {
                         )}
                         {(ver.notas || ver.privada) && (
                           <Cel>
-                            <div className="space-y-0.5" style={{ width: 175, maxWidth: 175 }}>
+                            <div className="space-y-0.5" style={{ width: 160, maxWidth: 160 }}>
                               {ver.notas && <CeldaCopia muted titulo="Notas" texto={m.notes} />}
                               {ver.privada && privados[m.id]?.notas && (
                                 <div className="flex items-center gap-1" title="Información privada">
@@ -598,17 +605,23 @@ export default function Models() {
                         )}
                         {(ver.ficha || ver.proceso) && (
                           <Cel nowrap>
-                            <div className="flex flex-col items-start gap-1">
+                            <div className="flex flex-wrap gap-1" style={{ width: 146 }}>
                               {ver.ficha && (
-                                <button data-ficha-boton onClick={() => alternarFicha(m.id)} title={conFicha ? 'Ficha rellenada' : 'Ficha vacía'} className="text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap transition-colors"
+                                <button data-ficha-boton onClick={() => alternarFicha(m.id)} title={conFicha ? 'Ficha rellenada' : 'Ficha vacía'} className="text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 transition-colors"
                                   style={{ background: fichaOn ? 'var(--accent-soft)' : 'transparent', border: `1px solid ${fichaOn ? 'var(--accent)' : 'var(--border)'}`, color: conFicha || fichaOn ? 'var(--accent)' : 'var(--text-muted)' }}>
                                   {fichaOn ? '▴' : '▾'} Ficha{conFicha ? ' ✓' : ''}
+                                </button>
+                              )}
+                              {ver.ficha && (
+                                <button data-limites-boton onClick={() => alternarLimites(m.id)} title={conLimites ? 'Límites de contenido definidos' : 'Límites de contenido sin definir'} className="text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 transition-colors"
+                                  style={{ background: limOn ? 'var(--accent-soft)' : 'transparent', border: `1px solid ${limOn ? 'var(--accent)' : 'var(--border)'}`, color: conLimites || limOn ? 'var(--accent)' : 'var(--text-muted)' }}>
+                                  {limOn ? '▴' : '▾'} Límites{conLimites ? ' ✓' : ''}
                                 </button>
                               )}
                               {ver.proceso && (!canEdit
                                 ? <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Proceso {pg?.total ? `${pg.hechos}/${pg.total}` : '—'}</span>
                                 : (
-                                  <button data-proceso-boton onClick={() => alternarProceso(m)} title={pg?.total ? `${pg.hechos} de ${pg.total} pasos` : 'Sin pasos'} className="text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap transition-colors"
+                                  <button data-proceso-boton onClick={() => alternarProceso(m)} title={pg?.total ? `${pg.hechos} de ${pg.total} pasos` : 'Sin pasos'} className="text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 transition-colors"
                                     style={{ background: procOn ? 'var(--accent-soft)' : 'transparent', border: `1px solid ${procOn ? 'var(--accent)' : 'var(--border)'}`, color: pg?.total || procOn ? 'var(--accent)' : 'var(--text-muted)' }}>
                                     {procOn ? '▴' : '▾'} Proceso{pg?.total ? ` ${pg.hechos}/${pg.total}` : ''}
                                   </button>
@@ -646,6 +659,18 @@ export default function Models() {
                           <td colSpan={nCols} style={{ padding: 0 }}>
                             <Desplegable abierto={!fichaCerrando} onCerrado={() => { setFichaAbierta(null); setFichaCerrando(false) }}>
                               <FichaModelo modelo={m} datos={fichas[m.id]} canEdit={canEdit} onGuardar={(d) => guardarFicha(m.id, d)} onCerrar={() => setFichaCerrando(true)} />
+                            </Desplegable>
+                          </td>
+                        </tr>
+                      )}
+                      {limAbre && (
+                        <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                          <td colSpan={nCols} style={{ padding: 0 }}>
+                            <Desplegable abierto={!limCerrando} onCerrado={() => { setLimAbierta(null); setLimCerrando(false) }}>
+                              <FichaModelo modelo={m} datos={fichas[m.id]} canEdit={canEdit} onGuardar={(d) => guardarFicha(m.id, d)} onCerrar={() => setLimCerrando(true)}
+                                campo="limites" titulo="Límites de contenido" nombreBoton="hoja" tituloCopia="LÍMITES DE CONTENIDO"
+                                subtitulo="Qué hace, qué no hace y con qué condiciones · hoja libre, sin campos fijos"
+                                pista="Hoja en blanco: escribe aquí los límites de contenido de esta modelo (lo que SÍ hace, lo que NO hace, lo que solo hace con condiciones o por un precio, temas a evitar…) y ponlo como prefieras." />
                             </Desplegable>
                           </td>
                         </tr>
@@ -695,7 +720,7 @@ export default function Models() {
                       {(ver.email || ver.telefono) && (
                         <Cel><Contacto email={ver.email && privados[m.id]?.email} telefono={ver.telefono && privados[m.id]?.phone} /></Cel>
                       )}
-                      {ver.notas && <Cel><div style={{ width: 175, maxWidth: 175 }}><CeldaCopia muted titulo="Notas" texto={m.notes} /></div></Cel>}
+                      {ver.notas && <Cel><div style={{ width: 160, maxWidth: 160 }}><CeldaCopia muted titulo="Notas" texto={m.notes} /></div></Cel>}
                       {ver.acceso && (
                         <Cel nowrap>
                           {m.user_id && activos[m.user_id] !== false
@@ -738,7 +763,7 @@ function Cel({ children, nowrap = false }) {
 function Contacto({ email, telefono }) {
   if (!String(email || '').trim() && !String(telefono || '').trim()) return <span style={{ color: 'var(--text-muted)' }}>—</span>
   return (
-    <div className="space-y-0.5" style={{ width: 175, maxWidth: 175 }}>
+    <div className="space-y-0.5" style={{ width: 160, maxWidth: 160 }}>
       {String(email || '').trim() && <CeldaCopia muted titulo="Email" texto={email} />}
       {String(telefono || '').trim() && <CeldaCopia muted titulo="Teléfono / Whatsapp / Telegram" texto={telefono} />}
     </div>

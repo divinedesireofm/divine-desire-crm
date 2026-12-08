@@ -86,8 +86,11 @@ export function textoDesdeAntigua(datos) {
   return bloques.join('\n\n')
 }
 
-// Texto listo para copiar
-export function textoFicha(nombre, datos) {
-  const cuerpo = !vacio(textoLibre(datos)) ? textoLibre(datos).trim() : textoDesdeAntigua(datos)
-  return `FICHA GENERAL — ${String(nombre || '').toUpperCase()}\n\n${cuerpo}\n`
+// Texto listo para copiar. Sirve para la ficha (campo «texto») y para otras hojas libres, como los límites de contenido.
+export function textoFicha(nombre, datos, { campo = 'texto', titulo = 'FICHA GENERAL' } = {}) {
+  const libre = typeof datos?.[campo] === 'string' ? datos[campo] : ''
+  const cuerpo = !vacio(libre) ? libre.trim() : (campo === 'texto' ? textoDesdeAntigua(datos) : '')
+  return `${titulo} — ${String(nombre || '').toUpperCase()}\n\n${cuerpo}\n`
 }
+// ¿Tiene contenido la hoja de límites de contenido?
+export const tieneLimites = (datos) => !vacio(datos?.limites)
