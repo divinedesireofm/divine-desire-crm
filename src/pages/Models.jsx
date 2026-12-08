@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { Panel, Button, Input, Select, Td, StatusBadge, PageHeader } from '../components/ui'
+import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../components/ui'
 import Desplegable from '../components/Desplegable'
 import FichaModelo from '../components/FichaModelo'
 import ProcesoModelo, { PlantillaProcesos } from '../components/ProcesoModelo'
-import { progresoFicha } from '../lib/fichaModelo'
+import { tieneFicha } from '../lib/fichaModelo'
 import { ModelAvatar } from '../components/ModelAvatar'
 import { reducirImagen, refrescarFotosModelos } from '../lib/modelPhotos'
 import { readFunctionError } from '../lib/functions'
@@ -33,8 +33,9 @@ export default function Models() {
   const canEdit = hasRole('admin')
   // Qué datos ve esta persona (el admin decide en Equipo → Permisos)
   const ver = Object.fromEntries(DATOS_MODELOS.map((d) => [d.k, puedeVer(permisoModelos(d.k), d.roles)]))
-  const columnas = [['Nombre', true], ['Estado', true], ['Comisión', ver.comision], ['Email', ver.email], ['Teléfono/Whatsapp/Telegram', ver.telefono], ['Notas', ver.notas],
-    ['Información privada', ver.privada], ['Ficha general', ver.ficha], ['Proceso', ver.proceso], ['Acceso', ver.acceso], ['', canEdit]].filter(([, v]) => v).map(([n]) => n)
+  // Tabla compacta: contacto (email + teléfono) y notas (notas + privada) comparten columna; Ficha y Proceso, también
+  const columnas = [['Modelo', true], ['Estado', true], ['Comisión', ver.comision], ['Contacto', ver.email || ver.telefono], ['Notas', ver.notas || ver.privada],
+    ['Ficha · Proceso', ver.ficha || ver.proceso], ['Acceso', ver.acceso], ['', canEdit]].filter(([, v]) => v).map(([n]) => n)
   const nCols = columnas.length
   const [models, setModels] = useState([])
   const [loading, setLoading] = useState(true)
@@ -543,84 +544,102 @@ export default function Models() {
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm" data-tabla-modelos>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  {columnas.map((col, i) => (
-                    <th key={col + i} className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-muted)' }}>{col}</th>
-                  ))}
+                  {columnas.map((col, i) => <Th key={col + i}>{col}</Th>)}
                 </tr>
               </thead>
               <tbody>
                 {activas.length === 0 ? (
                   <tr><td colSpan={nCols} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>Todavía no hay datos aquí.</td></tr>
                 ) : activas.map((m) => {
-                  const pr = progresoFicha(fichas[m.id])
                   const abierta = fichaAbierta === m.id
+                  const fichaOn = abierta && !fichaCerrando
+                  const conFicha = tieneFicha(fichas[m.id])
+                  const pg = progreso[m.id]
+                  const procOn = procAbierto?.id === m.id && !procCerrando
                   return (
                     <Fragment key={m.id}>
-                      <tr style={{ borderBottom: abierta ? 'none' : '1px solid var(--border)' }}>
-
-                <Td>
-                  <div className="flex items-center gap-3">
-                    {canEdit ? (
-                      <label className="cursor-pointer relative group" title={m.photo_url ? 'Cambiar foto' : 'Subir foto'} style={{ opacity: subiendo === m.id ? 0.5 : 1 }}>
-                        <ModelAvatar name={m.stage_name} url={m.photo_url || null} size={56} />
-                        <input type="file" accept="image/*" className="hidden" disabled={subiendo === m.id} onChange={(e) => { subirFoto(m, e.target.files[0]); e.target.value = '' }} />
-                        <span className="absolute -bottom-1 -right-1 text-[10px] leading-none rounded-full px-1 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: 'var(--accent)', color: '#000' }}>✎</span>
-                      </label>
-                    ) : <ModelAvatar name={m.stage_name} url={m.photo_url || null} size={56} />}
-                    <div>
-                      <p>{m.stage_name}</p>
-                      {canEdit && (m.photo_url
-                        ? <button onClick={() => quitarFoto(m)} className="text-[11px] hover:underline" style={{ color: 'var(--text-muted)' }}>Quitar foto</button>
-                        : <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{subiendo === m.id ? 'Subiendo…' : 'Clic en el círculo para añadir foto'}</span>)}
-                    </div>
-                  </div>
-                </Td>
-                <Td><StatusBadge status={m.status} /></Td>
-                {ver.comision && <Td>{m.commission_percent ? `${m.commission_percent}%` : '—'}</Td>}
-                {ver.email && <Td><CeldaCopia completo muted titulo="Email" texto={privados[m.id]?.email} /></Td>}
-                {ver.telefono && <Td><CeldaCopia completo muted titulo="Teléfono / Whatsapp / Telegram" texto={privados[m.id]?.phone} /></Td>}
-                {ver.notas && <Td style={{ color: 'var(--text-muted)' }}>{m.notes || '—'}</Td>}
-                {ver.privada && <Td style={{ color: 'var(--text-muted)', maxWidth: 280 }}><span className="block whitespace-pre-wrap text-xs" style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{privados[m.id]?.notas || '—'}</span></Td>}
-                {ver.ficha && (
-                <Td>
-                  <button onClick={() => alternarFicha(m.id)} className="text-xs px-3 py-1.5 rounded-md whitespace-nowrap" style={{ background: abierta && !fichaCerrando ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `1px solid ${abierta && !fichaCerrando ? 'var(--accent)' : 'var(--border)'}`, color: 'var(--accent)' }}>
-                    {abierta && !fichaCerrando ? '▲ Ocultar ficha' : '▼ Ver ficha'}{pr.hechos ? ` · ${pr.hechos}/${pr.total}` : ' · vacía'}
-                  </button>
-                </Td>
-                )}
-                {ver.proceso && (
-                  <Td>
-                    {!canEdit ? <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{progreso[m.id]?.total ? `${progreso[m.id].hechos}/${progreso[m.id].total}` : '—'}</span> : (() => { const pg = progreso[m.id]; const ab = procAbierto?.id === m.id && !procCerrando; return (
-                      <button onClick={() => alternarProceso(m)} className="text-xs px-3 py-1.5 rounded-md whitespace-nowrap" style={{ background: ab ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `1px solid ${ab ? 'var(--accent)' : 'var(--border)'}`, color: 'var(--accent)' }}>
-                        {ab ? '▲ Ocultar proceso' : '▼ Ver proceso'}{pg?.total ? ` · ${pg.hechos}/${pg.total}` : ' · vacío'}
-                      </button>) })()}
-                  </Td>
-                )}
-                {ver.acceso && (
-                  <Td>
-                    {m.user_id
-                      ? <div className="flex items-center gap-2 whitespace-nowrap">
-                          {activos[m.user_id] === false
-                            ? <span className="text-xs" style={{ color: 'var(--danger)' }}>⛔ Suspendido</span>
-                            : yaEntro[m.user_id] === false
-                              ? <span className="text-xs" data-pendiente style={{ color: '#F97316' }} title="Todavía no ha entrado por primera vez">🕒 Pendiente</span>
-                              : <span className="text-xs" style={{ color: 'var(--success)' }}>✅ Con acceso</span>}
-                          {canEdit && <button onClick={() => abrirEditarAcceso(m)} className="text-xs hover:underline" style={{ color: 'var(--accent)' }}>Editar acceso</button>}
-                        </div>
-                      : !canEdit ? <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Sin acceso</span> : <button onClick={() => abrirAcceso(m)} className="text-xs px-3 py-1.5 rounded-md whitespace-nowrap" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--accent)' }}>🔑 Dar acceso</button>}
-                  </Td>
-                )}
-                {canEdit && <Td>
-                  <div className="flex items-center gap-3 whitespace-nowrap">
-                    <button onClick={() => startEdit(m)} className="text-xs hover:underline" style={{ color: 'var(--accent)' }}>
-                      Editar
-                    </button>
-                    <button data-baja-modelo disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }} title="Quita el acceso al CRM y la pasa a «Dadas de baja». Se conserva todo y se puede reactivar">{bajaBusy === m.id ? 'Dando de baja…' : 'Dar de baja'}</button>
-                  </div>
-                </Td>}
+                      <tr data-modelo-fila={m.id} className="transition-colors hover:bg-[var(--panel-alt)]" style={{ borderBottom: abierta ? 'none' : '1px solid var(--border)' }}>
+                        <Cel>
+                          <div className="flex items-center gap-3" style={{ width: 180, maxWidth: 180 }}>
+                            {canEdit ? (
+                              <label className="cursor-pointer relative group shrink-0" title={m.photo_url ? 'Cambiar foto' : 'Subir foto'} style={{ opacity: subiendo === m.id ? 0.5 : 1 }}>
+                                <ModelAvatar name={m.stage_name} url={m.photo_url || null} size={40} />
+                                <input type="file" accept="image/*" className="hidden" disabled={subiendo === m.id} onChange={(e) => { subirFoto(m, e.target.files[0]); e.target.value = '' }} />
+                                <span className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full text-[10px] leading-4 text-center transition-opacity group-hover:opacity-100 ${m.photo_url ? 'opacity-0' : 'opacity-90'}`} style={{ background: 'var(--accent)', color: '#000' }}>{m.photo_url ? '✎' : '+'}</span>
+                                {m.photo_url && <button type="button" title="Quitar foto" aria-label="Quitar foto" onClick={(e) => { e.preventDefault(); e.stopPropagation(); quitarFoto(m) }} className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] leading-4 text-center opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: 'var(--panel)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>✕</button>}
+                              </label>
+                            ) : <ModelAvatar name={m.stage_name} url={m.photo_url || null} size={40} />}
+                            <div className="min-w-0">
+                              <p className="truncate font-medium" title={m.stage_name}>{m.stage_name}</p>
+                              {subiendo === m.id && <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Subiendo foto…</p>}
+                            </div>
+                          </div>
+                        </Cel>
+                        <Cel nowrap><StatusBadge status={m.status} /></Cel>
+                        {ver.comision && <Cel nowrap>{m.commission_percent ? `${m.commission_percent} %` : <span style={{ color: 'var(--text-muted)' }}>—</span>}</Cel>}
+                        {(ver.email || ver.telefono) && (
+                          <Cel><Contacto email={ver.email && privados[m.id]?.email} telefono={ver.telefono && privados[m.id]?.phone} /></Cel>
+                        )}
+                        {(ver.notas || ver.privada) && (
+                          <Cel>
+                            <div className="space-y-0.5" style={{ width: 175, maxWidth: 175 }}>
+                              {ver.notas && <CeldaCopia muted titulo="Notas" texto={m.notes} />}
+                              {ver.privada && privados[m.id]?.notas && (
+                                <div className="flex items-center gap-1" title="Información privada">
+                                  <span className="text-[10px] shrink-0">🔒</span>
+                                  <div className="min-w-0 flex-1"><CeldaCopia muted titulo="Información privada" texto={privados[m.id]?.notas} /></div>
+                                </div>
+                              )}
+                            </div>
+                          </Cel>
+                        )}
+                        {(ver.ficha || ver.proceso) && (
+                          <Cel nowrap>
+                            <div className="flex flex-col items-start gap-1">
+                              {ver.ficha && (
+                                <button data-ficha-boton onClick={() => alternarFicha(m.id)} title={conFicha ? 'Ficha rellenada' : 'Ficha vacía'} className="text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap transition-colors"
+                                  style={{ background: fichaOn ? 'var(--accent-soft)' : 'transparent', border: `1px solid ${fichaOn ? 'var(--accent)' : 'var(--border)'}`, color: conFicha || fichaOn ? 'var(--accent)' : 'var(--text-muted)' }}>
+                                  {fichaOn ? '▴' : '▾'} Ficha{conFicha ? ' ✓' : ''}
+                                </button>
+                              )}
+                              {ver.proceso && (!canEdit
+                                ? <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Proceso {pg?.total ? `${pg.hechos}/${pg.total}` : '—'}</span>
+                                : (
+                                  <button data-proceso-boton onClick={() => alternarProceso(m)} title={pg?.total ? `${pg.hechos} de ${pg.total} pasos` : 'Sin pasos'} className="text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap transition-colors"
+                                    style={{ background: procOn ? 'var(--accent-soft)' : 'transparent', border: `1px solid ${procOn ? 'var(--accent)' : 'var(--border)'}`, color: pg?.total || procOn ? 'var(--accent)' : 'var(--text-muted)' }}>
+                                    {procOn ? '▴' : '▾'} Proceso{pg?.total ? ` ${pg.hechos}/${pg.total}` : ''}
+                                  </button>
+                                ))}
+                            </div>
+                          </Cel>
+                        )}
+                        {ver.acceso && (
+                          <Cel nowrap>
+                            {m.user_id ? (
+                              <div className="leading-tight">
+                                {activos[m.user_id] === false
+                                  ? <Punto color="var(--danger)">Suspendido</Punto>
+                                  : yaEntro[m.user_id] === false
+                                    ? <span data-pendiente title="Todavía no ha entrado por primera vez"><Punto color="#F97316">Pendiente</Punto></span>
+                                    : <Punto color="var(--success)">Con acceso</Punto>}
+                                {canEdit && <button onClick={() => abrirEditarAcceso(m)} className="block text-[11px] mt-0.5 hover:underline" style={{ color: 'var(--accent)' }}>Editar acceso</button>}
+                              </div>
+                            ) : !canEdit
+                              ? <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Sin acceso</span>
+                              : <button onClick={() => abrirAcceso(m)} className="text-[11px] px-2.5 py-1 rounded-full whitespace-nowrap" style={{ border: '1px solid var(--border)', color: 'var(--accent)' }}>🔑 Dar acceso</button>}
+                          </Cel>
+                        )}
+                        {canEdit && (
+                          <Cel nowrap>
+                            <div className="flex flex-col items-start gap-0.5 text-xs">
+                              <button onClick={() => startEdit(m)} className="hover:underline" style={{ color: 'var(--accent)' }}>Editar</button>
+                              <button data-baja-modelo disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="hover:underline" style={{ color: 'var(--danger)' }} title="Quita el acceso al CRM y la pasa a «Dadas de baja». Se conserva todo y se puede reactivar">{bajaBusy === m.id ? 'Dando de baja…' : 'Dar de baja'}</button>
+                            </div>
+                          </Cel>
+                        )}
                       </tr>
                       {abierta && (
                         <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -658,44 +677,43 @@ export default function Models() {
               <table className="w-full text-sm" data-tabla-bajas>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    {[['Nombre', true], ['Comisión', ver.comision], ['Email', ver.email], ['Teléfono/Whatsapp/Telegram', ver.telefono], ['Notas', ver.notas], ['Acceso', ver.acceso], ['', canEdit]].filter(([, v]) => v).map(([n], i) => (
-                      <th key={n + i} className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-muted)' }}>{n}</th>
-                    ))}
+                    {[['Modelo', true], ['Comisión', ver.comision], ['Contacto', ver.email || ver.telefono], ['Notas', ver.notas], ['Acceso', ver.acceso], ['', canEdit]].filter(([, v]) => v).map(([n], i) => <Th key={n + i}>{n}</Th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {bajas.length === 0 ? (
-                    <tr><td colSpan={7} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>No hay ninguna modelo dada de baja.</td></tr>
+                    <tr><td colSpan={6} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>No hay ninguna modelo dada de baja.</td></tr>
                   ) : bajas.map((m) => (
-                    <tr key={m.id} data-baja-fila={m.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <Td>
-                        <div className="flex items-center gap-3">
-                          <ModelAvatar name={m.stage_name} url={m.photo_url || null} size={44} />
-                          <p>{m.stage_name}</p>
+                    <tr key={m.id} data-baja-fila={m.id} className="transition-colors hover:bg-[var(--panel-alt)]" style={{ borderBottom: '1px solid var(--border)' }}>
+                      <Cel>
+                        <div className="flex items-center gap-3" style={{ width: 180, maxWidth: 180 }}>
+                          <ModelAvatar name={m.stage_name} url={m.photo_url || null} size={40} />
+                          <p className="truncate font-medium min-w-0" title={m.stage_name}>{m.stage_name}</p>
                         </div>
-                      </Td>
-                      {ver.comision && <Td>{m.commission_percent ? `${m.commission_percent}%` : '—'}</Td>}
-                      {ver.email && <Td><CeldaCopia completo muted titulo="Email" texto={privados[m.id]?.email} /></Td>}
-                      {ver.telefono && <Td><CeldaCopia completo muted titulo="Teléfono / Whatsapp / Telegram" texto={privados[m.id]?.phone} /></Td>}
-                      {ver.notas && <Td style={{ color: 'var(--text-muted)' }}>{m.notes || '—'}</Td>}
+                      </Cel>
+                      {ver.comision && <Cel nowrap>{m.commission_percent ? `${m.commission_percent} %` : <span style={{ color: 'var(--text-muted)' }}>—</span>}</Cel>}
+                      {(ver.email || ver.telefono) && (
+                        <Cel><Contacto email={ver.email && privados[m.id]?.email} telefono={ver.telefono && privados[m.id]?.phone} /></Cel>
+                      )}
+                      {ver.notas && <Cel><div style={{ width: 175, maxWidth: 175 }}><CeldaCopia muted titulo="Notas" texto={m.notes} /></div></Cel>}
                       {ver.acceso && (
-                        <Td>
+                        <Cel nowrap>
                           {m.user_id && activos[m.user_id] !== false
                             // De baja de antes (desplegable antiguo) y con el acceso todavía activo: se avisa y se puede quitar
-                            ? <div className="flex items-center gap-2 whitespace-nowrap">
-                                <span className="text-xs" data-baja-con-acceso style={{ color: '#F97316' }}>⚠️ De baja, pero con acceso</span>
-                                {canEdit && <button disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }}>Quitar acceso</button>}
+                            ? <div className="leading-tight">
+                                <span data-baja-con-acceso><Punto color="#F97316">De baja, pero con acceso</Punto></span>
+                                {canEdit && <button disabled={bajaBusy === m.id} onClick={() => darDeBaja(m)} className="block text-[11px] mt-0.5 hover:underline" style={{ color: 'var(--danger)' }}>Quitar acceso</button>}
                               </div>
-                            : <span className="text-xs" data-baja-sin-acceso style={{ color: 'var(--text-muted)' }}>⛔ Sin acceso</span>}
-                        </Td>
+                            : <span data-baja-sin-acceso><Punto color="var(--text-muted)">Sin acceso</Punto></span>}
+                        </Cel>
                       )}
                       {canEdit && (
-                        <Td>
-                          <div className="flex items-center gap-3 whitespace-nowrap">
-                            <button data-reactivar-modelo disabled={bajaBusy === m.id} onClick={() => reactivarModelo(m)} className="text-xs hover:underline" style={{ color: 'var(--success)' }}>{bajaBusy === m.id ? 'Reactivando…' : 'Reactivar'}</button>
-                            <button data-borrar-modelo onClick={() => abrirBorrado(m)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }}>Borrar definitivamente</button>
+                        <Cel nowrap>
+                          <div className="flex flex-col items-start gap-0.5 text-xs">
+                            <button data-reactivar-modelo disabled={bajaBusy === m.id} onClick={() => reactivarModelo(m)} className="hover:underline" style={{ color: 'var(--success)' }}>{bajaBusy === m.id ? 'Reactivando…' : 'Reactivar'}</button>
+                            <button data-borrar-modelo onClick={() => abrirBorrado(m)} className="hover:underline" style={{ color: 'var(--danger)' }}>Borrar definitivamente</button>
                           </div>
-                        </Td>
+                        </Cel>
                       )}
                     </tr>
                   ))}
@@ -706,5 +724,31 @@ export default function Models() {
         </Panel>
       )}
     </div>
+  )
+}
+
+// ── Piezas de la tabla (cabecera, celda y estado con punto de color) ──
+function Th({ children }) {
+  return <th className="text-left px-3 py-2.5 text-[11px] font-medium uppercase tracking-wider whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{children}</th>
+}
+function Cel({ children, nowrap = false }) {
+  return <td className={`px-3 py-2.5 align-middle ${nowrap ? 'whitespace-nowrap' : ''}`}>{children}</td>
+}
+// Email y teléfono en dos líneas recortadas (con «ver más» y copiar); si no hay ninguno, un solo guion
+function Contacto({ email, telefono }) {
+  if (!String(email || '').trim() && !String(telefono || '').trim()) return <span style={{ color: 'var(--text-muted)' }}>—</span>
+  return (
+    <div className="space-y-0.5" style={{ width: 175, maxWidth: 175 }}>
+      {String(email || '').trim() && <CeldaCopia muted titulo="Email" texto={email} />}
+      {String(telefono || '').trim() && <CeldaCopia muted titulo="Teléfono / Whatsapp / Telegram" texto={telefono} />}
+    </div>
+  )
+}
+function Punto({ color, children }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap">
+      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: color }} />
+      <span style={{ color }}>{children}</span>
+    </span>
   )
 }

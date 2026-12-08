@@ -1,30 +1,47 @@
-import { useState } from 'react'
-import { FICHA, SINO, progresoFicha, valorTexto, textoFicha } from '../lib/fichaModelo'
-import { Button, Input } from './ui'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { textoLibre, textoDesdeAntigua, hayFichaAntigua, tieneFicha, textoFicha } from '../lib/fichaModelo'
+import { Button } from './ui'
 
 const lbl = { color: 'var(--text-muted)' }
-const areaStyle = { background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }
+const hoja = { background: 'var(--panel)', border: '1px solid var(--border)', color: 'var(--text)' }
+const PISTA = 'Hoja en blanco: escribe aquí lo que quieras y ponlo como prefieras (datos personales, gustos, qué contenido hace, qué hay que evitar con los clientes, notas…).'
 
-// Ficha general de una modelo: se ve en lectura para todo el equipo y el admin la edita aquí mismo.
+// Ficha general de una modelo: una hoja en blanco para rellenar a gusto.
+// Se ve en lectura para todo el equipo y el admin (o la propia modelo) la edita aquí mismo.
 export default function FichaModelo({ modelo, datos, canEdit, onGuardar, onCerrar, propia = false }) {
+  const guardado = textoLibre(datos)
+  const antigua = !guardado.trim() && hayFichaAntigua(datos)          // ficha hecha con el formato antiguo por campos
+  const visible = guardado.trim() ? guardado : (antigua ? textoDesdeAntigua(datos) : '')
   const [editando, setEditando] = useState(false)
-  const [f, setF] = useState({})
+  const [texto, setTexto] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [err, setErr] = useState('')
   const [copiado, setCopiado] = useState(false)
-  const { hechos, total } = progresoFicha(datos)
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
+  const area = useRef(null)
+  const sucio = editando && texto !== visible
 
-  function empezar() { setF({ ...(datos || {}) }); setErr(''); setEditando(true) }
+  // La hoja crece con lo que se escribe (sin barra de scroll interna)
+  useLayoutEffect(() => {
+    const el = area.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.max(320, el.scrollHeight + 2) + 'px'
+  }, [texto, editando])
+
+  function empezar() { setTexto(visible); setErr(''); setEditando(true) }
   async function guardar(e) {
-    e.preventDefault(); setGuardando(true); setErr('')
-    const limpio = {}
-    Object.entries(f).forEach(([k, v]) => { const t = typeof v === 'string' ? v.trim() : v; if (t !== '' && t !== null && t !== undefined) limpio[k] = t })
+    e?.preventDefault()
+    if (guardando) return
+    setGuardando(true); setErr('')
+    const limpio = { ...(datos || {}) }          // se conserva lo antiguo tal cual; solo cambia el texto libre
+    const t = texto.replace(/\s+$/, '')
+    if (t.trim()) limpio.texto = t; else delete limpio.texto
     const r = await onGuardar(limpio)
     setGuardando(false)
     if (r?.error) { setErr(r.error); return }
     setEditando(false)
   }
+  const salir = (fn) => () => { if (sucio && !confirm('Tienes cambios sin guardar en la ficha. ¿Salir y perderlos?')) return; fn() }
   async function copiar() {
     try { await navigator.clipboard.writeText(textoFicha(modelo.stage_name, datos)) } catch { /* sin portapapeles */ }
     setCopiado(true); setTimeout(() => setCopiado(false), 1500)
@@ -35,71 +52,35 @@ export default function FichaModelo({ modelo, datos, canEdit, onGuardar, onCerra
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
           <p className="font-medium">Ficha general · {modelo.stage_name}</p>
-          <p className="text-xs" style={lbl}>Información que no importa que sepan los usuarios · {hechos} de {total} campos rellenados</p>
+          <p className="text-xs" style={lbl}>Información que no importa que sepan los usuarios · hoja libre, sin campos fijos</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!editando && <Button variant="ghost" type="button" onClick={copiar}>{copiado ? '✓ Copiada' : 'Copiar ficha'}</Button>}
-          {!editando && canEdit && <Button type="button" onClick={empezar}>{hechos ? 'Editar ficha' : 'Rellenar ficha'}</Button>}
-          {onCerrar && <Button variant="ghost" type="button" onClick={onCerrar}>Cerrar</Button>}
+          {!editando && tieneFicha(datos) && <Button variant="ghost" type="button" onClick={copiar}>{copiado ? '✓ Copiada' : 'Copiar ficha'}</Button>}
+          {!editando && canEdit && <Button type="button" data-ficha-editar onClick={empezar}>{visible ? 'Editar ficha' : 'Rellenar ficha'}</Button>}
+          {onCerrar && <Button variant="ghost" type="button" onClick={salir(onCerrar)}>Cerrar</Button>}
         </div>
       </div>
 
       {!editando ? (
-        hechos === 0 ? (
-          <p className="text-sm py-4" style={lbl}>{canEdit ? (propia ? 'Todavía no has rellenado tu ficha. Pulsa «Rellenar ficha».' : 'Todavía no hay información general de esta modelo. Pulsa «Rellenar ficha».') : 'Todavía no hay información general de esta modelo.'}</p>
+        !visible ? (
+          <p className="text-sm py-4" style={lbl} data-ficha-vacia>{canEdit ? (propia ? 'Todavía no has rellenado tu ficha. Pulsa «Rellenar ficha».' : 'Todavía no hay información general de esta modelo. Pulsa «Rellenar ficha».') : 'Todavía no hay información general de esta modelo.'}</p>
         ) : (
-          <div className="space-y-5">
-            {FICHA.map((s) => {
-              const filas = s.campos.filter((c) => valorTexto(c, datos))
-              if (!filas.length) return null
-              return (
-                <div key={s.id}>
-                  <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--accent)' }}>{s.titulo}</p>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5">
-                    {filas.map((c) => (
-                      <div key={c.k} className={c.largo ? 'md:col-span-2' : ''}>
-                        <dt className="text-xs" style={lbl}>{c.n}</dt>
-                        <dd className="text-sm whitespace-pre-wrap break-words">{valorTexto(c, datos)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              )
-            })}
-          </div>
+          <>
+            {antigua && <p className="text-xs mb-2" style={lbl} data-ficha-antigua>Esta ficha se rellenó con el formato antiguo por campos. Al editarla pasa a hoja libre y se conserva todo lo que ya estaba escrito.</p>}
+            <div className="rounded-lg px-5 py-4 text-sm whitespace-pre-wrap break-words leading-relaxed max-w-4xl" style={hoja} data-ficha-texto>{visible}</div>
+          </>
         )
       ) : (
-        <form onSubmit={guardar} className="space-y-6">
-          {FICHA.map((s) => (
-            <div key={s.id}>
-              <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--accent)' }}>{s.titulo}</p>
-              {s.intro && <p className="text-xs mb-3" style={lbl}>{s.intro}</p>}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {s.campos.map((c) => (
-                  <div key={c.k} className={c.largo || c.detalle ? 'md:col-span-2' : ''}>
-                    <label className="text-xs mb-1 block" style={lbl}>{c.n}{c.ayuda ? <span className="italic"> · {c.ayuda}</span> : null}</label>
-                    {c.tipo === 'sino' ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        {[['si', SINO.si], ['no', SINO.no], ['', 'Sin indicar']].map(([v, t]) => (
-                          <button key={v || 'x'} type="button" onClick={() => set(c.k, v)} className="px-3 py-1.5 rounded-md text-sm"
-                            style={{ background: (f[c.k] || '') === v ? 'var(--accent-soft)' : 'var(--panel)', border: `1px solid ${(f[c.k] || '') === v ? 'var(--accent)' : 'var(--border)'}`, color: (f[c.k] || '') === v ? 'var(--accent)' : 'var(--text)' }}>{t}</button>
-                        ))}
-                        {c.detalle && f[c.k] === 'si' && <div className="grow basis-64"><Input placeholder="Virtual / presencial / zona o ciudad…" value={f[c.detalle] || ''} onChange={(e) => set(c.detalle, e.target.value)} /></div>}
-                      </div>
-                    ) : c.largo ? (
-                      <textarea rows={3} value={f[c.k] || ''} onChange={(e) => set(c.k, e.target.value)} className="w-full px-3 py-2 rounded-md text-sm outline-none resize-y" style={areaStyle} />
-                    ) : (
-                      <Input value={f[c.k] || ''} onChange={(e) => set(c.k, e.target.value)} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+        <form onSubmit={guardar} className="space-y-3">
+          <textarea ref={area} data-ficha-area autoFocus value={texto} placeholder={PISTA}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') guardar(e) }}
+            className="w-full px-5 py-4 rounded-lg text-sm outline-none resize-y leading-relaxed" style={{ ...hoja, minHeight: 320 }} />
           {err && <p className="text-sm" style={{ color: 'var(--danger)' }}>{err}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar ficha'}</Button>
-            <Button type="button" variant="ghost" onClick={() => setEditando(false)}>Cancelar</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" data-ficha-guardar disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar ficha'}</Button>
+            <Button type="button" variant="ghost" onClick={salir(() => setEditando(false))}>Cancelar</Button>
+            <span className="text-xs" style={lbl}>Ctrl + S para guardar{sucio ? ' · cambios sin guardar' : ''}</span>
           </div>
         </form>
       )}

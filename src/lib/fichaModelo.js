@@ -69,12 +69,25 @@ export function valorTexto(c, datos) {
   }
   return vacio(v) ? '' : String(v).trim()
 }
-// Texto listo para copiar (con las mismas preguntas de la plantilla)
-export function textoFicha(nombre, datos) {
-  const l = [`FICHA GENERAL — ${String(nombre || '').toUpperCase()}`]
+// ── Ficha libre ──────────────────────────────────────────────────────────────
+// La ficha es ahora una hoja en blanco por modelo (datos.texto). La plantilla por campos de arriba (FICHA)
+// ya no se muestra: solo sirve para convertir en texto lo que ya se hubiera rellenado con el formato antiguo.
+export const textoLibre = (datos) => (typeof datos?.texto === 'string' ? datos.texto : '')
+export const hayFichaAntigua = (datos) => FICHA.some((s) => s.campos.some((c) => !!valorTexto(c, datos)))
+export const tieneFicha = (datos) => !vacio(textoLibre(datos)) || hayFichaAntigua(datos)
+
+// Lo que había escrito en el formato antiguo, como texto (solo los campos rellenados, sin los vacíos)
+export function textoDesdeAntigua(datos) {
+  const bloques = []
   FICHA.forEach((s) => {
-    l.push('', s.titulo.toUpperCase())
-    s.campos.forEach((c) => l.push(`${c.n}: ${valorTexto(c, datos) || '—'}`))
+    const l = s.campos.map((c) => [c, valorTexto(c, datos)]).filter(([, v]) => v).map(([c, v]) => `${c.n}: ${v}`)
+    if (l.length) bloques.push([s.titulo.toUpperCase(), ...l].join('\n'))
   })
-  return l.join('\n') + '\n'
+  return bloques.join('\n\n')
+}
+
+// Texto listo para copiar
+export function textoFicha(nombre, datos) {
+  const cuerpo = !vacio(textoLibre(datos)) ? textoLibre(datos).trim() : textoDesdeAntigua(datos)
+  return `FICHA GENERAL — ${String(nombre || '').toUpperCase()}\n\n${cuerpo}\n`
 }
