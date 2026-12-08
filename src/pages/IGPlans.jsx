@@ -9,7 +9,8 @@ import { useSearchParams } from 'react-router-dom'
 import PlanContenido from './IGPlanView'
 import CopyButton from '../components/CopyButton'
 import VideoReel from '../components/VideoReel'
-import { subirVideo, subirImagenReel, borrarVideos, videosDe, quitarVideos } from '../lib/planVideos'
+import { subirVideo, subirImagenReel, subirEjemplo, ejemplosDe, borrarVideos, videosDe, quitarVideos } from '../lib/planVideos'
+import EjemploAdjunto from '../components/EjemploAdjunto'
 import ImagenesReel from '../components/ImagenesReel'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { ModelAvatar } from '../components/ModelAvatar'
@@ -274,7 +275,7 @@ export default function IGPlans() {
   const baseRef = useRef('')
   const ocupadoRef = useRef(false)
   const instantanea = (e) => JSON.stringify({ a: e.account_id, t: e.titulo, r: e.reglas, m: e.mostrar_resumen, p: e.responsable_id, pd: e.periodo_desde || '', ph: e.periodo_hasta || '', d: e.dias })
-  const tieneContenido = (e) => e.dias.some((d) => d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.tematica || r.prueba || r.aire_libre || r.video || r.imagenes?.length))
+  const tieneContenido = (e) => e.dias.some((d) => d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.tematica || r.prueba || r.aire_libre || r.video || r.imagenes?.length || ejemplosDe(r).length))
   // Una planificación nueva o que ya es borrador se autoguarda; las guardadas/enviadas no (no se les cambia el estado sin querer)
   const autoguardable = (e) => !!e && !!e.account_id && (e.id ? e.estado === 'borrador' : true)
 
@@ -393,7 +394,7 @@ export default function IGPlans() {
   }
 
   function crearEstructura() {
-    const hayContenido = ed.dias.some((d) => d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.video || r.imagenes?.length))
+    const hayContenido = ed.dias.some((d) => d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.video || r.imagenes?.length || ejemplosDe(r).length))
     if (hayContenido && !confirm('Esto reemplaza los días y reels actuales, y se pierde lo que ya has escrito. ¿Continuar?')) return
     marcarParaBorrar(ed.dias)
     setEd({ ...ed, dias: estructura(Math.min(Math.max(nDias, 1), 14), Math.min(Math.max(nPorDia, 1), 8)) })
@@ -404,6 +405,7 @@ export default function IGPlans() {
   const quitarReel = (di, ri) => {
     const v = ed.dias[di]?.reels[ri]?.video; if (v?.path) porBorrar.current.push(v.path)
     ;(ed.dias[di]?.reels[ri]?.imagenes || []).forEach((im) => porBorrar.current.push(im.path))
+    ejemplosDe(ed.dias[di]?.reels[ri]).forEach((e) => porBorrar.current.push(e.path))
     setDias((ds) => ds.map((d, i) => (i === di ? { ...d, reels: d.reels.filter((_, j) => j !== ri) } : d)))
   }
   async function subirReel(di, ri, file) {
@@ -435,10 +437,24 @@ export default function IGPlans() {
     porBorrar.current.push(im.path)
     setDias((ds) => ds.map((d, i) => (i !== di ? d : { ...d, reels: d.reels.map((r, j) => (j === ri ? { ...r, imagenes: (r.imagenes || []).filter((x) => x.path !== im.path) } : r)) })))
   }
+  async function subirEjemploReel(di, ri, clave, file) {
+    const k = `${di}-${ri}-${clave}`; setErr(''); setSubiendoV((s0) => ({ ...s0, [k]: true }))
+    const res = await subirEjemplo(file, ed.account_id, (t) => setSubiendoV((s0) => ({ ...s0, [k]: t })))
+    setSubiendoV((s0) => ({ ...s0, [k]: false }))
+    if (res.error) { setErr(res.error); return }
+    const previo = edRef.current?.dias[di]?.reels[ri]?.[clave]; if (previo?.path) porBorrar.current.push(previo.path)
+    setReel(di, ri, clave, res.ejemplo)
+  }
+  function quitarEjemploReel(di, ri, clave) {
+    const e = ed.dias[di]?.reels[ri]?.[clave]; if (!e?.path) return
+    if (!confirm('¿Quitar este ejemplo? Se borrará del CRM al guardar.')) return
+    porBorrar.current.push(e.path); setReel(di, ri, clave, null)
+  }
+  const ejemploProps = (di, ri, r, clave, etiqueta) => ({ clave, etiqueta, adjunto: r[clave], editable: true, subiendo: subiendoV[`${di}-${ri}-${clave}`] || false, onSubir: (f) => subirEjemploReel(di, ri, clave, f), onQuitar: () => quitarEjemploReel(di, ri, clave) })
   const addDia = () => setDias((ds) => [...ds, { reels: [reelVacio(0), reelVacio(1)] }])
   function quitarDia(di) {
     const d = ed.dias[di]
-    if (d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.video || r.imagenes?.length) && !confirm(`El día ${di + 1} tiene contenido${videosDe([d]).length ? ' y videos (se borrarán al guardar)' : ''}. ¿Quitarlo?`)) return
+    if (d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.video || r.imagenes?.length || ejemplosDe(r).length) && !confirm(`El día ${di + 1} tiene contenido${videosDe([d]).length ? ' y videos (se borrarán al guardar)' : ''}. ¿Quitarlo?`)) return
     marcarParaBorrar([d])
     setDias((ds) => ds.filter((_, i) => i !== di))
   }
@@ -761,11 +777,12 @@ export default function IGPlans() {
                         ) : (
                           <Input placeholder="🔗 Enlace del reel de referencia" value={r.link} onChange={(e) => setReel(di, ri, 'link', e.target.value)} />
                         )}
-                        <div><Input placeholder="🎣 Gancho" value={r.gancho} onChange={(e) => setReel(di, ri, 'gancho', e.target.value)} /><EnlacesDetectados texto={r.gancho} /></div>
-                        <div><Input placeholder="📝 Texto / indicaciones" value={r.texto} onChange={(e) => setReel(di, ri, 'texto', e.target.value)} /><EnlacesDetectados texto={r.texto} /></div>
+                        <div><Input placeholder="🎣 Gancho" value={r.gancho} onChange={(e) => setReel(di, ri, 'gancho', e.target.value)} /><EnlacesDetectados texto={r.gancho} /><EjemploAdjunto {...ejemploProps(di, ri, r, 'ej_gancho', 'gancho')} /></div>
+                        <div><Input placeholder="📝 Texto / indicaciones" value={r.texto} onChange={(e) => setReel(di, ri, 'texto', e.target.value)} /><EnlacesDetectados texto={r.texto} /><EjemploAdjunto {...ejemploProps(di, ri, r, 'ej_texto', 'indicaciones')} /></div>
                         <textarea rows={2} placeholder="📹 Edición: indicaciones para editar este reel" value={r.edicion || ''} onChange={(e) => setReel(di, ri, 'edicion', e.target.value)}
                           className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', resize: 'vertical' }} />
                         <EnlacesDetectados texto={r.edicion} />
+                        <EjemploAdjunto {...ejemploProps(di, ri, r, 'ej_edicion', 'edición')} />
                       </div>
                       <VideoReel video={r.video} subiendo={subiendoV[`${di}-${ri}`] || false} onSubir={(f) => subirReel(di, ri, f)} onQuitar={() => quitarVideoReel(di, ri)} />
                       <ImagenesReel editable imagenes={r.imagenes || []} subiendo={!!subiendoV[`${di}-${ri}-img`]} onSubir={(fs) => subirImagenesReel(di, ri, fs)} onQuitar={(im) => quitarImagenReel(di, ri, im)} />

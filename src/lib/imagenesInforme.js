@@ -4,7 +4,7 @@ export const BUCKET_INFORMES = 'informes-manager'
 export const MAX_IMG_POR_APARTADO = 6
 
 // Reduce la imagen (lado máximo 1800 px) y la pasa a JPG para que pese poco
-export function reducirAdjunto(file, max = 1800) {
+export function reducirAdjunto(file, max = 1800, calidad = 0.85) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
@@ -14,7 +14,7 @@ export function reducirAdjunto(file, max = 1800) {
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height)
       URL.revokeObjectURL(url)
-      c.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo preparar la imagen.'))), 'image/jpeg', 0.85)
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo preparar la imagen.'))), 'image/jpeg', calidad)
     }
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo abrir la imagen (usa JPG, PNG o WEBP).')) }
     img.src = url

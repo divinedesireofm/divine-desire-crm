@@ -9,8 +9,15 @@ export const MAX_MB = 50              // peso máximo que se guarda (ya comprimi
 export const MAX_ORIGINAL_MB = 800    // lo que se acepta elegir: se comprime en el navegador antes de subir
 
 // Archivos de los reels que ocupan espacio en el almacén: el video de cada reel y sus imágenes de aclaración
-export const videosDe = (dias) => (dias || []).flatMap((d) => d.reels || []).flatMap((r) => [r.video, ...(Array.isArray(r.imagenes) ? r.imagenes : [])]).filter((v) => v && v.path)
-export const quitarVideos = (dias) => (dias || []).map((d) => ({ ...d, reels: (d.reels || []).map((r) => { if (!r.video && !r.imagenes) return r; const { video: _v, imagenes: _i, ...resto } = r; return resto }) }))
+// Ejemplos adjuntos (video o imagen) de cada reel: uno por cada campo de texto (gancho, indicaciones, edición)
+export const CLAVES_EJEMPLO = ['ej_gancho', 'ej_texto', 'ej_edicion']
+export const ejemplosDe = (r) => CLAVES_EJEMPLO.map((k) => r?.[k]).filter((v) => v && v.path)
+export const videosDe = (dias) => (dias || []).flatMap((d) => d.reels || []).flatMap((r) => [r.video, ...(Array.isArray(r.imagenes) ? r.imagenes : []), ...ejemplosDe(r)]).filter((v) => v && v.path)
+export const quitarVideos = (dias) => (dias || []).map((d) => ({ ...d, reels: (d.reels || []).map((r) => {
+  if (!r.video && !r.imagenes && !ejemplosDe(r).length) return r
+  const { video: _v, imagenes: _i, ej_gancho: _a, ej_texto: _b, ej_edicion: _c, ...resto } = r
+  return resto
+}) }))
 
 export const MAX_IMG_MB = 10
 // Imagen de aclaración de un reel: se reduce y se guarda como JPG en el mismo almacén
@@ -46,6 +53,42 @@ export async function subirVideo(file, cuentaId, onEstado) {
     return { error: falta ? 'Falta ejecutar la migración 93 en Supabase (almacén de videos).' : 'No se pudo subir el video: ' + error.message }
   }
   return { video: { path, nombre: archivo.name || file.name, size: archivo.size, ...(c.comprimido ? { original_size: c.antes } : {}) }, aviso: c.comprimido ? '' : c.motivo }
+}
+
+export const MAX_EJEMPLO_MB = 25            // peso máximo de un ejemplo YA comprimido
+export const MAX_EJEMPLO_ORIGINAL_MB = 500   // lo que se acepta elegir (se comprime en el navegador antes de subir)
+export const IMG_EJEMPLO_LADO = 960          // lado largo de la imagen de ejemplo
+export const IMG_EJEMPLO_CALIDAD = 0.55      // JPG de calidad baja: pesa muy poco y se entiende igual
+
+// Ejemplo adjunto de un campo: video (perfil de compresión «máximo») o imagen (reducida y en JPG de poca calidad).
+// Devuelve { ejemplo: { path, nombre, size, tipo, original_size? } } o { error }
+export async function subirEjemplo(file, cuentaId, onEstado) {
+  if (!file) return { error: 'No hay archivo.' }
+  const esVideo = /^video\//.test(file.type || '')
+  const esImagen = /^image\//.test(file.type || '')
+  if (!esVideo && !esImagen) return { error: 'Solo se puede adjuntar un video (mp4, mov, webm) o una imagen (JPG, PNG, WEBP).' }
+  if (file.size > MAX_EJEMPLO_ORIGINAL_MB * 1024 * 1024) return { error: `El archivo pesa ${(file.size / 1048576).toFixed(0)} MB; el máximo para elegirlo es ${MAX_EJEMPLO_ORIGINAL_MB} MB.` }
+  let archivo, ext, tipoMime, original = null, aviso = ''
+  try {
+    if (esVideo) {
+      onEstado?.('Comprimiendo… 0 %')
+      const c = await comprimirVideo(file, (p) => onEstado?.(`Comprimiendo… ${Math.round(p * 100)} %`), { perfil: 'maximo' })
+      archivo = c.file; tipoMime = archivo.type || 'video/mp4'
+      ext = (String(archivo.name || '').split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp4'
+      if (c.comprimido) original = c.antes; else aviso = c.motivo
+    } else {
+      onEstado?.('Comprimiendo imagen…')
+      archivo = await reducirAdjunto(file, IMG_EJEMPLO_LADO, IMG_EJEMPLO_CALIDAD); tipoMime = 'image/jpeg'; ext = 'jpg'
+      original = file.size
+    }
+  } catch (ex) { return { error: ex.message } }
+  if (archivo.size > MAX_EJEMPLO_MB * 1024 * 1024) return { error: `El archivo pesa ${(archivo.size / 1048576).toFixed(0)} MB incluso después de comprimirlo y el máximo es ${MAX_EJEMPLO_MB} MB. Recórtalo (más corto) e inténtalo de nuevo.${aviso ? ' (' + aviso + ')' : ''}` }
+  onEstado?.('Subiendo…')
+  const path = `${cuentaId || 'general'}/ej-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, archivo, { contentType: tipoMime, upsert: false, cacheControl: '31536000' })
+  if (error) return { error: 'No se pudo subir el ejemplo: ' + error.message }
+  const nombre = esImagen ? String(file.name || 'imagen').replace(/\.[^.]+$/, '') + '.jpg' : (archivo.name || file.name)
+  return { ejemplo: { path, nombre, size: archivo.size, tipo: esVideo ? 'video' : 'imagen', ...(original && original > archivo.size ? { original_size: original } : {}) }, aviso }
 }
 
 export async function borrarVideos(paths) {

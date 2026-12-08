@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { Panel } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import { textoPlan, textoDia, textoPeriodo } from './IGPlans'
+import EjemploAdjunto from '../components/EjemploAdjunto'
+import { ejemplosDe } from '../lib/planVideos'
 import VideoReel from '../components/VideoReel'
 import TextoConLinks from '../components/TextoConLinks'
 import ImagenesReel from '../components/ImagenesReel'
@@ -193,9 +195,12 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                     </p>
                   )}
                   {r.gancho?.trim() && <p className="mb-1 mt-1 whitespace-pre-wrap">🎣 <TextoConLinks texto={r.gancho} /></p>}
+                  <EjemploAdjunto clave="ej_gancho" etiqueta="gancho" adjunto={r.ej_gancho} />
                   {r.texto?.trim() && <p className="whitespace-pre-wrap">📝 <TextoConLinks texto={r.texto} /></p>}
+                  <EjemploAdjunto clave="ej_texto" etiqueta="indicaciones" adjunto={r.ej_texto} />
                   {r.edicion?.trim() && <p className="whitespace-pre-wrap mt-1">📹 <strong>Edición:</strong> <TextoConLinks texto={r.edicion} /></p>}
-                  {!r.tematica?.trim() && !r.link?.trim() && !r.idea?.trim() && !(r.imagenes || []).length && !r.gancho?.trim() && !r.texto?.trim() && !r.edicion?.trim() && !r.video?.path && <p style={lbl}>Sin contenido todavía.</p>}
+                  <EjemploAdjunto clave="ej_edicion" etiqueta="edición" adjunto={r.ej_edicion} />
+                  {!r.tematica?.trim() && !r.link?.trim() && !r.idea?.trim() && !(r.imagenes || []).length && !r.gancho?.trim() && !r.texto?.trim() && !r.edicion?.trim() && !r.video?.path && !ejemplosDe(r).length && <p style={lbl}>Sin contenido todavía.</p>}
                   {!paraModelo && !paraAsistente && noReal[di + ':' + ri] && (
                     <div className="rounded-md p-3 mt-2 whitespace-pre-wrap" data-motivo-no-realizado={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
                       <p className="text-xs font-semibold mb-1" style={{ color: 'var(--warning, #d97706)' }}>🚫 Motivo de la modelo por el que no se hizo</p>
