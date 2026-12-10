@@ -11,6 +11,7 @@ import CopyButton from '../components/CopyButton'
 import VideoReel from '../components/VideoReel'
 import { subirVideo, subirImagenReel, subirEjemplo, ejemplosDe, borrarVideos, videosDe, quitarVideos } from '../lib/planVideos'
 import EjemploAdjunto from '../components/EjemploAdjunto'
+import { PALETA_MODELOS, colorAuto, esHex } from '../lib/coloresModelo'
 import ImagenesReel from '../components/ImagenesReel'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { ModelAvatar } from '../components/ModelAvatar'
@@ -117,6 +118,15 @@ export default function IGPlans() {
   const [loading, setLoading] = useState(true)
   const [filtro, setFiltro] = useState('todas')
   const [filtroModelo, setFiltroModelo] = useState('todas') // 'todas' | id de modelo | 'sin'
+  const esAdmin = hasAnyRole(['admin'])
+  // Colores por modelo (models.color). Si falta la migración 164 o no se pueden leer, se usan colores automáticos
+  const [colores, setColores] = useState({})
+  const [coloresOk, setColoresOk] = useState(true)
+  const [panelColores, setPanelColores] = useState(false)
+  // Editor: vista «compacta» (cada reel plegado, se abre uno) o «clásica» (todo desplegado, el diseño de siempre). Se recuerda en este navegador
+  const [vistaEd, setVistaEd] = useState(() => { try { return localStorage.getItem('ig_vista_editor') === 'clasica' ? 'clasica' : 'compacta' } catch { return 'compacta' } })
+  const cambiarVistaEd = (v) => { setVistaEd(v); try { localStorage.setItem('ig_vista_editor', v) } catch { /* sin almacenamiento */ } }
+  const [reelAbierto, setReelAbierto] = useState(null)
   // Altura de la cabecera fija de la tabla: la fila de la planificación abierta se ancla justo debajo de ella
   const theadRef = useRef(null)
   const [theadH, setTheadH] = useState(37)
@@ -214,6 +224,10 @@ export default function IGPlans() {
     const deBaja = new Set((c || []).filter((x) => x.models?.status === 'baja').map((x) => x.id))
     setCuentas((c || []).filter((x) => !deBaja.has(x.id)))
     setPlanes((p || []).filter((x) => !deBaja.has(x.account_id)))
+    supabase.from('models').select('id, color').then(({ data: cs, error }) => {
+      if (error) { setColoresOk(false); return }
+      setColoresOk(true); setColores(Object.fromEntries((cs || []).filter((x) => esHex(x.color)).map((x) => [x.id, x.color])))
+    })
     cargarHechos()
     setLoading(false)
   }
@@ -223,6 +237,17 @@ export default function IGPlans() {
   const usuarioDe = (id) => cuenta(id)?.username || ''
   const nombreDe = (id) => equipo.find((x) => x.id === id)?.full_name || todosNombres[id] || '—'
   const modeloDe = (accountId) => cuenta(accountId)?.model_id || 'sin'
+  const colorModelo = (mid) => (!mid || mid === 'sin' ? '#7d8a99' : colores[mid] || colorAuto(mid))
+  const colorDeCuenta = (accountId) => colorModelo(modeloDe(accountId))
+  async function guardarColor(mid, color) {
+    const previo = colores[mid]
+    setColores((c) => { const n = { ...c }; if (color) n[mid] = color; else delete n[mid]; return n })
+    const { data, error } = await supabase.from('models').update({ color: color || null }).eq('id', mid).select('id')
+    if (error || !data?.length) {
+      setColores((c) => { const n = { ...c }; if (previo) n[mid] = previo; else delete n[mid]; return n })
+      setErr(error ? `No se pudo guardar el color: ${error.message}${/color/i.test(error.message) ? ' (¿falta ejecutar el SQL 164?)' : ''}` : 'No se pudo guardar el color (sin permiso).')
+    }
+  }
   // Estado real de una planificación guardada: «En proceso» hasta que la modelo marque TODOS sus reels como hechos; entonces pasa a «Completa»
   // (también si ya está marcada como hecha). Un borrador sigue siendo borrador.
   const estadoPlan = (p) => {
@@ -369,7 +394,7 @@ export default function IGPlans() {
     const acc = filtro !== 'todas' ? filtro : ((filtroModelo !== 'todas' ? cuentasDelModelo[0]?.id : null) || cuentas[0]?.id || '')
     const inicial = { ...VACIA, account_id: acc, titulo: tituloHoy(), reglas: ultimasReglas(acc), responsable_id: profile?.id || '', dias: estructura(7, 2) }
     baseRef.current = instantanea(inicial)
-    setEd(inicial)
+    setEd(inicial); setReelAbierto(null)
     setNDias(7); setNPorDia(2)
     setAuto({ estado: '', hora: '' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -378,7 +403,7 @@ export default function IGPlans() {
     setMsg(''); setErr('')
     const abierta = { id: p.id, account_id: p.account_id, titulo: p.titulo, reglas: p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: p.estado || 'guardada', responsable_id: p.responsable_id || '', created_at: p.created_at, ...('periodo_desde' in p ? { periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '' } : {}), dias: JSON.parse(JSON.stringify(p.dias || [])) }
     baseRef.current = instantanea(abierta); setAuto({ estado: '', hora: '' })
-    setEd(abierta)
+    setEd(abierta); setReelAbierto(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   // Mismo esquema (días, reels, nuevo/ganador y tipo) pero sin enlaces ni textos: punto de partida de la semana siguiente
@@ -391,7 +416,7 @@ export default function IGPlans() {
       dias: (p.dias || []).map((d) => ({ reels: (d.reels || []).map((r) => ({ fuente: r.fuente || 'inspiracion', idea: '', origen: r.origen, tipo: r.tipo, link: '', gancho: '', texto: '', edicion: '', tematica: '', prueba: false, aire_libre: false })) })),
     }
     baseRef.current = instantanea(copia)
-    setEd(copia)
+    setEd(copia); setReelAbierto(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -399,15 +424,18 @@ export default function IGPlans() {
     const hayContenido = ed.dias.some((d) => d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.video || r.imagenes?.length || ejemplosDe(r).length))
     if (hayContenido && !confirm('Esto reemplaza los días y reels actuales, y se pierde lo que ya has escrito. ¿Continuar?')) return
     marcarParaBorrar(ed.dias)
+    setReelAbierto('0-0')
     setEd({ ...ed, dias: estructura(Math.min(Math.max(nDias, 1), 14), Math.min(Math.max(nPorDia, 1), 8)) })
   }
   const setDias = (fn) => setEd((e) => ({ ...e, dias: fn(e.dias) }))
   const setReel = (di, ri, k, v) => setDias((ds) => ds.map((d, i) => (i !== di ? d : { ...d, reels: d.reels.map((r, j) => (j === ri ? { ...r, [k]: v } : r)) })))
-  const addReel = (di) => setDias((ds) => ds.map((d, i) => (i === di ? { ...d, reels: [...d.reels, reelVacio(d.reels.length)] } : d)))
+  const addReel = (di) => { setReelAbierto(`${di}-${ed.dias[di]?.reels.length || 0}`); anadirReel(di) }
+  const anadirReel = (di) => setDias((ds) => ds.map((d, i) => (i === di ? { ...d, reels: [...d.reels, reelVacio(d.reels.length)] } : d)))
   const quitarReel = (di, ri) => {
     const v = ed.dias[di]?.reels[ri]?.video; if (v?.path) porBorrar.current.push(v.path)
     ;(ed.dias[di]?.reels[ri]?.imagenes || []).forEach((im) => porBorrar.current.push(im.path))
     ejemplosDe(ed.dias[di]?.reels[ri]).forEach((e) => porBorrar.current.push(e.path))
+    setReelAbierto(null)
     setDias((ds) => ds.map((d, i) => (i === di ? { ...d, reels: d.reels.filter((_, j) => j !== ri) } : d)))
   }
   async function subirReel(di, ri, file) {
@@ -458,6 +486,7 @@ export default function IGPlans() {
     const d = ed.dias[di]
     if (d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.video || r.imagenes?.length || ejemplosDe(r).length) && !confirm(`El día ${di + 1} tiene contenido${videosDe([d]).length ? ' y videos (se borrarán al guardar)' : ''}. ¿Quitarlo?`)) return
     marcarParaBorrar([d])
+    setReelAbierto(null)
     setDias((ds) => ds.filter((_, i) => i !== di))
   }
 
@@ -604,7 +633,7 @@ export default function IGPlans() {
       <PageHeader
         title="Planificaciones de reels"
         subtitle={esAsistente ? 'Planificaciones ya enviadas a las modelos: mira qué reels hay que editar y subir y cómo, y marca los que ya has subido.' : 'Confecciona la planificación semanal de cada cuenta con la plantilla y copia el texto listo para enviárselo a la chica.'}
-        action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button onClick={nueva} disabled={!cuentas.length}>Nueva planificación</Button></span>}
+        action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{esAdmin && <Button variant="ghost" onClick={() => setPanelColores((v) => !v)} data-colores-boton title="Elige un color para cada modelo y distingue sus planificaciones">🎨 Colores</Button>}{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button onClick={nueva} disabled={!cuentas.length}>Nueva planificación</Button></span>}
       />
 
       {!ed && limp && (
@@ -670,11 +699,46 @@ export default function IGPlans() {
           </span>
         </div>
       )}
+      {panelColores && esAdmin && (
+        <Panel className="p-4 mb-4" data-panel-colores>
+          <p className="text-sm font-medium mb-1">🎨 Color de cada modelo</p>
+          <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Sus planificaciones se marcan con este color en la lista, en las tarjetas y al editar. Elige uno de la paleta o uno propio; «Automático» vuelve al color asignado por defecto.</p>
+          {!coloresOk && <p className="text-xs mb-3" style={{ color: 'var(--danger)' }} data-colores-sin-sql>No se pueden leer/guardar los colores: falta ejecutar el SQL 164 en Supabase. Mientras tanto se usan colores automáticos.</p>}
+          <div className="space-y-2">
+            {modelosOpc.filter((m) => m.id !== 'sin').map((m) => {
+              const actual = colorModelo(m.id); const propio = !!colores[m.id]
+              return (
+                <div key={m.id} className="flex flex-wrap items-center gap-3" data-color-modelo={m.id}>
+                  <span className="text-sm" style={{ width: 150 }}><span aria-hidden="true" style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: actual, marginRight: 8, verticalAlign: -1 }} />{etiquetaModelo(m.nombre)}</span>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {PALETA_MODELOS.map((c) => (
+                      <button key={c} type="button" disabled={!coloresOk} onClick={() => guardarColor(m.id, c)} data-color-opcion={c} aria-label={`Color ${c}`} title={c}
+                        style={{ width: 22, height: 22, borderRadius: '50%', background: c, border: actual.toLowerCase() === c ? '2px solid var(--text)' : '2px solid transparent', outline: '1px solid var(--border)', cursor: coloresOk ? 'pointer' : 'not-allowed' }} />
+                    ))}
+                    <ColorLibre valor={actual} disabled={!coloresOk} onElegir={(c) => guardarColor(m.id, c)} />
+                  </span>
+                  <button type="button" disabled={!propio || !coloresOk} onClick={() => guardarColor(m.id, null)} data-color-auto={m.id} className="text-xs underline" style={{ opacity: propio ? 1 : 0.5 }}>Automático</button>
+                </div>
+              )
+            })}
+            {modelosOpc.filter((m) => m.id !== 'sin').length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No hay modelos activas con cuentas.</p>}
+          </div>
+        </Panel>
+      )}
       {ed && (
         <div className="grid grid-cols-1 xl:grid-cols-[1.3fr_1fr] gap-6 mb-8 items-start">
           <div>
-            <Panel className="p-5 mb-4">
-              <p className="text-sm font-medium mb-3">{ed.id ? 'Editar planificación' : 'Nueva planificación'}</p>
+            <Panel className="p-5 mb-4" style={{ borderTop: `4px solid ${colorDeCuenta(ed.account_id)}` }} data-editor-color={colorDeCuenta(ed.account_id)}>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <p className="text-sm font-medium">{ed.id ? 'Editar planificación' : 'Nueva planificación'}</p>
+                <span className="text-xs flex items-center gap-1" style={{ color: 'var(--text-muted)' }} data-vista-editor>
+                  Vista de los reels:
+                  {[['compacta', 'Compacta'], ['clasica', 'Clásica']].map(([id, n]) => (
+                    <button key={id} type="button" onClick={() => cambiarVistaEd(id)} data-vista-ed={id} aria-pressed={vistaEd === id} className="px-2 py-0.5 rounded-full"
+                      style={{ border: `1px solid ${vistaEd === id ? 'var(--accent)' : 'var(--border)'}`, color: vistaEd === id ? 'var(--accent)' : 'var(--text-muted)', background: vistaEd === id ? 'var(--accent-soft)' : 'transparent' }}>{n}</button>
+                  ))}
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Cuenta de Instagram</label>
@@ -747,8 +811,22 @@ export default function IGPlans() {
                   </div>
                 </div>
                 <div className="space-y-3">
-                  {d.reels.map((r, ri) => (
-                    <div key={ri} className="p-3 rounded-md" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+                  {d.reels.map((r, ri) => {
+                    const claveR = `${di}-${ri}`; const compacto = vistaEd === 'compacta'; const abierto = !compacto || reelAbierto === claveR
+                    const vacio = !(r.link || r.idea || r.gancho || r.texto || r.edicion)
+                    const nAdj = ejemplosDe(r).length + (r.video?.path ? 1 : 0) + (r.imagenes?.length || 0)
+                    return (
+                    <div key={ri} className="p-3 rounded-md" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-reel-ed={claveR}>
+                      {compacto && (
+                        <button type="button" onClick={() => setReelAbierto(abierto ? null : claveR)} aria-expanded={abierto} data-reel-cab={claveR} className="w-full flex items-center gap-2 text-left text-sm">
+                          <span className="text-xs" style={{ color: 'var(--accent)' }}>{abierto ? '▾' : '▸'}</span>
+                          <strong className="shrink-0">Reel {ri + 1}</strong>
+                          <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>{esOriginal(r) ? '💡' : '✨'} {ORIGENES.find((o) => o.id === r.origen)?.n} · {TIPOS.find((t) => t.id === r.tipo)?.n}{r.prueba ? ' · 🧪' : ''}{r.aire_libre ? ' · 🌳' : ''}</span>
+                          <span className="truncate min-w-0 flex-1 text-xs" data-reel-resumen style={{ color: vacio ? 'var(--danger)' : 'var(--text-muted)' }}>{vacio ? 'Vacío' : String(r.gancho || r.idea || r.texto || r.link || r.edicion).slice(0, 80)}</span>
+                          {nAdj > 0 && <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>📎 {nAdj}</span>}
+                        </button>
+                      )}
+                      {abierto && (<div className={compacto ? 'mt-3' : ''} data-reel-cuerpo={claveR}>
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-2">
                         <Select value={esOriginal(r) ? 'original' : 'inspiracion'} onChange={(e) => setReel(di, ri, 'fuente', e.target.value)} aria-label="Inspiración o idea original">
                           {FUENTES.map((o) => <option key={o.id} value={o.id}>{o.n}</option>)}
@@ -791,8 +869,10 @@ export default function IGPlans() {
                       {d.reels.length > 1 && (
                         <button onClick={() => quitarReel(di, ri)} className="text-xs hover:underline mt-2" style={{ color: 'var(--danger)' }}>Quitar este reel</button>
                       )}
+                      </div>)}
                     </div>
-                  ))}
+                    )
+                  })}
                   {d.reels.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Día sin reels. Añade uno.</p>}
                 </div>
               </Panel>
@@ -855,7 +935,7 @@ export default function IGPlans() {
                   onClick={() => { setFiltroModelo(sel && id !== 'todas' ? 'todas' : id); setFiltro('todas') }}
                   title={sel && id !== 'todas' ? 'Pulsa para quitar el filtro' : `Ver solo ${nombre}`}
                   className="flex items-center gap-2 rounded-xl text-left"
-                  style={{ padding: '6px 12px 6px 6px', background: sel ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `2px solid ${sel ? 'var(--accent)' : 'var(--border)'}`, color: sel ? 'var(--accent)' : 'var(--text)', opacity: n === 0 && !sel ? 0.6 : 1, cursor: 'pointer' }}
+                  style={{ padding: '6px 12px 6px 6px', background: sel ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `2px solid ${sel ? 'var(--accent)' : 'var(--border)'}`, ...(id !== 'todas' ? { borderLeft: `7px solid ${colorModelo(id)}` } : {}), color: sel ? 'var(--accent)' : 'var(--text)', opacity: n === 0 && !sel ? 0.6 : 1, cursor: 'pointer' }}
                 >
                   {avatar}
                   <span className="leading-tight">
@@ -913,7 +993,7 @@ export default function IGPlans() {
                       onClick={() => { if (window.getSelection && String(window.getSelection()).length) return; alternar(p.id) }}
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = abiertos.has(p.id) ? 'var(--panel-alt)' : '' }}>
-                      <td className="px-3 py-2 whitespace-nowrap"><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan>{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
                       {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>
@@ -965,7 +1045,7 @@ export default function IGPlans() {
                     </tr>
                     {abiertos.has(p.id) && (
                       <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                        <td colSpan={nCols} className="px-3 pb-4 pt-1">
+                        <td colSpan={nCols} className="px-3 pb-4 pt-1" style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}>
                           <PlanContenido plan={p} usuario={usuarioDe(p.account_id)} linkPlan={linkDe(p.id)} paraAsistente={esAsistente} />
                         </td>
                       </tr>
@@ -979,4 +1059,13 @@ export default function IGPlans() {
       </Panel>
     </div>
   )
+}
+
+// Selector de color libre: aplica al cerrar el selector (evento «change» nativo), no en cada movimiento del ratón
+function ColorLibre({ valor, onElegir, disabled }) {
+  const ref = useRef(null)
+  const cb = useRef(onElegir); cb.current = onElegir
+  useEffect(() => { const el = ref.current; if (!el) return undefined; const h = () => cb.current?.(el.value); el.addEventListener('change', h); return () => el.removeEventListener('change', h) }, [])
+  useEffect(() => { if (ref.current) ref.current.value = valor }, [valor])
+  return <input ref={ref} type="color" defaultValue={valor} disabled={disabled} data-color-libre title="Color propio" style={{ width: 28, height: 24, padding: 0, border: '1px solid var(--border)', borderRadius: 6, background: 'transparent', cursor: 'pointer' }} />
 }
