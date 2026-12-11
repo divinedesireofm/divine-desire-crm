@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
+import FiltroBotones from './FiltroBotones'
 import CeldaCopia from './CeldaCopia'
 import QrCelda from './QrCelda'
 import ScrollSuperior from './ScrollSuperior'
@@ -19,7 +20,7 @@ const vacio = (v) => v === null || v === undefined || v === ''
 const cmp = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true }))
 
 // Color de la etiqueta de estado según la palabra
-function colorEstado(e) {
+export function colorEstado(e) {
   const t = String(e || '').toUpperCase()
   if (t.startsWith('ACTIV')) return 'var(--success)'
   // Los 3 estados de baja, en tres rojos: ELIMINADA (suave) < PERDIDA (medio) < SUSPENDIDA INDEFINIDAMENTE (el más intenso)
@@ -473,18 +474,16 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
         </Panel>
       )}
 
+      {colEstado && Object.keys(conteos).length > 0 && (
+        <div className="mb-3">
+          <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
+            opciones={[{ v: 'todos', n: 'Todos', count: filas.length }, ...Object.keys(conteos).sort().map((e) => ({ v: e, n: e, count: conteos[e], color: colorEstado(e) }))]} />
+        </div>
+      )}
       <Panel ref={panelRef} className="overflow-hidden" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
         <div className="px-4 py-3" style={{ background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}>
           <div className="flex flex-wrap items-end gap-2">
             <div className="grow basis-52"><Input placeholder="🔎 Buscar en esta tabla…" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
-            {colEstado && (
-              <div className="w-48">
-                <Select value={fEstado} onChange={(e) => setFEstado(e.target.value)} aria-label="Estado">
-                  <option value="todos">Estado: todos</option>
-                  {Object.keys(conteos).sort().map((e) => <option key={e} value={e}>{e} ({conteos[e]})</option>)}
-                </Select>
-              </div>
-            )}
             <div className="w-56">
               <Select value={ordenK} onChange={(e) => { setOrdenK(e.target.value); setOrdenDir('asc') }} aria-label="Ordenar por">
                 <option value="orden">Orden manual (arrastrar filas)</option>
@@ -496,9 +495,6 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
           </div>
           <div className="flex items-center gap-2 mt-2 text-xs flex-wrap" style={{ color: 'var(--text-muted)' }}>
             <span>{visibles.length} de {filas.length}</span>
-            {colEstado && Object.keys(conteos).sort().map((e) => (
-              <button key={e} type="button" onClick={() => setFEstado(fEstado === e ? 'todos' : e)} className="px-2 py-0.5 rounded-full" style={{ border: `1px solid ${fEstado === e ? colorEstado(e) : 'var(--border)'}`, color: colorEstado(e) }}>{e} · {conteos[e]}</button>
-            ))}
             {(busca || fEstado !== 'todos' || ordenK !== 'orden') && <button type="button" className="underline" onClick={() => { setBusca(''); setFEstado('todos'); setOrdenK('orden'); setOrdenDir('asc') }}>Restablecer</button>}
           </div>
         </div>

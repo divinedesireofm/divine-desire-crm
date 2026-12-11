@@ -9,7 +9,8 @@ import ScrollSuperior from '../components/ScrollSuperior'
 import Desplegable from '../components/Desplegable'
 import ZeroAccounts from './ZeroAccounts'
 import IGProfileMetrics from './IGProfileMetrics'
-import TablaRegistros, { Etiqueta, EstadoEditable } from '../components/TablaRegistros'
+import TablaRegistros, { Etiqueta, EstadoEditable, colorEstado } from '../components/TablaRegistros'
+import FiltroBotones from '../components/FiltroBotones'
 import { useOrdenPestanas } from '../lib/ordenPestanas'
 import ModalMotivo, { hoyLocal } from '../components/ModalMotivo'
 import { SECCIONES, ORDEN_SECCIONES, ESTADOS_CUENTA, ESTADOS_GENERAL, estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
@@ -637,30 +638,20 @@ export default function InstagramAccounts() {
           error={modalErr} trabajando={trabajando} onConfirmar={darDeBaja} onCancelar={() => setBajaDe(null)} />
       )}
 
+      <div className="mb-3 space-y-2" data-filtros-botones>
+        <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
+          opciones={[{ v: 'todos', n: 'Todas', count: accounts.length }, ...models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => ({ v: m.id, n: etiquetaModelo(m.stage_name), count: accounts.filter((a) => a.model_id === m.id).length })), { v: 'sin', n: 'Sin modelo', count: accounts.filter((a) => !a.model_id).length }]} />
+        <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
+          opciones={[{ v: 'todos', n: 'Todos', count: accounts.length }, ...ESTADOS_GENERAL.map((st) => ({ v: st, n: st, count: accounts.filter((a) => estadoDeCuenta(a) === st).length, color: colorEstado(st) }))]} />
+        <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}
+          opciones={[{ v: 'todos', n: 'Todos', count: accounts.length }, ...assistants.map((x) => ({ v: x.id, n: x.full_name, count: accounts.filter((a) => a.assigned_to === x.id).length })), { v: 'sin', n: 'Sin asignar', count: accounts.filter((a) => !a.assigned_to).length }]} />
+      </div>
       <Panel ref={panelRef} className="overflow-hidden" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
         {/* Filtros y orden, integrados en la propia tabla para que esta quede arriba */}
         <div className="px-4 py-3" style={{ background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}>
           <div className="flex flex-wrap items-end gap-2">
             <div className="grow basis-52">
               <Input placeholder="🔎 Buscar cuenta, correo, texto…" value={busca} onChange={(e) => setBusca(e.target.value)} />
-            </div>
-            <div className="w-44">
-              <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)} aria-label="Modelo">
-                <option value="todos">Modelo: todas</option><option value="sin">Sin modelo</option>
-                {models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
-              </Select>
-            </div>
-            <div className="w-40">
-              <Select value={fEstado} onChange={(e) => setFEstado(e.target.value)} aria-label="Estado">
-                <option value="todos">Estado: todos</option>
-                {ESTADOS_GENERAL.map((st) => <option key={st} value={st}>{st}</option>)}
-              </Select>
-            </div>
-            <div className="w-52">
-              <Select value={fResp} onChange={(e) => setFResp(e.target.value)} aria-label="Responsable">
-                <option value="todos">Responsable: todos</option><option value="sin">Sin asignar</option>
-                {assistants.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
-              </Select>
             </div>
             <div className="flex gap-1.5">
               <div className="w-56">
