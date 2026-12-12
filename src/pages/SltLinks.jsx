@@ -6,7 +6,7 @@ import { actualizarEnlacesSLT, enVivoSLT, datosCrudosSLT } from '../lib/slt'
 import { Panel, Button, Select, PageHeader } from '../components/ui'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { etiquetaModelo } from '../lib/modelPhotos'
-import { normalizarUrl, textoUrl, urlSegura } from '../lib/urlPublicaSLT'
+import { normalizarUrl, textoUrl, urlSegura, resolverUrls } from '../lib/urlPublicaSLT'
 
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es-ES', { maximumFractionDigits: 0 }))
 const pct = (a, b) => (b > 0 ? (a / b * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '%' : '—')
@@ -146,6 +146,9 @@ export default function SltLinks() {
 
   // ¿existe ya la columna url_publica? (si no, falta ejecutar el SQL 165)
   const hayColumnaUrl = paginas.length === 0 || 'url_publica' in paginas[0]
+  const hayColumnaRaw = paginas.length === 0 || 'raw' in paginas[0]
+  const urls = useMemo(() => resolverUrls(paginas), [paginas])   // dirección real de cada web: la escrita a mano o la que se saca de lo que manda SLT
+  const urlDe = (f) => urls.get(f.page_id)?.url || null
   const visibles = filas.filter((f) => filtro === 'todas' || !f.account_id)
   const tot = useMemo(() => {
     const vistas = filas.reduce((t, f) => t + f.vistas, 0)
@@ -191,7 +194,6 @@ export default function SltLinks() {
       {cuentas.map((c) => <option key={c.id} value={c.id}>@{String(c.username || '').replace(/^@/, '')}{c.models?.stage_name ? ` · ${etiquetaModelo(c.models.stage_name)}` : ''}</option>)}
     </select>
   )
-  const nombreCuenta = (id) => { const c = cuentaDe.get(id); return c ? <strong>@{String(c.username || '').replace(/^@/, '')}</strong> : <span style={{ color: 'var(--danger)' }}>Sin asignar</span> }
   const th = (t, extra = '') => <th key={t} className={`text-left px-3 py-2 font-medium whitespace-nowrap ${extra}`} style={{ color: 'var(--text-muted)' }}>{t}</th>
   const sinAsignar = filas.filter((f) => !f.account_id).length
 
@@ -258,18 +260,18 @@ export default function SltLinks() {
           : visibles.length === 0 ? <p className="p-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{paginas.length ? 'No hay páginas en esta vista.' : 'Todavía no hay datos: pulsa «Actualizar desde SLT».'}</p> : (
             <ScrollSuperior>
               <table className="w-full text-sm">
-                <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Cuenta', 'Página SLT', 'Vistas', 'Clicks', 'Clicks / vistas', 'Visitantes', ''].map((t) => th(t))}</tr></thead>
+                <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Link de la bio', 'Cuenta', 'Vistas', 'Clicks', 'Clicks / vistas', 'Visitantes', ''].map((t) => th(t))}</tr></thead>
                 <tbody>
                   {visibles.map((f) => (
                     <Fragment key={f.page_id}>
                       <tr style={{ borderBottom: abierta === f.page_id ? 'none' : '1px solid var(--border)', cursor: 'pointer' }} onClick={() => setAbierta(abierta === f.page_id ? null : f.page_id)}>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{f.account_id ? nombreCuenta(f.account_id) : selCuenta('', (v) => asignar('slt_pages', f.page_id, 'page_id', v))}</td>
                         <td className="px-3 py-2.5 whitespace-nowrap">
-                          {urlSegura(f.url_publica)
-                            ? <a href={urlSegura(f.url_publica)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} data-slt-link title="Abrir el link real de esta página (se abre en una pestaña nueva)" className="underline" style={{ color: 'var(--accent)' }}>{f.slug || f.display_name || f.page_id} ↗</a>
-                            : <span>{f.slug || f.display_name || f.page_id}</span>}
-                          <span className="text-xs block" data-slt-url style={{ color: 'var(--text-muted)' }}>{urlSegura(f.url_publica) ? textoUrl(f.url_publica) : ''}{f.published === false ? (urlSegura(f.url_publica) ? ' · ' : '') + 'sin publicar' : ''}</span>
+                          {urlDe(f)
+                            ? <a href={urlDe(f)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} data-slt-link title="Abrir esta web (se abre en una pestaña nueva)" className="underline font-medium" style={{ color: 'var(--accent)' }}>{textoUrl(urlDe(f))} ↗</a>
+                            : <span className="font-medium">{f.slug || f.display_name || f.page_id}</span>}
+                          <span className="text-xs block" data-slt-url style={{ color: 'var(--text-muted)' }}>{urlDe(f) ? 'Página SLT: ' + (f.slug || f.display_name || f.page_id) : 'Dirección no detectada'}{f.published === false ? ' · sin publicar' : ''}</span>
                         </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap" data-slt-cuenta>{selCuenta(f.account_id, (v) => asignar('slt_pages', f.page_id, 'page_id', v))}</td>
                         <td className="px-3 py-2.5 tabular-nums">{n0(f.vistas)}</td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold">{n0(f.clicks)}</td>
                         <td className="px-3 py-2.5 tabular-nums">{pct(f.clicks, f.vistas)}</td>
@@ -284,10 +286,11 @@ export default function SltLinks() {
                               {!puedeAsignar && <span>(solo admin e IG manager pueden cambiarla)</span>}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 mb-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                              Link público (opcional, solo si quieres que la página sea clicable):
+                              Link de la bio (se detecta solo; escríbelo aquí solo si SLT no lo trae bien):
                               <EditorUrl key={f.page_id + '|' + (f.url_publica || '')} valor={f.url_publica || ''} puede={puedeAsignar && hayColumnaUrl} onGuardar={(v) => guardarUrl(f.page_id, v)} />
                               {!hayColumnaUrl && <span style={{ color: 'var(--danger)' }}>Falta ejecutar el SQL 165 en Supabase para poder guardarlo.</span>}
                             </div>
+                            {esAdmin && <p className="text-xs mb-3" data-slt-campos style={{ color: 'var(--text-muted)' }}>{f.raw ? <>Campos que SLT manda de esta página: {Object.keys(f.raw).join(', ')}</> : (hayColumnaRaw ? 'Aún no hay datos crudos de esta página: pulsa «Actualizar desde SLT».' : 'Falta ejecutar el SQL 166 en Supabase para guardar los datos que manda SLT.')}</p>}
                             {rango !== 'hoy' && (
                               <div style={{ height: 200 }} className="mb-4">
                                 <ResponsiveContainer width="100%" height="100%">
