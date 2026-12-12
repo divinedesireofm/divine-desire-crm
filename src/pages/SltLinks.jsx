@@ -6,6 +6,7 @@ import { actualizarEnlacesSLT, enVivoSLT } from '../lib/slt'
 import { Panel, Button, Select, PageHeader } from '../components/ui'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import { dominioCompartido, dominioDePagina } from '../lib/dominioSLT'
 
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es-ES', { maximumFractionDigits: 0 }))
 const pct = (a, b) => (b > 0 ? (a / b * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '%' : '—')
@@ -124,6 +125,7 @@ export default function SltLinks() {
     return { ...p, vistas, clicks, visitantes, serie }
   }).sort((a, b) => b.clicks - a.clicks || b.vistas - a.vistas), [paginas, diarios, rango])
 
+  const dominioComun = useMemo(() => dominioCompartido(paginas), [paginas])   // mismo dominio en todas las páginas = es el de la cuenta de SLT, no el de cada página
   const visibles = filas.filter((f) => filtro === 'todas' || !f.account_id)
   const tot = useMemo(() => {
     const vistas = filas.reduce((t, f) => t + f.vistas, 0)
@@ -208,7 +210,7 @@ export default function SltLinks() {
                     <Fragment key={f.page_id}>
                       <tr style={{ borderBottom: abierta === f.page_id ? 'none' : '1px solid var(--border)', cursor: 'pointer' }} onClick={() => setAbierta(abierta === f.page_id ? null : f.page_id)}>
                         <td className="px-3 py-2.5 whitespace-nowrap">{f.account_id ? nombreCuenta(f.account_id) : selCuenta('', (v) => asignar('slt_pages', f.page_id, 'page_id', v))}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{f.slug || f.display_name || f.page_id}<span className="text-xs block" style={{ color: 'var(--text-muted)' }}>{f.active_domain}{f.published === false ? ' · sin publicar' : ''}</span></td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{f.slug || f.display_name || f.page_id}<span className="text-xs block" style={{ color: 'var(--text-muted)' }}>{dominioDePagina(f, dominioComun)}{f.published === false ? ' · sin publicar' : ''}</span></td>
                         <td className="px-3 py-2.5 tabular-nums">{n0(f.vistas)}</td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold">{n0(f.clicks)}</td>
                         <td className="px-3 py-2.5 tabular-nums">{pct(f.clicks, f.vistas)}</td>
