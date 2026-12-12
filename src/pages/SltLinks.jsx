@@ -21,6 +21,7 @@ export default function SltLinks() {
   const { hasAnyRole } = useAuth()
   const puedeAsignar = hasAnyRole(['admin', 'ig_manager'])
   const esAdmin = hasAnyRole(['admin'])
+  const [obsoletas, setObsoletas] = useState(0)   // páginas/enlaces guardados que SLT ya no devuelve (se ocultan)
   const [crudo, setCrudo] = useState(null)       // diagnóstico: lo que SLT manda tal cual
   const [crudoBusy, setCrudoBusy] = useState(false)
   const [crudoErr, setCrudoErr] = useState('')
@@ -56,7 +57,18 @@ export default function SltLinks() {
     const fallo = [pg, lk, pd, ld, st].find((r) => r.error)
     if (fallo) setErr(/slt_/.test(fallo.error.message) ? 'Falta ejecutar la migración 84 en Supabase.' : fallo.error.message)
     else setErr('')
-    setCuentas(acc.data || []); setPaginas(pg.data || []); setEnlaces(lk.data || [])
+    // Lo que ya no existe en SLT no se enseña: cada lectura marca (synced_at) lo que SLT devuelve, así que lo que se quedó con una marca
+    // anterior a la última lectura es una página/enlace que se borró o se cambió en SLT. (La función de Supabase los borra del todo.)
+    const vigentes = (filas, grupo) => {
+      const lista = (filas || []).filter(grupo)
+      const ultima = lista.reduce((m, x) => (x.synced_at && x.synced_at > m ? x.synced_at : m), '')
+      return { ok: ultima ? lista.filter((x) => x.synced_at && x.synced_at >= ultima) : lista, ultima }
+    }
+    const pv = vigentes(pg.data, () => true)
+    const lv = vigentes(lk.data, (l) => l.tipo !== 'poplink'), pl = vigentes(lk.data, (l) => l.tipo === 'poplink')
+    const enlacesVigentes = [...lv.ok, ...pl.ok]
+    setObsoletas((pg.data || []).length - pv.ok.length + (lk.data || []).length - enlacesVigentes.length)
+    setCuentas(acc.data || []); setPaginas(pv.ok); setEnlaces(enlacesVigentes)
     setDiarios(pd.data || []); setPorLink(ld.data || []); setEstado(st.data || null)
     setLoading(false)
     return st.data || null
@@ -70,7 +82,7 @@ export default function SltLinks() {
       if (!silencioso) {
         const s = r.resumen || {}
         setMsg(r.en_cache ? 'Ya estaba al día (se actualizó hace menos de 5 minutos).'
-          : `✓ Actualizado: ${s.paginas ?? 0} páginas, ${s.enlaces ?? 0} enlaces, ${s.eventos ?? 0} clicks recientes leídos.${s.sin_asignar ? ` ${s.sin_asignar} página(s) sin cuenta asignada.` : ''}${s.avisos?.length ? ' · ' + s.avisos.join(' · ') : ''}`)
+          : `✓ Actualizado: ${s.paginas ?? 0} páginas, ${s.enlaces ?? 0} enlaces, ${s.eventos ?? 0} clicks recientes leídos.${s.sin_asignar ? ` ${s.sin_asignar} página(s) sin cuenta asignada.` : ''}${s.paginas_borradas || s.enlaces_borrados ? ` Se han borrado ${s.paginas_borradas || 0} página(s) y ${s.enlaces_borrados || 0} enlace(s) que ya no existen en SLT.` : ''}${s.avisos?.length ? ' · ' + s.avisos.join(' · ') : ''}`)
       }
     } catch (e) {
       setMsg(/Failed to send|not found|404|FunctionsFetch/i.test(e.message) ? 'No se encuentra la función «slt-links» en Supabase: hay que crearla (mira el LEEME del lote).' : e.message)
@@ -107,6 +119,8 @@ export default function SltLinks() {
     const programar = () => { if (tickRef.current) return; clearTimeout(t); t = setTimeout(() => cargar(), 1500) }
     const canal = supabase.channel('slt-enlaces')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'slt_page_daily' }, programar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'slt_pages' }, programar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'slt_links' }, programar)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'slt_link_daily' }, programar)
       .subscribe()
     return () => { clearTimeout(t); supabase.removeChannel(canal) }
@@ -200,6 +214,8 @@ export default function SltLinks() {
         </div>
       )}
 
+      {obsoletas > 0 && <p data-slt-obsoletas className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Se ocultan {obsoletas} elemento(s) antiguos que ya no existen en SLT (páginas o enlaces borrados o cambiados allí).</p>}
+
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex gap-2 flex-wrap">
           {RANGOS.map(([k, t]) => (
@@ -252,7 +268,7 @@ export default function SltLinks() {
                           {urlSegura(f.url_publica)
                             ? <a href={urlSegura(f.url_publica)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} data-slt-link title="Abrir el link real de esta página (se abre en una pestaña nueva)" className="underline" style={{ color: 'var(--accent)' }}>{f.slug || f.display_name || f.page_id} ↗</a>
                             : <span>{f.slug || f.display_name || f.page_id}</span>}
-                          <span className="text-xs block" data-slt-url style={{ color: urlSegura(f.url_publica) ? 'var(--text-muted)' : 'var(--danger)' }}>{urlSegura(f.url_publica) ? textoUrl(f.url_publica) : 'Sin link · ábrela y ponlo en «Detalle»'}{f.published === false ? ' · sin publicar' : ''}</span>
+                          <span className="text-xs block" data-slt-url style={{ color: 'var(--text-muted)' }}>{urlSegura(f.url_publica) ? textoUrl(f.url_publica) : ''}{f.published === false ? (urlSegura(f.url_publica) ? ' · ' : '') + 'sin publicar' : ''}</span>
                         </td>
                         <td className="px-3 py-2.5 tabular-nums">{n0(f.vistas)}</td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold">{n0(f.clicks)}</td>
@@ -268,7 +284,7 @@ export default function SltLinks() {
                               {!puedeAsignar && <span>(solo admin e IG manager pueden cambiarla)</span>}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 mb-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                              Link real de la página:
+                              Link público (opcional, solo si quieres que la página sea clicable):
                               <EditorUrl key={f.page_id + '|' + (f.url_publica || '')} valor={f.url_publica || ''} puede={puedeAsignar && hayColumnaUrl} onGuardar={(v) => guardarUrl(f.page_id, v)} />
                               {!hayColumnaUrl && <span style={{ color: 'var(--danger)' }}>Falta ejecutar el SQL 165 en Supabase para poder guardarlo.</span>}
                             </div>
