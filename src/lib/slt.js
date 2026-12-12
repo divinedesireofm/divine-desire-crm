@@ -18,3 +18,12 @@ export async function enVivoSLT() {
   if (!data?.ok) throw new Error(data?.error || 'No se pudo leer SLT en vivo.')
   return data
 }
+
+// Diagnóstico (solo administradores): lo que SLT manda tal cual de páginas y enlaces, sin la clave. Sirve para ver qué campo trae el link público.
+export async function datosCrudosSLT() {
+  const { data, error } = await supabase.functions.invoke('slt-links', { body: { accion: 'raw' } })
+  if (error) throw new Error(await readFunctionError(error))
+  if (!data?.ok) throw new Error(data?.error || 'No se pudieron leer los datos de SLT.')
+  if (!data.raw) throw new Error('La función «slt-links» de Supabase todavía es la versión antigua: pega el archivo nuevo (2-SUPABASE-funcion/slt-links/index.ts) y pulsa Deploy.')
+  return data.raw
+}

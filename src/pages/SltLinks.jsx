@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { actualizarEnlacesSLT, enVivoSLT } from '../lib/slt'
+import { actualizarEnlacesSLT, enVivoSLT, datosCrudosSLT } from '../lib/slt'
 import { Panel, Button, Select, PageHeader } from '../components/ui'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { etiquetaModelo } from '../lib/modelPhotos'
@@ -20,6 +20,11 @@ const desdeDe = (r) => (r === 'hoy' ? hoyISO() : sumarDias(hoyISO(), -(Number(r)
 export default function SltLinks() {
   const { hasAnyRole } = useAuth()
   const puedeAsignar = hasAnyRole(['admin', 'ig_manager'])
+  const esAdmin = hasAnyRole(['admin'])
+  const [crudo, setCrudo] = useState(null)       // diagnóstico: lo que SLT manda tal cual
+  const [crudoBusy, setCrudoBusy] = useState(false)
+  const [crudoErr, setCrudoErr] = useState('')
+  const [crudoCopiado, setCrudoCopiado] = useState(false)
   const [cuentas, setCuentas] = useState([])
   const [paginas, setPaginas] = useState([])
   const [enlaces, setEnlaces] = useState([])
@@ -157,6 +162,14 @@ export default function SltLinks() {
     await cargar()
     return ''
   }
+  async function verCrudo() {
+    setCrudoBusy(true); setCrudoErr(''); setCrudoCopiado(false)
+    try { setCrudo(await datosCrudosSLT()) } catch (e) { setCrudo(null); setCrudoErr(e.message) }
+    setCrudoBusy(false)
+  }
+  async function copiarCrudo() {
+    try { await navigator.clipboard.writeText(JSON.stringify(crudo, null, 2)); setCrudoCopiado(true) } catch { setCrudoErr('No se pudo copiar: selecciona el texto y cópialo a mano.') }
+  }
   const selCuenta = (valor, onChange) => (
     <select value={valor || ''} onChange={(e) => onChange(e.target.value)} disabled={!puedeAsignar} onClick={(e) => e.stopPropagation()}
       className="rounded px-2 py-1 text-xs max-w-[190px]" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>
@@ -172,6 +185,20 @@ export default function SltLinks() {
     <div>
       <PageHeader title="Enlaces" subtitle="Vistas y clicks de los enlaces de cada cuenta, leídos de SLT."
         action={<Button onClick={() => actualizar(true)} disabled={busy}>{busy ? 'Actualizando…' : '🔄 Actualizar desde SLT'}</Button>} />
+
+      {esAdmin && (
+        <div className="mb-4">
+          <button type="button" data-slt-crudo-boton onClick={verCrudo} disabled={crudoBusy} className="px-3 py-1.5 rounded-md text-xs" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>{crudoBusy ? 'Leyendo SLT…' : '🔍 Ver qué datos manda SLT (diagnóstico)'}</button>
+          {crudoErr && <p data-slt-crudo-error className="text-xs mt-2" style={{ color: 'var(--danger)' }}>{crudoErr}</p>}
+          {crudo && (
+            <Panel className="mt-3 p-3">
+              <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Esto es lo que SLT devuelve de tus páginas y enlaces (no incluye tu clave). Cópialo y pásaselo a Claude para que el link de cada página se rellene solo. <strong>{crudo.total_paginas}</strong> páginas · campos que trae cada página: <strong data-slt-crudo-claves>{(crudo.claves_de_cada_pagina || []).join(', ')}</strong></p>
+              <button type="button" data-slt-crudo-copiar onClick={copiarCrudo} className="px-2 py-1 rounded text-xs mb-2" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{crudoCopiado ? '✓ Copiado' : 'Copiar todo'}</button>
+              <pre data-slt-crudo-json className="text-xs overflow-auto" style={{ maxHeight: 320, background: 'var(--panel-alt)', padding: 12, borderRadius: 6 }}>{JSON.stringify(crudo, null, 2)}</pre>
+            </Panel>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex gap-2 flex-wrap">
