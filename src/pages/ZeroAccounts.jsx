@@ -14,6 +14,14 @@ const PASOS_CALENTAMIENTO = [
   { key: 'listo_para_link', label: 'Lista para añadir el link en la destacada' },
 ]
 
+// Una cuenta es «de cero» mientras lleve menos de 2 meses desde su creación (fecha de asignación/creación) o esté marcada como «Calentando»
+export const MESES_DE_CERO = 2
+export function fechaCorteDeCero(hoy = new Date()) {
+  const d = new Date(hoy); d.setMonth(d.getMonth() - MESES_DE_CERO)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const diasDesde = (fecha) => { const f = new Date(String(fecha).slice(0, 10) + 'T00:00:00'); return Math.max(0, Math.floor((Date.now() - f.getTime()) / 86400000)) }
+
 export default function ZeroAccounts({ embebido = false }) {
   const [cuentas, setCuentas] = useState([])
   const [cuentaId, setCuentaId] = useState('')
@@ -22,9 +30,15 @@ export default function ZeroAccounts({ embebido = false }) {
   const [nuevoConteo, setNuevoConteo] = useState('')
 
   async function loadCuentas() {
-    const { data } = await supabase.from('instagram_accounts').select('*, models(stage_name)').eq('status', 'calentando').eq('archivada', false).order('created_at', { ascending: false })
-    setCuentas(data || [])
-    if (data?.length && !cuentaId) setCuentaId(data[0].id)
+    const [{ data: marcadas }, { data: nuevas }] = await Promise.all([
+      supabase.from('instagram_accounts').select('*, models(stage_name)').eq('status', 'calentando').eq('archivada', false),
+      supabase.from('instagram_accounts').select('*, models(stage_name)').gte('assigned_at', fechaCorteDeCero()).eq('archivada', false),
+    ])
+    const porId = new Map(); ;[...(nuevas || []), ...(marcadas || [])].forEach((c) => porId.set(c.id, c))
+    // Las más recientes primero (por fecha de creación; las marcadas «Calentando» sin fecha, al final)
+    const data = [...porId.values()].sort((a, b) => String(b.assigned_at || '').localeCompare(String(a.assigned_at || '')) || String(a.username).localeCompare(String(b.username)))
+    setCuentas(data)
+    if (data.length && !cuentaId) setCuentaId(data[0].id)
   }
   async function loadLog(id) {
     if (!id) return
@@ -66,7 +80,7 @@ export default function ZeroAccounts({ embebido = false }) {
       <div>
         {!embebido && <PageHeader title="Cuentas de cero" subtitle="Seguimiento especial para cuentas recién creadas, en fase de calentamiento." />}
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-          No hay ninguna cuenta con estado "Calentando" ahora mismo. Cambia el estado de una cuenta a "Calentando" desde Cuentas de Instagram para que aparezca aquí.
+          No hay ninguna cuenta creada hace menos de {MESES_DE_CERO} meses ni marcada como "Calentando". Las cuentas entran aquí solas según su fecha de creación/asignación (la que pones en Cuentas de Instagram).
         </p>
       </div>
     )
@@ -76,10 +90,14 @@ export default function ZeroAccounts({ embebido = false }) {
     <div>
       {!embebido && <PageHeader title="Cuentas de cero" subtitle="Seguimiento especial para cuentas recién creadas, en fase de calentamiento." />}
 
-      <div className="mb-6 max-w-xs">
-        <Select value={cuentaId} onChange={(e) => setCuentaId(e.target.value)}>
-          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${etiquetaModelo(c.models.stage_name)})` : ''}</option>)}
+      <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }} data-cero-info>
+        {cuentas.length} {cuentas.length === 1 ? 'cuenta' : 'cuentas'} · las creadas hace menos de {MESES_DE_CERO} meses (según su fecha de creación/asignación) y las marcadas como «Calentando».
+      </p>
+      <div className="mb-6 max-w-sm">
+        <Select value={cuentaId} onChange={(e) => setCuentaId(e.target.value)} data-cero-selector>
+          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${etiquetaModelo(c.models.stage_name)})` : ''} · {c.assigned_at ? `${diasDesde(c.assigned_at)} d` : 'sin fecha'}</option>)}
         </Select>
+        {cuenta && <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }} data-cero-edad>{cuenta.assigned_at ? `Creada el ${String(cuenta.assigned_at).slice(0, 10).split('-').reverse().join('/')} · lleva ${diasDesde(cuenta.assigned_at)} días` : 'Sin fecha de creación: se muestra por estar marcada como «Calentando».'}</p>}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
