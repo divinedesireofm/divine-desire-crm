@@ -30,6 +30,7 @@ export const SECCIONES = {
     subtitulo: 'Cuentas suspendidas de forma permanente o eliminadas voluntariamente, con la fecha y el motivo.',
     singular: 'cuenta eliminada', vacio: 'Todavía no hay cuentas eliminadas. Se añaden desde «General» con el botón «Dar de baja» de cada cuenta.',
     sinAnadir: true, rehabilitar: true,
+    filtroModelo: 'modelo', filtroResp: 'asistente', // columnas por las que se puede filtrar con botones (Modelo / Responsable)
     estados: ESTADOS_ELIMINADAS, prohibidos: ['ACTIVA'], nuevo: { estado: 'ELIMINADA' }, // una cuenta eliminada nunca está «activa»
     cols: [
       { k: 'instagram_nuevo', n: 'Instagram nuevo', tipo: 'texto', principal: true, usuarioIG: true },
@@ -75,6 +76,7 @@ export const SECCIONES = {
     singular: 'cuenta propia', vacio: 'Todavía no hay cuentas propias.',
     sincroniza: true, // al asignar una modelo, la cuenta se añade (o se actualiza) en el cuadro General
     foto: true,       // foto de perfil de Instagram junto al usuario (se toma de las cuentas del General)
+    filtroModelo: 'modelo_id', filtroResp: 'responsable',
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     cols: [
       { k: 'usuario', n: 'Usuario', tipo: 'texto', principal: true, usuarioIG: true },
@@ -97,6 +99,7 @@ export const SECCIONES = {
     singular: 'cuenta de modelo', vacio: 'Todavía no hay cuentas de modelos.',
     sincroniza: true, // al asignar una modelo, la cuenta se añade (o se actualiza) en el cuadro General
     foto: true,       // foto de perfil de Instagram junto al usuario (se toma de las cuentas del General)
+    filtroModelo: 'modelo_id', filtroResp: 'responsable',
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     cols: [
       { k: 'usuario', n: 'Usuario', tipo: 'texto', principal: true, usuarioIG: true },

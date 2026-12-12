@@ -179,6 +179,8 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
   const [cargando, setCargando] = useState(true)
   const [busca, setBusca] = useState('')
   const [fEstado, setFEstado] = useState('todos')
+  const [fModelo, setFModelo] = useState('todos') // nombre de modelo | 'todos' | SIN
+  const [fResp, setFResp] = useState('todos')
   const [ordenK, setOrdenK] = useState('orden')
   const [ordenDir, setOrdenDir] = useState('asc')
   const [editId, setEditId] = useState(null)
@@ -199,6 +201,10 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
   const valorDe = (f, k) => (cols.find((c) => c.k === k)?.tipo === 'modeloSel' ? nombreModelo(f[k]) : f[k])
   const [aviso, setAviso] = useState(null)
   const colEstado = cols.find((c) => c.tipo === 'estado')?.k
+  const colModelo = cfg.filtroModelo, colResp = cfg.filtroResp
+  const SIN = '__sin__'
+  const claveModelo = (f) => String(valorDe(f, colModelo) ?? '').trim()
+  const claveResp = (f) => String(f[colResp] ?? '').trim()
 
   async function cargar() {
     setCargando(true)
@@ -207,7 +213,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     setFilas(data || [])
     setCargando(false)
   }
-  useEffect(() => { setEditId(null); setMostrarNuevo(false); setBusca(''); setFEstado('todos'); setOrdenK('orden'); setOrdenDir('asc'); setError(null); cargar() }, [cfg.tabla]) // eslint-disable-line
+  useEffect(() => { setEditId(null); setMostrarNuevo(false); setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); setOrdenK('orden'); setOrdenDir('asc'); setError(null); cargar() }, [cfg.tabla]) // eslint-disable-line
 
   useEffect(() => { if (version) cargar() }, [version]) // eslint-disable-line
 
@@ -266,10 +272,21 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     return m
   }, [filas, colEstado])
 
+  // Opciones de los filtros «Modelo» y «Responsable»: lo que realmente hay en la tabla, con su recuento
+  const opcionesDe = (clave) => {
+    const m = {}; let sin = 0
+    filas.forEach((f) => { const v = clave(f); if (v) m[v] = (m[v] || 0) + 1; else sin++ })
+    return { lista: Object.keys(m).sort((x, y) => x.localeCompare(y, 'es')).map((v) => ({ v, count: m[v] })), sin }
+  }
+  const opsModelo = useMemo(() => (colModelo ? opcionesDe(claveModelo) : null), [filas, colModelo, modelosLista]) // eslint-disable-line
+  const opsResp = useMemo(() => (colResp ? opcionesDe(claveResp) : null), [filas, colResp]) // eslint-disable-line
+
   const visibles = useMemo(() => {
     const q = busca.trim().toLowerCase()
     const lista = filas.filter((f) => {
       if (fEstado !== 'todos' && (f[colEstado] || 'SIN ESTADO') !== fEstado) return false
+      if (fModelo !== 'todos' && (fModelo === SIN ? claveModelo(f) !== '' : claveModelo(f) !== fModelo)) return false
+      if (fResp !== 'todos' && (fResp === SIN ? claveResp(f) !== '' : claveResp(f) !== fResp)) return false
       if (q && !colsTabla.some((c) => c.tipo !== 'secreto' && !es2faBloq(c) && String(valorDe(f, c.k) ?? '').toLowerCase().includes(q))) return false
       return true
     })
@@ -281,10 +298,10 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
       const c = cmp(typeof va === 'string' ? va.toLowerCase() : va, typeof vb === 'string' ? vb.toLowerCase() : vb)
       return c ? c * dir : a.orden - b.orden
     })
-  }, [filas, busca, fEstado, ordenK, ordenDir]) // eslint-disable-line
+  }, [filas, busca, fEstado, fModelo, fResp, ordenK, ordenDir, modelosLista]) // eslint-disable-line
 
   // Orden manual: solo con el orden «manual» (ascendente) y sin búsqueda ni filtro, para que la lista que se ve sea la lista completa
-  const puedeArrastrar = canEdit && ordenK === 'orden' && ordenDir === 'asc' && !busca.trim() && fEstado === 'todos' && !editId
+  const puedeArrastrar = canEdit && ordenK === 'orden' && ordenDir === 'asc' && !busca.trim() && fEstado === 'todos' && fModelo === 'todos' && fResp === 'todos' && !editId
   async function soltar(haciaId) {
     const desde = arrastrando
     setArrastrando(null); setSobre(null)
@@ -452,7 +469,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
   })
   const nCols = colsTabla.length + 1
   // Stock: la fecha y el proveedor solo se muestran en la primera fila de cada compra (las siguientes quedan en blanco)
-  const agrupar = !!cfg.agrupar && !busca.trim() && fEstado === 'todos' && ['orden', ...(cfg.agrupar || [])].includes(ordenK)
+  const agrupar = !!cfg.agrupar && !busca.trim() && fEstado === 'todos' && fModelo === 'todos' && fResp === 'todos' && ['orden', ...(cfg.agrupar || [])].includes(ordenK)
   const mismaCompra = (a, b) => !!a && !!b && cfg.agrupar.every((k) => (a[k] ?? '') === (b[k] ?? ''))
 
   return (
@@ -474,12 +491,20 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
         </Panel>
       )}
 
-      {colEstado && Object.keys(conteos).length > 0 && (
-        <div className="mb-3">
+      <div className="mb-3 space-y-2" data-filtros-botones>
+        {opsModelo && filas.length > 0 && (
+          <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
+            opciones={[{ v: 'todos', n: 'Todas', count: filas.length }, ...opsModelo.lista.map((o) => ({ v: o.v, n: etiquetaModelo(o.v), count: o.count })), ...(opsModelo.sin ? [{ v: SIN, n: 'Sin modelo', count: opsModelo.sin }] : [])]} />
+        )}
+        {colEstado && Object.keys(conteos).length > 0 && (
           <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
             opciones={[{ v: 'todos', n: 'Todos', count: filas.length }, ...Object.keys(conteos).sort().map((e) => ({ v: e, n: e, count: conteos[e], color: colorEstado(e) }))]} />
-        </div>
-      )}
+        )}
+        {opsResp && filas.length > 0 && (
+          <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}
+            opciones={[{ v: 'todos', n: 'Todos', count: filas.length }, ...opsResp.lista.map((o) => ({ v: o.v, n: o.v, count: o.count })), ...(opsResp.sin ? [{ v: SIN, n: 'Sin asignar', count: opsResp.sin }] : [])]} />
+        )}
+      </div>
       <Panel ref={panelRef} className="overflow-hidden" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
         <div className="px-4 py-3" style={{ background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}>
           <div className="flex flex-wrap items-end gap-2">
@@ -495,7 +520,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
           </div>
           <div className="flex items-center gap-2 mt-2 text-xs flex-wrap" style={{ color: 'var(--text-muted)' }}>
             <span>{visibles.length} de {filas.length}</span>
-            {(busca || fEstado !== 'todos' || ordenK !== 'orden') && <button type="button" className="underline" onClick={() => { setBusca(''); setFEstado('todos'); setOrdenK('orden'); setOrdenDir('asc') }}>Restablecer</button>}
+            {(busca || fEstado !== 'todos' || fModelo !== 'todos' || fResp !== 'todos' || ordenK !== 'orden') && <button type="button" className="underline" onClick={() => { setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); setOrdenK('orden'); setOrdenDir('asc') }}>Restablecer</button>}
           </div>
         </div>
         {aviso && <p className="px-4 py-2 text-sm flex items-center gap-3" style={{ color: aviso.tipo === 'error' ? 'var(--danger)' : 'var(--success)', background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}><span className="flex-1">{aviso.tipo === 'error' ? '⚠️ ' : '✅ '}{aviso.texto}</span><button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso">✕</button></p>}
