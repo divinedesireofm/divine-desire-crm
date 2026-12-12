@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
 import FiltroBotones from './FiltroBotones'
 import { compararAuto } from '../lib/ordenAutomatico'
+import { leerOrden, guardarOrden as recordarOrden } from '../lib/ordenGuardado'
 import CeldaCopia from './CeldaCopia'
 import QrCelda from './QrCelda'
 import ScrollSuperior from './ScrollSuperior'
@@ -182,8 +183,12 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
   const [fEstado, setFEstado] = useState('todos')
   const [fModelo, setFModelo] = useState('todos') // nombre de modelo | 'todos' | SIN
   const [fResp, setFResp] = useState('todos')
-  const [ordenK, setOrdenK] = useState('auto')   // 'auto' = activas primero y de más antigua a más reciente · 'orden' = el orden manual (arrastrar)
-  const [ordenDir, setOrdenDir] = useState('asc')
+  const ordenesValidos = (c) => ['auto', 'orden', ...(c.cols || []).map((x) => x.k)]
+  const [ordenIni] = useState(() => leerOrden(cfg.tabla, ordenesValidos(cfg)))
+  const [ordenK, setOrdenK] = useState(ordenIni.k)   // 'auto' = activas primero y de más antigua a más reciente · 'orden' = el orden manual (arrastrar). Lo que elijas se queda guardado hasta que lo cambies
+  const [ordenDir, setOrdenDir] = useState(ordenIni.dir)
+  // Solo se guarda cuando cambia el propio orden (al cambiar de apartado se carga el guardado de ese apartado, no se pisa)
+  useEffect(() => { recordarOrden(cfg.tabla, ordenK, ordenDir) }, [ordenK, ordenDir]) // eslint-disable-line
   const [editId, setEditId] = useState(null)
   const [cerrando, setCerrando] = useState(false)
   const [mostrarNuevo, setMostrarNuevo] = useState(false)
@@ -214,7 +219,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     setFilas(data || [])
     setCargando(false)
   }
-  useEffect(() => { setEditId(null); setMostrarNuevo(false); setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); setOrdenK('auto'); setOrdenDir('asc'); setError(null); cargar() }, [cfg.tabla]) // eslint-disable-line
+  useEffect(() => { setEditId(null); setMostrarNuevo(false); setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); const o = leerOrden(cfg.tabla, ordenesValidos(cfg)); setOrdenK(o.k); setOrdenDir(o.dir); setError(null); cargar() }, [cfg.tabla]) // eslint-disable-line
 
   useEffect(() => { if (version) cargar() }, [version]) // eslint-disable-line
 

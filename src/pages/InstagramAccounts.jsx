@@ -24,6 +24,7 @@ import ExportarCuentasIG from '../components/ExportarCuentasIG'
 import FotoIG from '../components/FotoIG'
 import { moverFila, guardarOrden } from '../lib/ordenManual'
 import { compararAuto } from '../lib/ordenAutomatico'
+import { leerOrden, guardarOrden as recordarOrden } from '../lib/ordenGuardado'
 import { copiarFotosIG, releerFotosIG } from '../lib/fotosIG'
 import { etiquetaModelo } from '../lib/modelPhotos'
 
@@ -99,8 +100,10 @@ export default function InstagramAccounts() {
   const [seguidores, setSeguidores] = useState({}) // account_id -> última lectura de seguidores
   const [fotos, setFotos] = useState({}) // account_id -> foto de perfil de Instagram
   const [recup, setRecup] = useState(null) // recuperación de fotos: { fase:'copiando'|'releer'|'releyendo'|'fin', ... }
-  const [ordenK, setOrdenK] = useState('auto')   // por defecto: activas primero, luego en reposo y suspendidas, de más antigua a más reciente. «manual» = el orden que pones tú arrastrando
-  const [ordenDir, setOrdenDir] = useState('asc')
+  const [ordenIni] = useState(() => leerOrden('general', ORDENABLES.map((c) => c.k)))
+  const [ordenK, setOrdenK] = useState(ordenIni.k)   // por defecto: activas primero, luego en reposo y suspendidas, de más antigua a más reciente. «manual» = el orden que pones tú arrastrando. Lo que elijas se queda guardado hasta que lo cambies
+  const [ordenDir, setOrdenDir] = useState(ordenIni.dir)
+  useEffect(() => { recordarOrden('general', ordenK, ordenDir) }, [ordenK, ordenDir])
   const [fModelo, setFModelo] = useState('todos')
   const [fEstado, setFEstado] = useState('todos')
   const [fResp, setFResp] = useState('todos')
