@@ -160,11 +160,8 @@ export default function InstagramAccounts() {
       // Lo que no tiene valor (sin modelo, sin responsable…) va siempre al final, ordenes como ordenes
       if (vacio(vp) !== vacio(vq)) return vacio(vp) ? 1 : -1
       if (!vacio(vp)) { const c = cmp(vp, vq); if (c) return c * dir }
-      // Desempate: modelo y después nombre de cuenta
-      const mp = valorDe(p, 'modelo'), mq = valorDe(q2, 'modelo')
-      if (vacio(mp) !== vacio(mq)) return vacio(mp) ? 1 : -1
-      if (!vacio(mp) && mp !== mq) return cmp(mp, mq)
-      return cmp(valorDe(p, 'cuenta'), valorDe(q2, 'cuenta'))
+      // Desempate: el orden automático (activas → en reposo → suspendidas, y de más antigua a más reciente)
+      return compararAuto({ estado: estadoDeCuenta(p), fecha: p.assigned_at || p.created_at, desempate: p.username }, { estado: estadoDeCuenta(q2), fecha: q2.assigned_at || q2.created_at, desempate: q2.username })
     })
   }, [accounts, seguidores, ordenK, ordenDir, fModelo, fEstado, fResp, busca]) // eslint-disable-line
   const hayFiltros = fModelo !== 'todos' || fEstado !== 'todos' || fResp !== 'todos' || busca.trim() !== ''

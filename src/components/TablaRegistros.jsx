@@ -303,12 +303,14 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
       return lista.sort((a, b) => compararAuto(clave(a), clave(b)))
     }
     const dir = ordenDir === 'asc' ? 1 : -1
+    // Desempate (misma modelo, mismo responsable…): el orden automático, o sea activas → en reposo → suspendidas y de más antigua a más reciente
+    const clave = (f) => ({ estado: colEstado && !cfg.ordenSoloAntiguedad ? f[colEstado] : '', fecha: (cfg.antiguedad || []).map((k) => f[k]).find(Boolean) || f.created_at, desempate: String(f.orden ?? '').padStart(9, '0') })
     return lista.sort((a, b) => {
       const va = valorDe(a, ordenK), vb = valorDe(b, ordenK)
       if (vacio(va) !== vacio(vb)) return vacio(va) ? 1 : -1
-      if (vacio(va)) return (a.orden - b.orden)
+      if (vacio(va)) return compararAuto(clave(a), clave(b))
       const c = cmp(typeof va === 'string' ? va.toLowerCase() : va, typeof vb === 'string' ? vb.toLowerCase() : vb)
-      return c ? c * dir : a.orden - b.orden
+      return c ? c * dir : compararAuto(clave(a), clave(b))
     })
   }, [filas, busca, fEstado, fModelo, fResp, ordenK, ordenDir, modelosLista]) // eslint-disable-line
 
