@@ -138,15 +138,19 @@ export default function InstagramAccounts() {
   }
   const cmp = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true }))
 
-  const visibles = useMemo(() => {
+  // ¿La cuenta pasa los filtros activos? `omitir` salta uno de los grupos: así los recuentos de cada fila de botones
+  // se calculan con los OTROS filtros ya aplicados (si eliges a Ana, los responsables solo cuentan las cuentas de Ana).
+  const coincide = (a, omitir) => {
     const q = busca.trim().toLowerCase()
-    const lista = accounts.filter((a) => {
-      if (fModelo !== 'todos' && (fModelo === 'sin' ? a.model_id : a.model_id !== fModelo)) return false
-      if (fEstado !== 'todos' && estadoDeCuenta(a) !== fEstado) return false
-      if (fResp !== 'todos' && (fResp === 'sin' ? a.assigned_to : a.assigned_to !== fResp)) return false
-      if (q && ![a.username, origenDe(a), a.email, a.models?.stage_name, a.profiles?.full_name, a.observations, a.restrictions].some((v) => String(v || '').toLowerCase().includes(q))) return false
-      return true
-    })
+    if (omitir !== 'modelo' && fModelo !== 'todos' && (fModelo === 'sin' ? a.model_id : a.model_id !== fModelo)) return false
+    if (omitir !== 'estado' && fEstado !== 'todos' && estadoDeCuenta(a) !== fEstado) return false
+    if (omitir !== 'resp' && fResp !== 'todos' && (fResp === 'sin' ? a.assigned_to : a.assigned_to !== fResp)) return false
+    if (q && ![a.username, origenDe(a), a.email, a.models?.stage_name, a.profiles?.full_name, a.observations, a.restrictions].some((v) => String(v || '').toLowerCase().includes(q))) return false
+    return true
+  }
+  const contar = (omitir, clave) => { const m = {}; let total = 0; accounts.forEach((a) => { if (!coincide(a, omitir)) return; total++; const k = clave(a); m[k] = (m[k] || 0) + 1 }); return { m, total } }
+  const visibles = useMemo(() => {
+    const lista = accounts.filter((a) => coincide(a))
     if (ordenK === 'manual') return lista.sort((p, q2) => (Number(p.orden ?? 1e15) - Number(q2.orden ?? 1e15)) || cmp(valorDe(p, 'cuenta'), valorDe(q2, 'cuenta')))
     const dir = ordenDir === 'asc' ? 1 : -1
     return lista.sort((p, q2) => {
@@ -638,14 +642,19 @@ export default function InstagramAccounts() {
           error={modalErr} trabajando={trabajando} onConfirmar={darDeBaja} onCancelar={() => setBajaDe(null)} />
       )}
 
-      <div className="mb-3 space-y-2" data-filtros-botones>
-        <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
-          opciones={[{ v: 'todos', n: 'Todas', count: accounts.length }, ...models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => ({ v: m.id, n: etiquetaModelo(m.stage_name), count: accounts.filter((a) => a.model_id === m.id).length })), { v: 'sin', n: 'Sin modelo', count: accounts.filter((a) => !a.model_id).length }]} />
-        <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
-          opciones={[{ v: 'todos', n: 'Todos', count: accounts.length }, ...ESTADOS_GENERAL.map((st) => ({ v: st, n: st, count: accounts.filter((a) => estadoDeCuenta(a) === st).length, color: colorEstado(st) }))]} />
-        <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}
-          opciones={[{ v: 'todos', n: 'Todos', count: accounts.length }, ...assistants.map((x) => ({ v: x.id, n: x.full_name, count: accounts.filter((a) => a.assigned_to === x.id).length })), { v: 'sin', n: 'Sin asignar', count: accounts.filter((a) => !a.assigned_to).length }]} />
-      </div>
+      {(() => {
+        const cM = contar('modelo', (a) => a.model_id || '_sin'), cE = contar('estado', (a) => estadoDeCuenta(a)), cR = contar('resp', (a) => a.assigned_to || '_sin')
+        return (
+          <div className="mb-3 space-y-2" data-filtros-botones>
+            <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
+              opciones={[{ v: 'todos', n: 'Todas', count: cM.total }, ...models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => ({ v: m.id, n: etiquetaModelo(m.stage_name), count: cM.m[m.id] || 0 })), { v: 'sin', n: 'Sin modelo', count: cM.m._sin || 0 }]} />
+            <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
+              opciones={[{ v: 'todos', n: 'Todos', count: cE.total }, ...ESTADOS_GENERAL.map((st) => ({ v: st, n: st, count: cE.m[st] || 0, color: colorEstado(st) }))]} />
+            <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}
+              opciones={[{ v: 'todos', n: 'Todos', count: cR.total }, ...assistants.map((x) => ({ v: x.id, n: x.full_name, count: cR.m[x.id] || 0 })), { v: 'sin', n: 'Sin asignar', count: cR.m._sin || 0 }]} />
+          </div>
+        )
+      })()}
       <Panel ref={panelRef} className="overflow-hidden" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
         {/* Filtros y orden, integrados en la propia tabla para que esta quede arriba */}
         <div className="px-4 py-3" style={{ background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}>

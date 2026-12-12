@@ -272,24 +272,31 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     return m
   }, [filas, colEstado])
 
-  // Opciones de los filtros «Modelo» y «Responsable»: lo que realmente hay en la tabla, con su recuento
-  const opcionesDe = (clave) => {
-    const m = {}; let sin = 0
-    filas.forEach((f) => { const v = clave(f); if (v) m[v] = (m[v] || 0) + 1; else sin++ })
-    return { lista: Object.keys(m).sort((x, y) => x.localeCompare(y, 'es')).map((v) => ({ v, count: m[v] })), sin }
+  // ¿La fila pasa los filtros activos? `omitir` salta un grupo para calcular los recuentos de ese grupo con los OTROS filtros aplicados
+  const coincide = (f, omitir) => {
+    if (omitir !== 'estado' && fEstado !== 'todos' && (f[colEstado] || 'SIN ESTADO') !== fEstado) return false
+    if (omitir !== 'modelo' && fModelo !== 'todos' && (fModelo === SIN ? claveModelo(f) !== '' : claveModelo(f) !== fModelo)) return false
+    if (omitir !== 'resp' && fResp !== 'todos' && (fResp === SIN ? claveResp(f) !== '' : claveResp(f) !== fResp)) return false
+    const q = busca.trim().toLowerCase()
+    if (q && !colsTabla.some((c) => c.tipo !== 'secreto' && !es2faBloq(c) && String(valorDe(f, c.k) ?? '').toLowerCase().includes(q))) return false
+    return true
   }
-  const opsModelo = useMemo(() => (colModelo ? opcionesDe(claveModelo) : null), [filas, colModelo, modelosLista]) // eslint-disable-line
-  const opsResp = useMemo(() => (colResp ? opcionesDe(claveResp) : null), [filas, colResp]) // eslint-disable-line
+  // Opciones de los botones: todas las que existen en la tabla, con el recuento de las filas que quedan según los demás filtros
+  const opcionesDe = (clave, omitir) => {
+    const todas = {}; const m = {}; let sin = 0, sinTodas = 0, total = 0
+    filas.forEach((f) => {
+      const v = clave(f); if (v) todas[v] = true; else sinTodas++
+      if (!coincide(f, omitir)) return
+      total++; if (v) m[v] = (m[v] || 0) + 1; else sin++
+    })
+    return { lista: Object.keys(todas).sort((x, y) => x.localeCompare(y, 'es')).map((v) => ({ v, count: m[v] || 0 })), sin, haySin: sinTodas > 0, total }
+  }
+  const opsModelo = colModelo ? opcionesDe(claveModelo, 'modelo') : null
+  const opsResp = colResp ? opcionesDe(claveResp, 'resp') : null
+  const conteosEstado = (() => { const m = {}; let total = 0; if (colEstado) filas.forEach((f) => { if (!coincide(f, 'estado')) return; total++; const e = f[colEstado] || 'SIN ESTADO'; m[e] = (m[e] || 0) + 1 }); return { m, total } })()
 
   const visibles = useMemo(() => {
-    const q = busca.trim().toLowerCase()
-    const lista = filas.filter((f) => {
-      if (fEstado !== 'todos' && (f[colEstado] || 'SIN ESTADO') !== fEstado) return false
-      if (fModelo !== 'todos' && (fModelo === SIN ? claveModelo(f) !== '' : claveModelo(f) !== fModelo)) return false
-      if (fResp !== 'todos' && (fResp === SIN ? claveResp(f) !== '' : claveResp(f) !== fResp)) return false
-      if (q && !colsTabla.some((c) => c.tipo !== 'secreto' && !es2faBloq(c) && String(valorDe(f, c.k) ?? '').toLowerCase().includes(q))) return false
-      return true
-    })
+    const lista = filas.filter((f) => coincide(f))
     const dir = ordenDir === 'asc' ? 1 : -1
     return lista.sort((a, b) => {
       const va = valorDe(a, ordenK), vb = valorDe(b, ordenK)
@@ -494,15 +501,15 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
       <div className="mb-3 space-y-2" data-filtros-botones>
         {opsModelo && filas.length > 0 && (
           <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
-            opciones={[{ v: 'todos', n: 'Todas', count: filas.length }, ...opsModelo.lista.map((o) => ({ v: o.v, n: etiquetaModelo(o.v), count: o.count })), ...(opsModelo.sin ? [{ v: SIN, n: 'Sin modelo', count: opsModelo.sin }] : [])]} />
+            opciones={[{ v: 'todos', n: 'Todas', count: opsModelo.total }, ...opsModelo.lista.map((o) => ({ v: o.v, n: etiquetaModelo(o.v), count: o.count })), ...(opsModelo.haySin ? [{ v: SIN, n: 'Sin modelo', count: opsModelo.sin }] : [])]} />
         )}
         {colEstado && Object.keys(conteos).length > 0 && (
           <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
-            opciones={[{ v: 'todos', n: 'Todos', count: filas.length }, ...Object.keys(conteos).sort().map((e) => ({ v: e, n: e, count: conteos[e], color: colorEstado(e) }))]} />
+            opciones={[{ v: 'todos', n: 'Todos', count: conteosEstado.total }, ...Object.keys(conteos).sort().map((e) => ({ v: e, n: e, count: conteosEstado.m[e] || 0, color: colorEstado(e) }))]} />
         )}
         {opsResp && filas.length > 0 && (
           <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}
-            opciones={[{ v: 'todos', n: 'Todos', count: filas.length }, ...opsResp.lista.map((o) => ({ v: o.v, n: o.v, count: o.count })), ...(opsResp.sin ? [{ v: SIN, n: 'Sin asignar', count: opsResp.sin }] : [])]} />
+            opciones={[{ v: 'todos', n: 'Todos', count: opsResp.total }, ...opsResp.lista.map((o) => ({ v: o.v, n: o.v, count: o.count })), ...(opsResp.haySin ? [{ v: SIN, n: 'Sin asignar', count: opsResp.sin }] : [])]} />
         )}
       </div>
       <Panel ref={panelRef} className="overflow-hidden" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
