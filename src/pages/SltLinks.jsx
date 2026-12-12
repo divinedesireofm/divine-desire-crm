@@ -6,7 +6,7 @@ import { actualizarEnlacesSLT, enVivoSLT } from '../lib/slt'
 import { Panel, Button, Select, PageHeader } from '../components/ui'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { etiquetaModelo } from '../lib/modelPhotos'
-import { dominioCompartido, dominioDePagina } from '../lib/dominioSLT'
+import { normalizarUrl, textoUrl, urlSegura } from '../lib/urlPublicaSLT'
 
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es-ES', { maximumFractionDigits: 0 }))
 const pct = (a, b) => (b > 0 ? (a / b * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + '%' : '—')
@@ -125,7 +125,8 @@ export default function SltLinks() {
     return { ...p, vistas, clicks, visitantes, serie }
   }).sort((a, b) => b.clicks - a.clicks || b.vistas - a.vistas), [paginas, diarios, rango])
 
-  const dominioComun = useMemo(() => dominioCompartido(paginas), [paginas])   // mismo dominio en todas las páginas = es el de la cuenta de SLT, no el de cada página
+  // ¿existe ya la columna url_publica? (si no, falta ejecutar el SQL 165)
+  const hayColumnaUrl = paginas.length === 0 || 'url_publica' in paginas[0]
   const visibles = filas.filter((f) => filtro === 'todas' || !f.account_id)
   const tot = useMemo(() => {
     const vistas = filas.reduce((t, f) => t + f.vistas, 0)
@@ -145,6 +146,16 @@ export default function SltLinks() {
     const { error } = await supabase.from(tabla).update({ account_id: cuenta || null }).eq(campo, id)
     if (error) { setMsg('No se pudo asignar: ' + error.message); return }
     await cargar()
+  }
+  // Guarda el link real de una página (vacío = quitarlo). Devuelve un texto de error o '' si fue bien.
+  async function guardarUrl(pageId, texto) {
+    const r = normalizarUrl(texto)
+    if (!r.ok) return r.error
+    const { data, error } = await supabase.from('slt_pages').update({ url_publica: r.url }).eq('page_id', pageId).select('page_id')
+    if (error) return /url_publica/.test(error.message) ? 'Falta ejecutar el SQL 165 en Supabase.' : 'No se pudo guardar: ' + error.message
+    if (!data || data.length === 0) return 'No se guardó: tu usuario no tiene permiso para cambiarlo (solo admin e IG manager).'
+    await cargar()
+    return ''
   }
   const selCuenta = (valor, onChange) => (
     <select value={valor || ''} onChange={(e) => onChange(e.target.value)} disabled={!puedeAsignar} onClick={(e) => e.stopPropagation()}
@@ -210,7 +221,12 @@ export default function SltLinks() {
                     <Fragment key={f.page_id}>
                       <tr style={{ borderBottom: abierta === f.page_id ? 'none' : '1px solid var(--border)', cursor: 'pointer' }} onClick={() => setAbierta(abierta === f.page_id ? null : f.page_id)}>
                         <td className="px-3 py-2.5 whitespace-nowrap">{f.account_id ? nombreCuenta(f.account_id) : selCuenta('', (v) => asignar('slt_pages', f.page_id, 'page_id', v))}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{f.slug || f.display_name || f.page_id}<span className="text-xs block" style={{ color: 'var(--text-muted)' }}>{dominioDePagina(f, dominioComun)}{f.published === false ? ' · sin publicar' : ''}</span></td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          {urlSegura(f.url_publica)
+                            ? <a href={urlSegura(f.url_publica)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} data-slt-link title="Abrir el link real de esta página (se abre en una pestaña nueva)" className="underline" style={{ color: 'var(--accent)' }}>{f.slug || f.display_name || f.page_id} ↗</a>
+                            : <span>{f.slug || f.display_name || f.page_id}</span>}
+                          <span className="text-xs block" data-slt-url style={{ color: urlSegura(f.url_publica) ? 'var(--text-muted)' : 'var(--danger)' }}>{urlSegura(f.url_publica) ? textoUrl(f.url_publica) : 'Sin link · ábrela y ponlo en «Detalle»'}{f.published === false ? ' · sin publicar' : ''}</span>
+                        </td>
                         <td className="px-3 py-2.5 tabular-nums">{n0(f.vistas)}</td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold">{n0(f.clicks)}</td>
                         <td className="px-3 py-2.5 tabular-nums">{pct(f.clicks, f.vistas)}</td>
@@ -223,6 +239,11 @@ export default function SltLinks() {
                             <div className="flex flex-wrap items-center gap-2 mb-3 text-xs" style={{ color: 'var(--text-muted)' }}>
                               Cuenta de Instagram: {selCuenta(f.account_id, (v) => asignar('slt_pages', f.page_id, 'page_id', v))}
                               {!puedeAsignar && <span>(solo admin e IG manager pueden cambiarla)</span>}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 mb-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                              Link real de la página:
+                              <EditorUrl key={f.page_id + '|' + (f.url_publica || '')} valor={f.url_publica || ''} puede={puedeAsignar && hayColumnaUrl} onGuardar={(v) => guardarUrl(f.page_id, v)} />
+                              {!hayColumnaUrl && <span style={{ color: 'var(--danger)' }}>Falta ejecutar el SQL 165 en Supabase para poder guardarlo.</span>}
                             </div>
                             {rango !== 'hoy' && (
                               <div style={{ height: 200 }} className="mb-4">
@@ -295,5 +316,27 @@ export default function SltLinks() {
         </Panel>
       )}
     </div>
+  )
+}
+
+// Caja para escribir/pegar el link real de una página. Se guarda al pulsar Enter, el botón o al salir de la caja.
+function EditorUrl({ valor, puede, onGuardar }) {
+  const [txt, setTxt] = useState(valor)
+  const [err, setErr] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  async function guardar() {
+    if (txt.trim() === valor.trim() || guardando) return
+    setGuardando(true); setErr('')
+    const e = await onGuardar(txt)
+    setGuardando(false); if (e) setErr(e)
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <input data-slt-url-input value={txt} disabled={!puede} placeholder="https://midominio.com" onChange={(e) => { setTxt(e.target.value); setErr('') }}
+        onBlur={guardar} onKeyDown={(e) => { if (e.key === 'Enter') guardar() }}
+        className="rounded px-2 py-1 text-xs" style={{ width: 280, background: 'var(--panel-alt)', border: '1px solid ' + (err ? 'var(--danger)' : 'var(--border)'), color: 'var(--text)' }} />
+      {puede && <button type="button" data-slt-url-guardar onClick={guardar} disabled={guardando || txt.trim() === valor.trim()} className="px-2 py-1 rounded text-xs" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', opacity: guardando || txt.trim() === valor.trim() ? 0.5 : 1 }}>{guardando ? 'Guardando…' : 'Guardar'}</button>}
+      {err && <span data-slt-url-error style={{ color: 'var(--danger)' }}>{err}</span>}
+    </span>
   )
 }
