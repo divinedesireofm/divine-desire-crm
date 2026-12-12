@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
 import FiltroBotones from './FiltroBotones'
+import { compararAuto } from '../lib/ordenAutomatico'
 import CeldaCopia from './CeldaCopia'
 import QrCelda from './QrCelda'
 import ScrollSuperior from './ScrollSuperior'
@@ -181,7 +182,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
   const [fEstado, setFEstado] = useState('todos')
   const [fModelo, setFModelo] = useState('todos') // nombre de modelo | 'todos' | SIN
   const [fResp, setFResp] = useState('todos')
-  const [ordenK, setOrdenK] = useState('orden')
+  const [ordenK, setOrdenK] = useState('auto')   // 'auto' = activas primero y de más antigua a más reciente · 'orden' = el orden manual (arrastrar)
   const [ordenDir, setOrdenDir] = useState('asc')
   const [editId, setEditId] = useState(null)
   const [cerrando, setCerrando] = useState(false)
@@ -213,7 +214,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     setFilas(data || [])
     setCargando(false)
   }
-  useEffect(() => { setEditId(null); setMostrarNuevo(false); setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); setOrdenK('orden'); setOrdenDir('asc'); setError(null); cargar() }, [cfg.tabla]) // eslint-disable-line
+  useEffect(() => { setEditId(null); setMostrarNuevo(false); setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); setOrdenK('auto'); setOrdenDir('asc'); setError(null); cargar() }, [cfg.tabla]) // eslint-disable-line
 
   useEffect(() => { if (version) cargar() }, [version]) // eslint-disable-line
 
@@ -297,6 +298,10 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
 
   const visibles = useMemo(() => {
     const lista = filas.filter((f) => coincide(f))
+    if (ordenK === 'auto') {
+      const clave = (f) => ({ estado: colEstado && !cfg.ordenSoloAntiguedad ? f[colEstado] : '', fecha: (cfg.antiguedad || []).map((k) => f[k]).find(Boolean) || f.created_at, desempate: String(f.orden ?? '').padStart(9, '0') })
+      return lista.sort((a, b) => compararAuto(clave(a), clave(b)))
+    }
     const dir = ordenDir === 'asc' ? 1 : -1
     return lista.sort((a, b) => {
       const va = valorDe(a, ordenK), vb = valorDe(b, ordenK)
@@ -518,16 +523,17 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
             <div className="grow basis-52"><Input placeholder="🔎 Buscar en esta tabla…" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
             <div className="w-56">
               <Select value={ordenK} onChange={(e) => { setOrdenK(e.target.value); setOrdenDir('asc') }} aria-label="Ordenar por">
+                <option value="auto">Estado y antigüedad (automático)</option>
                 <option value="orden">Orden manual (arrastrar filas)</option>
                 {colsTabla.filter((c) => c.tipo !== 'secreto' && !es2faBloq(c)).map((c) => <option key={c.k} value={c.k}>Ordenar: {c.n}</option>)}
               </Select>
             </div>
-            <button type="button" onClick={() => setOrdenDir((d) => (d === 'asc' ? 'desc' : 'asc'))} className="px-3 py-2 rounded-md text-sm whitespace-nowrap" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>{ordenDir === 'asc' ? '▲ A→Z' : '▼ Z→A'}</button>
+            {ordenK !== 'auto' && <button type="button" onClick={() => setOrdenDir((d) => (d === 'asc' ? 'desc' : 'asc'))} className="px-3 py-2 rounded-md text-sm whitespace-nowrap" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>{ordenDir === 'asc' ? '▲ A→Z' : '▼ Z→A'}</button>}
             {canEdit && !editId && !cfg.sinAnadir && <Button onClick={mostrarNuevo ? () => setMostrarNuevo(false) : nuevo}>{mostrarNuevo ? 'Cancelar' : `+ Añadir ${cfg.singular}`}</Button>}
           </div>
           <div className="flex items-center gap-2 mt-2 text-xs flex-wrap" style={{ color: 'var(--text-muted)' }}>
             <span>{visibles.length} de {filas.length}</span>
-            {(busca || fEstado !== 'todos' || fModelo !== 'todos' || fResp !== 'todos' || ordenK !== 'orden') && <button type="button" className="underline" onClick={() => { setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); setOrdenK('orden'); setOrdenDir('asc') }}>Restablecer</button>}
+            {(busca || fEstado !== 'todos' || fModelo !== 'todos' || fResp !== 'todos' || ordenK !== 'auto') && <button type="button" className="underline" onClick={() => { setBusca(''); setFEstado('todos'); setFModelo('todos'); setFResp('todos'); setOrdenK('auto'); setOrdenDir('asc') }}>Restablecer</button>}
           </div>
         </div>
         {aviso && <p className="px-4 py-2 text-sm flex items-center gap-3" style={{ color: aviso.tipo === 'error' ? 'var(--danger)' : 'var(--success)', background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}><span className="flex-1">{aviso.tipo === 'error' ? '⚠️ ' : '✅ '}{aviso.texto}</span><button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso">✕</button></p>}

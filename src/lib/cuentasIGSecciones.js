@@ -30,6 +30,8 @@ export const SECCIONES = {
     subtitulo: 'Cuentas suspendidas de forma permanente o eliminadas voluntariamente, con la fecha y el motivo.',
     singular: 'cuenta eliminada', vacio: 'Todavía no hay cuentas eliminadas. Se añaden desde «General» con el botón «Dar de baja» de cada cuenta.',
     sinAnadir: true, rehabilitar: true,
+    antiguedad: ['fecha_asignacion', 'fecha_eliminacion'], // campos de fecha para el orden automático (el primero que tenga valor)
+    ordenSoloAntiguedad: true, // aquí todos los estados son de baja: el orden automático solo mira la antigüedad
     filtroModelo: 'modelo', filtroResp: 'asistente', // columnas por las que se puede filtrar con botones (Modelo / Responsable)
     estados: ESTADOS_ELIMINADAS, prohibidos: ['ACTIVA'], nuevo: { estado: 'ELIMINADA' }, // una cuenta eliminada nunca está «activa»
     cols: [
@@ -57,6 +59,7 @@ export const SECCIONES = {
     singular: 'mail', vacio: 'Todavía no hay mails en el stock.',
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA', bloque: 'Stock' },
     agrupar: ['fecha_compra', 'proveedor'],
+    antiguedad: ['fecha_compra'],
     cols: [
       { k: 'fecha_compra', n: 'Fecha compra', tipo: 'fecha' },
       { k: 'proveedor', n: 'Proveedor', tipo: 'texto' },
@@ -76,6 +79,7 @@ export const SECCIONES = {
     singular: 'cuenta propia', vacio: 'Todavía no hay cuentas propias.',
     sincroniza: true, // al asignar una modelo, la cuenta se añade (o se actualiza) en el cuadro General
     foto: true,       // foto de perfil de Instagram junto al usuario (se toma de las cuentas del General)
+    antiguedad: ['fecha_creacion'],
     filtroModelo: 'modelo_id', filtroResp: 'responsable',
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     cols: [
@@ -99,6 +103,7 @@ export const SECCIONES = {
     singular: 'cuenta de modelo', vacio: 'Todavía no hay cuentas de modelos.',
     sincroniza: true, // al asignar una modelo, la cuenta se añade (o se actualiza) en el cuadro General
     foto: true,       // foto de perfil de Instagram junto al usuario (se toma de las cuentas del General)
+    antiguedad: ['fecha_creacion'],
     filtroModelo: 'modelo_id', filtroResp: 'responsable',
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     cols: [
@@ -121,6 +126,7 @@ export const SECCIONES = {
     singular: 'cuenta de stock', vacio: 'Todavía no hay cuentas en el stock.',
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     agrupar: ['fecha_compra', 'proveedor'],
+    antiguedad: ['fecha_compra'],
     cols: [
       { k: 'fecha_compra', n: 'Fecha compra', tipo: 'fecha' },
       { k: 'proveedor', n: 'Proveedor', tipo: 'texto' },

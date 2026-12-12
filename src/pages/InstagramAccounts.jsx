@@ -23,6 +23,7 @@ import HistorialIG from '../components/HistorialIG'
 import ExportarCuentasIG from '../components/ExportarCuentasIG'
 import FotoIG from '../components/FotoIG'
 import { moverFila, guardarOrden } from '../lib/ordenManual'
+import { compararAuto } from '../lib/ordenAutomatico'
 import { copiarFotosIG, releerFotosIG } from '../lib/fotosIG'
 import { etiquetaModelo } from '../lib/modelPhotos'
 
@@ -34,7 +35,7 @@ const COLS = [
   { k: 'asignacion', n: 'Asignación' }, { k: 'dias', n: 'Días' }, { k: 'obs', n: 'Observaciones', w: 260 },
   { k: 'restr', n: 'Restricciones', w: 260 }, { k: 'acc', n: '' },
 ]
-const ORDENABLES = [{ k: 'manual', n: 'Orden manual (arrastrar)' }, ...COLS.filter((c) => c.k !== 'acc')]
+const ORDENABLES = [{ k: 'auto', n: 'Estado y antigüedad (automático)' }, { k: 'manual', n: 'Orden manual (arrastrar)' }, ...COLS.filter((c) => c.k !== 'acc')]
 const vacio = (v) => v === null || v === undefined || v === ''
 
 
@@ -98,7 +99,7 @@ export default function InstagramAccounts() {
   const [seguidores, setSeguidores] = useState({}) // account_id -> última lectura de seguidores
   const [fotos, setFotos] = useState({}) // account_id -> foto de perfil de Instagram
   const [recup, setRecup] = useState(null) // recuperación de fotos: { fase:'copiando'|'releer'|'releyendo'|'fin', ... }
-  const [ordenK, setOrdenK] = useState('manual')   // por defecto: el orden manual que pones tú arrastrando
+  const [ordenK, setOrdenK] = useState('auto')   // por defecto: activas primero, luego en reposo y suspendidas, de más antigua a más reciente. «manual» = el orden que pones tú arrastrando
   const [ordenDir, setOrdenDir] = useState('asc')
   const [fModelo, setFModelo] = useState('todos')
   const [fEstado, setFEstado] = useState('todos')
@@ -151,6 +152,7 @@ export default function InstagramAccounts() {
   const contar = (omitir, clave) => { const m = {}; let total = 0; accounts.forEach((a) => { if (!coincide(a, omitir)) return; total++; const k = clave(a); m[k] = (m[k] || 0) + 1 }); return { m, total } }
   const visibles = useMemo(() => {
     const lista = accounts.filter((a) => coincide(a))
+    if (ordenK === 'auto') return lista.sort((p, q2) => compararAuto({ estado: estadoDeCuenta(p), fecha: p.assigned_at || p.created_at, desempate: p.username }, { estado: estadoDeCuenta(q2), fecha: q2.assigned_at || q2.created_at, desempate: q2.username }))
     if (ordenK === 'manual') return lista.sort((p, q2) => (Number(p.orden ?? 1e15) - Number(q2.orden ?? 1e15)) || cmp(valorDe(p, 'cuenta'), valorDe(q2, 'cuenta')))
     const dir = ordenDir === 'asc' ? 1 : -1
     return lista.sort((p, q2) => {
@@ -668,14 +670,14 @@ export default function InstagramAccounts() {
                   {ORDENABLES.map((c) => <option key={c.k} value={c.k}>Ordenar: {c.n}</option>)}
                 </Select>
               </div>
-              {ordenK !== 'manual' && <button type="button" onClick={() => setOrdenDir((d) => (d === 'asc' ? 'desc' : 'asc'))} title={ordenDir === 'asc' ? 'Ascendente (A→Z, menor a mayor)' : 'Descendente (Z→A, mayor a menor)'}
+              {ordenK !== 'manual' && ordenK !== 'auto' && <button type="button" onClick={() => setOrdenDir((d) => (d === 'asc' ? 'desc' : 'asc'))} title={ordenDir === 'asc' ? 'Ascendente (A→Z, menor a mayor)' : 'Descendente (Z→A, mayor a menor)'}
                 className="px-3 rounded-md text-sm whitespace-nowrap" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>{ordenDir === 'asc' ? '▲ A→Z' : '▼ Z→A'}</button>}
             </div>
           </div>
           <div className="flex items-center gap-3 mt-2 text-xs flex-wrap" style={{ color: 'var(--text-muted)' }}>
-            <span>{visibles.length} de {accounts.length} cuentas · orden: {ORDENABLES.find((c) => c.k === ordenK)?.n}{ordenK !== 'manual' ? ` (${ordenDir === 'asc' ? 'ascendente' : 'descendente'})` : ''}{puedeArrastrar ? ' · arrastra ⠿ para mover una cuenta' : ordenK === 'manual' && canDelete ? ' · quita los filtros para poder arrastrar' : ''}</span>
-            {(hayFiltros || ordenK !== 'manual' || ordenDir !== 'asc') && (
-              <button type="button" className="underline" onClick={() => { setFModelo('todos'); setFEstado('todos'); setFResp('todos'); setBusca(''); setOrdenK('manual'); setOrdenDir('asc') }}>Restablecer (orden manual)</button>
+            <span>{visibles.length} de {accounts.length} cuentas · orden: {ORDENABLES.find((c) => c.k === ordenK)?.n}{ordenK !== 'manual' && ordenK !== 'auto' ? ` (${ordenDir === 'asc' ? 'ascendente' : 'descendente'})` : ''}{puedeArrastrar ? ' · arrastra ⠿ para mover una cuenta' : ordenK === 'manual' && canDelete ? ' · quita los filtros para poder arrastrar' : ''}</span>
+            {(hayFiltros || ordenK !== 'auto' || ordenDir !== 'asc') && (
+              <button type="button" className="underline" onClick={() => { setFModelo('todos'); setFEstado('todos'); setFResp('todos'); setBusca(''); setOrdenK('auto'); setOrdenDir('asc') }}>Restablecer</button>
             )}
           </div>
         </div>
