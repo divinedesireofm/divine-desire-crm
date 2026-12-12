@@ -47,7 +47,7 @@ export default function SltLinks() {
 
   async function cargar() {
     const [acc, pg, lk, pd, ld, st] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, models(stage_name)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, bio_link, models(stage_name)').order('username'),
       supabase.from('slt_pages').select('*').order('slug'),
       supabase.from('slt_links').select('*'),
       supabase.from('slt_page_daily').select('*').gte('day', sumarDias(hoyISO(), -61)).limit(20000),
@@ -147,7 +147,7 @@ export default function SltLinks() {
   // ¿existe ya la columna url_publica? (si no, falta ejecutar el SQL 165)
   const hayColumnaUrl = paginas.length === 0 || 'url_publica' in paginas[0]
   const hayColumnaRaw = paginas.length === 0 || 'raw' in paginas[0]
-  const urls = useMemo(() => resolverUrls(paginas), [paginas])   // dirección real de cada web: la escrita a mano o la que se saca de lo que manda SLT
+  const urls = useMemo(() => resolverUrls(paginas, cuentas), [paginas, cuentas])   // link real de cada web: el escrito a mano o el «Link bio» de la cuenta asignada
   const urlDe = (f) => urls.get(f.page_id)?.url || null
   const visibles = filas.filter((f) => filtro === 'todas' || !f.account_id)
   const tot = useMemo(() => {
@@ -269,7 +269,7 @@ export default function SltLinks() {
                           {urlDe(f)
                             ? <a href={urlDe(f)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} data-slt-link title="Abrir esta web (se abre en una pestaña nueva)" className="underline font-medium" style={{ color: 'var(--accent)' }}>{textoUrl(urlDe(f))} ↗</a>
                             : <span className="font-medium">{f.slug || f.display_name || f.page_id}</span>}
-                          <span className="text-xs block" data-slt-url style={{ color: 'var(--text-muted)' }}>{urlDe(f) ? 'Página SLT: ' + (f.slug || f.display_name || f.page_id) : 'Dirección no detectada'}{f.published === false ? ' · sin publicar' : ''}</span>
+                          <span className="text-xs block" data-slt-url style={{ color: 'var(--text-muted)' }}>{urlDe(f) ? (urls.get(f.page_id)?.origen === 'cuenta' ? 'Link bio de @' + String(urls.get(f.page_id).cuenta || '').replace(/^@/, '') + ' · ' : '') + 'Página SLT: ' + (f.slug || f.display_name || f.page_id) : (f.account_id ? 'La cuenta asignada no tiene «Link bio» (ponlo en Cuentas de Instagram)' : 'Asigna una cuenta para ver su link bio')}{f.published === false ? ' · sin publicar' : ''}</span>
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap" data-slt-cuenta>{selCuenta(f.account_id, (v) => asignar('slt_pages', f.page_id, 'page_id', v))}</td>
                         <td className="px-3 py-2.5 tabular-nums">{n0(f.vistas)}</td>
@@ -286,7 +286,7 @@ export default function SltLinks() {
                               {!puedeAsignar && <span>(solo admin e IG manager pueden cambiarla)</span>}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 mb-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                              Link de la bio (se detecta solo; escríbelo aquí solo si SLT no lo trae bien):
+                              Link de la bio (sale solo del «Link bio» de la cuenta asignada; escríbelo aquí solo para sustituirlo):
                               <EditorUrl key={f.page_id + '|' + (f.url_publica || '')} valor={f.url_publica || ''} puede={puedeAsignar && hayColumnaUrl} onGuardar={(v) => guardarUrl(f.page_id, v)} />
                               {!hayColumnaUrl && <span style={{ color: 'var(--danger)' }}>Falta ejecutar el SQL 165 en Supabase para poder guardarlo.</span>}
                             </div>
