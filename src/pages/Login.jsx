@@ -19,7 +19,7 @@ export default function Login() {
     setError(null)
     setLoading(true)
     localStorage.setItem('dd-remember', recordar ? 'true' : 'false')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
     if (error) setError('Email o contraseña incorrectos.')
     else supabase.rpc('marcar_primer_acceso').then(() => {}, () => {})   // deja de verse como «pendiente» en el CRM
     setLoading(false)
@@ -28,9 +28,9 @@ export default function Login() {
   async function handleOlvidada(e) {
     e.preventDefault()
     setError(null)
-    if (!email) { setError('Escribe primero tu email arriba.'); return }
+    if (!email.trim()) { setError('Escribe primero tu email arriba.'); return }
     setLoading(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/restablecer-contrasena`,
     })
     setLoading(false)

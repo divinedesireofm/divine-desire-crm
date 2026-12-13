@@ -31,3 +31,13 @@ const remindStorage = {
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: { persistSession: true, autoRefreshToken: true, storage: remindStorage },
 })
+
+// Comprueba si un email + contraseña entran de verdad, con un cliente aparte que no guarda sesión
+// (no toca la sesión del admin). Se usa tras resetear una contraseña a mano para confirmar que quedó bien.
+export async function comprobarLogin(email, password) {
+  const memoria = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+  const c = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storage: memoria } })
+  const { error } = await c.auth.signInWithPassword({ email, password })
+  try { await c.auth.signOut({ scope: 'local' }) } catch { /* sin sesión que cerrar */ }
+  return { ok: !error, mensaje: error?.message || '' }
+}

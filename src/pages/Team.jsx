@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, Fragment } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase, comprobarLogin } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { readFunctionError } from '../lib/functions'
 import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../components/ui'
@@ -525,17 +525,28 @@ function ResetModal({ u, onClose }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [ok, setOk] = useState(false)
+  const [email, setEmail] = useState('')
+  const [verif, setVerif] = useState(null) // null = comprobando · 'ok' · { fallo } · 'sin-email'
 
   async function guardar() {
-    if (pass.length < 6) { setErr('La contraseña debe tener al menos 6 caracteres.'); return }
+    const nueva = pass.trim() // los espacios al principio o al final son casi siempre un descuido al copiar/pegar
+    if (nueva.length < 6) { setErr('La contraseña debe tener al menos 6 caracteres.'); return }
     setBusy(true); setErr('')
     const { data, error } = await supabase.functions.invoke('team-admin', {
-      body: { action: 'reset', user_id: u.id, password: pass },
+      body: { action: 'reset', user_id: u.id, password: nueva },
     })
+    if (error) { setBusy(false); setErr(await readFunctionError(error)); return }
+    if (data?.error) { setBusy(false); setErr(data.error); return }
+    setPass(nueva); setOk(true); setVerif(null)
+    // Comprobación real: entra con esa contraseña. Así se ve si quedó guardada o no, sin depender de que el trabajador lo pruebe.
+    try {
+      const r = await supabase.functions.invoke('team-admin', { body: { action: 'get_email', user_id: u.id } })
+      const mail = (r.data?.email || '').trim()
+      setEmail(mail)
+      if (!mail) setVerif('sin-email')
+      else { const c = await comprobarLogin(mail, nueva); setVerif(c.ok ? 'ok' : { fallo: c.mensaje }) }
+    } catch { setVerif('sin-email') }
     setBusy(false)
-    if (error) { setErr(await readFunctionError(error)); return }
-    if (data?.error) { setErr(data.error); return }
-    setOk(true)
   }
 
   return (
@@ -546,6 +557,14 @@ function ResetModal({ u, onClose }) {
           <p className="text-sm mb-3" style={{ color: 'var(--success)' }}>
             Contraseña actualizada ✓. Comunícasela a <strong>{u.full_name}</strong>: <strong>{pass}</strong>
           </p>
+          {verif === null && <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Comprobando que la contraseña funciona…</p>}
+          {verif === 'ok' && <p className="text-xs mb-3" style={{ color: 'var(--success)' }} data-reset-verif="ok">Comprobado ✓: con el email <strong>{email}</strong> y esa contraseña se puede entrar.</p>}
+          {verif === 'sin-email' && <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }} data-reset-verif="sin-email">No he podido comprobar el acceso (no se pudo leer su email). Pídele que pruebe a entrar.</p>}
+          {verif && typeof verif === 'object' && (
+            <p className="text-xs mb-3" style={{ color: 'var(--danger)' }} data-reset-verif="fallo">
+              ⚠ La función dijo que se guardó, pero entrar con <strong>{email}</strong> y esa contraseña NO funciona ({verif.fallo || 'credenciales no válidas'}). No se la des todavía: es un fallo del servidor, no de la persona.
+            </p>
+          )}
           <Button onClick={onClose}>Listo</Button>
         </div>
       ) : (
