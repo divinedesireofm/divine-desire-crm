@@ -409,7 +409,10 @@ function NuevoUsuarioModal({ form: f, setForm: setF, asignables, onClose, onSave
               Cuenta creada ✓. Comunícale a <strong>{f.full_name}</strong> su email y esta contraseña: <strong>{resultado.tempPassword}</strong>
             </p>
           )}
-          <Button onClick={onSaved}>Listo</Button>
+          <div className="flex gap-2 flex-wrap">
+            {resultado.modo !== 'invitacion' && resultado.tempPassword && <BotonCopiar texto={resultado.tempPassword} />}
+            <Button onClick={onSaved}>Listo</Button>
+          </div>
         </div>
       ) : (
         <>
@@ -520,6 +523,22 @@ function EditarRolesModal({ usuario, asignables, onClose, onSaved }) {
   )
 }
 
+// Botón «Copiar»: copia solo el texto indicado (sin espacios sobrantes) y avisa un momento con «Copiado ✓»
+function BotonCopiar({ texto, etiqueta = 'Copiar contraseña' }) {
+  const [hecho, setHecho] = useState(false)
+  async function copiar() {
+    const t = String(texto || '')
+    try { await navigator.clipboard.writeText(t) } catch {
+      const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'
+      document.body.appendChild(a); a.select()
+      try { document.execCommand('copy') } catch { /* sin portapapeles */ }
+      document.body.removeChild(a)
+    }
+    setHecho(true); setTimeout(() => setHecho(false), 2000)
+  }
+  return <Button type="button" variant="ghost" onClick={copiar} data-copiar-password>{hecho ? 'Copiado ✓' : '📋 ' + etiqueta}</Button>
+}
+
 function ResetModal({ u, onClose }) {
   const [pass, setPass] = useState('')
   const [err, setErr] = useState('')
@@ -565,7 +584,10 @@ function ResetModal({ u, onClose }) {
               ⚠ La función dijo que se guardó, pero entrar con <strong>{email}</strong> y esa contraseña NO funciona ({verif.fallo || 'credenciales no válidas'}). No se la des todavía: es un fallo del servidor, no de la persona.
             </p>
           )}
-          <Button onClick={onClose}>Listo</Button>
+          <div className="flex gap-2 flex-wrap">
+            <BotonCopiar texto={pass} />
+            <Button onClick={onClose}>Listo</Button>
+          </div>
         </div>
       ) : (
         <>
