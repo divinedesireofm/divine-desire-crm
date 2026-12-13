@@ -9,7 +9,7 @@ import { Panel } from './ui'
 
 const NOMBRE_TURNO = { noche: 'Mañana', 'mañana': 'Tarde', tarde: 'Noche', madrugada: 'Mañana' }
 
-// Aviso para admin y managers: chatters con turno en el horario que no han marcado entrada y/o salida
+// Aviso para admin y managers: chatters con turno en el horario que no han fichado ni una vez
 export default function AsistenciaFaltante() {
   const { hasAnyRole, puedeVer, profile } = useAuth()
   const enReportesTurno = useLocation().pathname.startsWith('/reportes-turno') // los avisos de fichajes van en Entradas y salidas, no aquí
@@ -66,7 +66,7 @@ export default function AsistenciaFaltante() {
       </button>
       {abierto && (
         <div className="mt-3 space-y-3">
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Turnos del horario de los últimos días en los que el chatter no ha marcado la entrada o la salida.</p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Turnos del horario de los últimos días en los que el chatter no ha fichado ni una sola vez (da igual la hora y si es entrada o salida).</p>
           {porChatter.map((c) => (
             <div key={c.nombre} className="text-sm">
               <p className="font-medium">{c.nombre} <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>· {c.items.length} {c.items.length === 1 ? 'aviso' : 'avisos'}</span></p>
