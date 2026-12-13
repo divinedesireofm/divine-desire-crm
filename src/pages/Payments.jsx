@@ -1147,7 +1147,9 @@ function PagosAdmin({ area = 'chatting' }) {
       </>)}
       {resumenAbierto && (() => {
         // Todo lo que queda por pagar, de todas las personas (sin depender de la cuenta seleccionada), agrupado por persona
-        const pendientes = armarFilas('todas', pagos).filter((f) => !filaPagada(f) && totalFila(f) > 0)
+        // Solo fechas pasadas o de hoy: lo que vence en el futuro no se muestra aquí
+        const hoyRes = hoyISO()
+        const pendientes = armarFilas('todas', pagos).filter((f) => f.fecha <= hoyRes && !filaPagada(f) && totalFila(f) > 0)
         const grupos = new Map()
         pendientes.forEach((f) => {
           let cuenta = null, perfilId = null
@@ -1176,7 +1178,7 @@ function PagosAdmin({ area = 'chatting' }) {
               <div className="px-4 py-3 flex items-center gap-3 flex-wrap" style={{ borderBottom: '1px solid var(--border)' }}>
                 <div>
                   <p className="text-base font-semibold">💰 Resumen de pagos pendientes</p>
-                  <p className="text-xs" style={lbl}>Lo que queda por pagar a cada persona, con su desglose y dónde pagarle.</p>
+                  <p className="text-xs" style={lbl}>Lo que queda por pagar a cada persona (fechas de hoy o anteriores), con su desglose y dónde pagarle.</p>
                 </div>
                 <div className="ml-auto text-right">
                   <p className="text-xs" style={lbl}>Total pendiente ({lista.length} {lista.length === 1 ? 'persona' : 'personas'})</p>
