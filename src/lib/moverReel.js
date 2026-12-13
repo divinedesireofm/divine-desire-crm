@@ -24,3 +24,23 @@ export function posicionInsercion(centros, y) {
   const k = centros.findIndex((c) => y < c)
   return k === -1 ? centros.length : k
 }
+
+// ---- Seguimiento de las marcas (hecho / editado / No realizado) ----
+// Esas marcas se guardan por posición (día, reel). Para que sigan al reel, al abrir una planificación cada reel recuerda
+// su posición de origen en `_o` (solo en pantalla: se quita antes de guardar). Al guardar se calcula qué posición pasa a cuál.
+export const etiquetarOrigen = (dias) => (dias || []).map((d, di) => ({ ...d, reels: (d.reels || []).map((r, ri) => ({ ...r, _o: [di, ri] })) }))
+export const quitarOrigen = (dias) => (dias || []).map((d) => ({ ...d, reels: (d.reels || []).map(({ _o, ...r }) => r) }))
+// Reels que ya existían y ahora están en otra posición: [{ d0, r0, d1, r1 }]
+export function mapaMarcas(dias) {
+  const m = []
+  ;(dias || []).forEach((d, di) => (d.reels || []).forEach((r, ri) => {
+    if (r._o && (r._o[0] !== di || r._o[1] !== ri)) m.push({ d0: r._o[0], r0: r._o[1], d1: di, r1: ri })
+  }))
+  return m
+}
+// Tras guardar `guardado`, cada reel de `actual` pasa a tener como origen la posición en la que quedó guardado
+export function reetiquetar(actual, guardado) {
+  const nuevo = new Map()
+  ;(guardado || []).forEach((d, di) => (d.reels || []).forEach((r, ri) => { if (r._o) nuevo.set(r._o.join(':'), [di, ri]) }))
+  return (actual || []).map((d) => ({ ...d, reels: (d.reels || []).map((r) => (r._o && nuevo.has(r._o.join(':')) ? { ...r, _o: nuevo.get(r._o.join(':')) } : r)) }))
+}

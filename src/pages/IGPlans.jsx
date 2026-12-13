@@ -14,7 +14,7 @@ import EjemploAdjunto from '../components/EjemploAdjunto'
 import { PALETA_MODELOS, colorAuto, esHex } from '../lib/coloresModelo'
 import ImagenesReel from '../components/ImagenesReel'
 import ScrollSuperior from '../components/ScrollSuperior'
-import { moverReel, posicionInsercion } from '../lib/moverReel'
+import { moverReel, posicionInsercion, etiquetarOrigen, quitarOrigen, mapaMarcas, reetiquetar } from '../lib/moverReel'
 import { ModelAvatar } from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
 
@@ -302,7 +302,7 @@ export default function IGPlans() {
   const [auto, setAuto] = useState({ estado: '', hora: '' }) // '' | pendiente | ok | error
   const baseRef = useRef('')
   const ocupadoRef = useRef(false)
-  const instantanea = (e) => JSON.stringify({ a: e.account_id, t: e.titulo, r: e.reglas, m: e.mostrar_resumen, p: e.responsable_id, pd: e.periodo_desde || '', ph: e.periodo_hasta || '', d: e.dias })
+  const instantanea = (e) => JSON.stringify({ a: e.account_id, t: e.titulo, r: e.reglas, m: e.mostrar_resumen, p: e.responsable_id, pd: e.periodo_desde || '', ph: e.periodo_hasta || '', d: quitarOrigen(e.dias) })
   const tieneContenido = (e) => e.dias.some((d) => d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.tematica || r.prueba || r.aire_libre || r.video || r.imagenes?.length || ejemplosDe(r).length))
   // Una planificación nueva o que ya es borrador se autoguarda; las guardadas/enviadas no (no se les cambia el estado sin querer)
   const autoguardable = (e) => !!e && !!e.account_id && (e.id ? e.estado === 'borrador' : true)
@@ -328,16 +328,35 @@ export default function IGPlans() {
     if (r.error && /editada_at/.test(r.error.message || '')) return hacer(payload)
     return r
   }
+  // Mover las marcas de hecho/editado/no realizado junto con los reels movidos (función 170 de Supabase)
+  async function sondeoMarcas(e) {
+    if (!e.id || !mapaMarcas(e.dias).length) return ''
+    const { error } = await supabase.rpc('mover_marcas_plan', { p_plan_id: e.id, p_mapa: [] })
+    if (!error) return ''
+    return /could not find|schema cache|does not exist/i.test(error.message || '') ? 'Falta ejecutar el SQL 170 en Supabase para que las marcas sigan a los reels movidos. No se ha guardado.' : 'No se pueden mover las marcas de los reels: ' + error.message + '. No se ha guardado.'
+  }
+  async function aplicarMarcas(e, id) {
+    const mapa = mapaMarcas(e.dias)
+    if (!id || !mapa.length) return ''
+    const { error } = await supabase.rpc('mover_marcas_plan', { p_plan_id: id, p_mapa: mapa })
+    if (error) return 'La planificación se guardó, pero NO se pudieron mover las marcas de hecho/editado: ' + error.message + '. Pulsa Guardar otra vez.'
+    setEd((x) => (x && x.id === id ? { ...x, dias: reetiquetar(x.dias, e.dias) } : x))
+    return ''
+  }
   async function autoGuardar(e) {
     if (ocupadoRef.current) { pendRef.current = e; return }
     ocupadoRef.current = true
+    const errMarcas = await sondeoMarcas(e)   // si hay reels movidos, comprueba antes de guardar que las marcas se podrán mover también
+    if (errMarcas) { ocupadoRef.current = false; setAuto({ estado: 'error', hora: '' }); setToast(errMarcas); setTimeout(() => setToast(''), 6000); return false }
     const payload = {
       account_id: e.account_id, titulo: e.titulo.trim() || tituloHoy(), reglas: e.reglas.trim(), mostrar_resumen: e.mostrar_resumen,
-      dias: e.dias, estado: 'borrador', responsable_id: e.responsable_id || profile?.id || null, ...perPayload(e),
+      dias: quitarOrigen(e.dias), estado: 'borrador', responsable_id: e.responsable_id || profile?.id || null, ...perPayload(e),
     }
     const { data, error } = await escribirPlan(e.id, payload)
+    if (error) { ocupadoRef.current = false; setAuto({ estado: 'error', hora: '' }); return false }
+    const errMover = await aplicarMarcas(e, data.id)
     ocupadoRef.current = false
-    if (error) { setAuto({ estado: 'error', hora: '' }); return false }
+    if (errMover) { baseRef.current = ''; setAuto({ estado: 'error', hora: '' }); setToast(errMover); setTimeout(() => setToast(''), 8000); return false }   // baseRef vacío: se reintentará con el siguiente cambio
     baseRef.current = instantanea(e)
     limpiarPendientes()
     if (pendRef.current) { // había cambios nuevos mientras se guardaba: se guardan también (ya con el id)
@@ -402,7 +421,7 @@ export default function IGPlans() {
   }
   function abrir(p) {
     setMsg(''); setErr('')
-    const abierta = { id: p.id, account_id: p.account_id, titulo: p.titulo, reglas: p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: p.estado || 'guardada', responsable_id: p.responsable_id || '', created_at: p.created_at, ...('periodo_desde' in p ? { periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '' } : {}), dias: JSON.parse(JSON.stringify(p.dias || [])) }
+    const abierta = { id: p.id, account_id: p.account_id, titulo: p.titulo, reglas: p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: p.estado || 'guardada', responsable_id: p.responsable_id || '', created_at: p.created_at, ...('periodo_desde' in p ? { periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '' } : {}), dias: etiquetarOrigen(JSON.parse(JSON.stringify(p.dias || []))) }
     baseRef.current = instantanea(abierta); setAuto({ estado: '', hora: '' })
     setEd(abierta); setReelAbierto(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -487,7 +506,6 @@ export default function IGPlans() {
   // ---- Arrastrar reels con el ratón (entre días y de orden) ----
   const [arrastre, setArrastre] = useState(null)   // { di, ri } del reel que se está arrastrando
   const [sobre, setSobre] = useState(null)         // { di, i }: dónde caería (i = posición de inserción en ese día)
-  const marcasAvisadas = useRef(null)              // id de la planificación cuyo aviso de marcas ya se aceptó
   function insercionEn(e, di) {
     const cont = e.currentTarget.querySelector('[data-reels-lista]')
     const tarjetas = cont ? [...cont.querySelectorAll(':scope > [data-reel-ed]')] : []
@@ -499,20 +517,7 @@ export default function IGPlans() {
     const i = insercionEn(e, di)
     setSobre((s) => (s && s.di === di && s.i === i ? s : { di, i }))
   }
-  // Las marcas de «hecho / editado / no realizado» se guardan por posición (día y reel), no siguen al reel:
-  // si la planificación ya tiene alguna, se avisa antes de mover.
-  async function confirmarMarcas() {
-    const id = edRef.current?.id
-    if (!id || marcasAvisadas.current === id) return true
-    let hay = false
-    for (const t of ['plan_reels_hechos', 'plan_reels_editados', 'plan_reels_no_realizados']) {
-      try { const { data } = await supabase.from(t).select('plan_id').eq('plan_id', id).limit(1); if (data?.length) hay = true } catch { /* sin permiso o sin tabla */ }
-    }
-    if (hay && !confirm('Esta planificación ya tiene reels marcados como hechos, editados o «No realizado».\n\nEsas marcas se quedan en su posición (día y número de reel) y NO se mueven con el reel. Si cambias reels de sitio, pueden quedar marcados otros distintos.\n\n¿Mover de todos modos?')) return false
-    marcasAvisadas.current = id
-    return true
-  }
-  async function soltarEn(e, di) {
+  function soltarEn(e, di) {
     if (!arrastre) return
     e.preventDefault()
     const desde = arrastre, i = insercionEn(e, di)
@@ -520,12 +525,9 @@ export default function IGPlans() {
     if (Object.values(subiendoV).some(Boolean)) { setErr('Espera a que termine la subida de archivos antes de mover reels.'); return }
     const r = moverReel(edRef.current.dias, desde, di, i)
     if (!r) return
-    if (!(await confirmarMarcas())) return
-    const r2 = moverReel(edRef.current.dias, desde, di, i)   // por si ha cambiado algo mientras se confirmaba
-    if (!r2) return
     setErr('')
-    setReelAbierto((a) => (a === `${desde.di}-${desde.ri}` ? `${r2.di}-${r2.ri}` : null))
-    setDias(() => r2.dias)
+    setReelAbierto((a) => (a === `${desde.di}-${desde.ri}` ? `${r.di}-${r.ri}` : null))
+    setDias(() => r.dias)
   }
   function quitarDia(di) {
     const d = ed.dias[di]
@@ -544,19 +546,23 @@ export default function IGPlans() {
     if (ed.periodo_desde && ed.periodo_hasta && ed.periodo_hasta < ed.periodo_desde) { setErr('La fecha final del periodo no puede ser anterior a la inicial.'); return }
     if (ocupadoRef.current) { setErr('Se está autoguardando; vuelve a pulsar en un segundo.'); return }
     setGuardando(true)
+    const errMarcas = await sondeoMarcas(ed)
+    if (errMarcas) { setGuardando(false); setErr(errMarcas); return }
     const payload = {
       account_id: ed.account_id,
       // La planificación se identifica por su fecha exacta de creación (ya no por la semana)
       titulo: ed.titulo.trim() || tituloHoy(),
-      reglas: ed.reglas.trim(), mostrar_resumen: ed.mostrar_resumen, dias: ed.dias,
+      reglas: ed.reglas.trim(), mostrar_resumen: ed.mostrar_resumen, dias: quitarOrigen(ed.dias),
       estado: destino, responsable_id: ed.responsable_id || profile?.id || null, ...perPayload(ed),
     }
     const { data, error } = await escribirPlan(ed.id, payload)
     setGuardando(false)
     if (error) { setErr(error.message.includes('does not exist') || error.message.includes('column') ? (/periodo_/.test(error.message) ? 'Falta ejecutar la migración 94 en Supabase (fechas de periodo).' : 'Falta ejecutar la migración 52b en Supabase.') : 'No se pudo guardar. Revisa que tengas acceso a esa cuenta.'); return }
+    const errMover = await aplicarMarcas(ed, data.id)
     baseRef.current = instantanea({ ...ed, titulo: data.titulo }); setAuto({ estado: '', hora: '' })
     limpiarPendientes()
     setEd((e) => ({ ...e, id: data.id, titulo: data.titulo, estado: data.estado, created_at: data.created_at }))
+    if (errMover) { setErr(errMover); cargar(); return }
     setMsg(destino === 'borrador' ? 'Guardada en Borradores. Cuando esté lista, pulsa «Enviar» en la lista para pasársela a la modelo.' : 'Guardada.')
     cargar()
   }
