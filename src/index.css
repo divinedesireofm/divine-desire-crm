@@ -126,3 +126,18 @@ main textarea, main input, main select { max-width: 100%; }
 @media (max-width: 767px) {
   .col-cuenta-fija { position: static !important; }
 }
+
+/* Casillas de fecha con el calendario bien visible (Pagos): icono dorado sobre fondo resaltado, en vez de negro sobre oscuro */
+.fechas-visibles input[type="date"] { color-scheme: dark; cursor: pointer; }
+.fechas-visibles input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 1;
+  padding: 3px;
+  margin-left: 6px;
+  border-radius: 6px;
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent);
+  filter: brightness(0) invert(78%) sepia(55%) saturate(650%) hue-rotate(2deg) brightness(100%);
+  outline: none;
+}
+.fechas-visibles input[type="date"]::-webkit-calendar-picker-indicator:hover { background-color: color-mix(in srgb, var(--accent) 35%, transparent); }

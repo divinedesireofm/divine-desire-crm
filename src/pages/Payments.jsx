@@ -623,7 +623,7 @@ function PagosAdmin({ area = 'chatting' }) {
     Object.values(grupos).forEach((g) => out.push(g))
     return out.sort((a, b) => b.fecha.localeCompare(a.fecha))
   }
-  const filasTabla = useMemo(() => armarFilas(sel, visibles), [visibles, filasMgr, cuentas, pagos, sel, tareasInfo])
+  const filasBase = useMemo(() => armarFilas(sel, visibles), [visibles, filasMgr, cuentas, pagos, sel, tareasInfo])
   const lbl = { color: 'var(--text-muted)' }
   // Total que entra en cada fila de la tabla (pago + manager + extras incluidos)
   const totalFila = (fila) => {
@@ -645,6 +645,11 @@ function PagosAdmin({ area = 'chatting' }) {
   }
   // ¿esta fila ya está cobrada? (pago marcado como Pagado, pago de manager registrado o tareas ya cobradas)
   const filaPagada = (fila) => (fila.tipo === 'tar' ? fila.lista.every((t) => t.pagado_at) : fila.tipo === 'mgr' ? !!fila.f.p : fila.p.estado === 'Pagado')
+  // Más reciente primero; dentro de una misma fecha, el pago de mayor importe arriba (a igualdad, se respeta el orden anterior)
+  const filasTabla = (() => {
+    const tot = new Map(filasBase.map((f) => [f, totalFila(f)]))
+    return [...filasBase].sort((a, b) => b.fecha.localeCompare(a.fecha) || tot.get(b) - tot.get(a))
+  })()
   // ---------- exportar todo a Excel ----------
   const [exportando, setExportando] = useState(false)
   async function exportarExcel() {
@@ -742,7 +747,7 @@ function PagosAdmin({ area = 'chatting' }) {
   }
 
   return (
-    <div>
+    <div className="fechas-visibles">
       <PageHeader
         title={IG ? 'Pagos de Instagram' : 'Pagos a chatters'}
         subtitle={IG ? 'Registro de lo pagado al personal de Instagram (asistentes y managers). Mismo sistema que en chatting: pagos, calendario, bonos, adelantos, managers y tareas.' : 'Registro de lo pagado a cada chatter. Introduces la facturación de Infloww y el pago se calcula solo con la misma fórmula del Excel.'}
