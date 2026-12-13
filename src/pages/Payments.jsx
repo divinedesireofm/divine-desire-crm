@@ -218,6 +218,14 @@ function PagosAdmin({ area = 'chatting' }) {
     const { data } = await supabase.from('pay_task_items').select('id, titulo, monto, aplicado_en, aplicado_tipo').not('aplicado_en', 'is', null)
     setTareasPrev(data || [])
   }
+  // Resumen de pagos pendientes: carga las tareas ya aplicadas (mismos datos que ve el chatter) y abre la ventana
+  async function abrirResumen() {
+    setResumenAbierto(true)
+    if (!tareasPrev) {
+      const { data } = await supabase.from('pay_task_items').select('id, titulo, monto, aplicado_en, aplicado_tipo').not('aplicado_en', 'is', null)
+      setTareasPrev(data || [])
+    }
+  }
   const [vista, setVista] = useState('pagos')   // 'pagos' | 'bonos'
   const [bonos, setBonos] = useState([])
   const [sanciones, setSanciones] = useState([])
@@ -229,6 +237,9 @@ function PagosAdmin({ area = 'chatting' }) {
   const creandoCuentas = useRef(false)
   const [qrGrande, setQrGrande] = useState(null) // { src, titulo }
   const [qrPagando, setQrPagando] = useState(false) // marcando como pagado desde el recuadro del QR
+  const [resumenAbierto, setResumenAbierto] = useState(false) // ventana «Resumen de pagos pendientes»
+  const [qrResumen, setQrResumen] = useState(null) // QR ampliado desde el resumen
+  const [copiadoRes, setCopiadoRes] = useState('')
   const [qrInfo, setQrInfo] = useState(null)   // { ok, texto } resultado de leer un QR
   const [qrPend, setQrPend] = useState(null)   // { dato, direccion } dirección EVM sin red: hay que elegir
 
@@ -751,7 +762,7 @@ function PagosAdmin({ area = 'chatting' }) {
       <PageHeader
         title={IG ? 'Pagos de Instagram' : 'Pagos a chatters'}
         subtitle={IG ? 'Registro de lo pagado al personal de Instagram (asistentes y managers). Mismo sistema que en chatting: pagos, calendario, bonos, adelantos, managers y tareas.' : 'Registro de lo pagado a cada chatter. Introduces la facturación de Infloww y el pago se calcula solo con la misma fórmula del Excel.'}
-        action={<div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button><Button onClick={() => nuevoPago()} disabled={!cuentas.length}>+ Registrar pago</Button></div>}
+        action={<div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={abrirResumen} disabled={cargando} data-resumen-abrir style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>💰 Resumen de pagos pendientes</Button><Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button><Button onClick={() => nuevoPago()} disabled={!cuentas.length}>+ Registrar pago</Button></div>}
       />
 
       {msg && <p className="text-sm mb-3" style={{ color: 'var(--danger)' }}>{msg}</p>}
@@ -1134,6 +1145,108 @@ function PagosAdmin({ area = 'chatting' }) {
         )}
       </Panel>
       </>)}
+      {resumenAbierto && (() => {
+        // Todo lo que queda por pagar, de todas las personas (sin depender de la cuenta seleccionada), agrupado por persona
+        const pendientes = armarFilas('todas', pagos).filter((f) => !filaPagada(f) && totalFila(f) > 0)
+        const grupos = new Map()
+        pendientes.forEach((f) => {
+          let cuenta = null, perfilId = null
+          if (f.tipo === 'pago') { cuenta = cuentaDe(f.p.account_id) || null; perfilId = cuenta?.profile_id || null }
+          else { perfilId = f.tipo === 'mgr' ? f.f.mg.id : f.pid; cuenta = cuentas.find((c) => c.profile_id === perfilId) || null }
+          const clave = perfilId ? 'p:' + perfilId : 'c:' + (cuenta?.id || (f.tipo === 'pago' ? f.p.account_id : '?'))
+          if (!grupos.has(clave)) {
+            const cs = perfilId ? cuentas.filter((c) => c.profile_id === perfilId) : (cuenta ? [cuenta] : [])
+            grupos.set(clave, { clave, nombre: cs[0]?.nombre || perfiles.find((x) => x.id === perfilId)?.full_name || '(sin cuenta)', cuentas: cs, filas: [], total: 0 })
+          }
+          const g = grupos.get(clave); g.filas.push(f); g.total = r2(g.total + totalFila(f))
+        })
+        const lista = [...grupos.values()].sort((a, b) => b.total - a.total)
+        const totalGeneral = r2(lista.reduce((t, g) => t + g.total, 0))
+        const propsTarjeta = (f) => {
+          if (f.tipo === 'tar') return { p: { id: 'tar-' + f.pid + f.fecha, account_id: null, fecha: f.fecha, fact_neta: 0, pct: 0, bonos: 0, adelanto: 0, penalizacion: 0, deuda: 0, estado: 'Pendiente' }, mgr: null, tareasPend: f.lista, sintetico: true }
+          if (f.tipo === 'mgr') return { p: { id: 'mgr-' + f.f.mg.id + f.f.pr.pago, account_id: null, fecha: f.f.pr.pago, fact_neta: 0, pct: 0, bonos: 0, adelanto: 0, penalizacion: 0, deuda: 0, estado: 'Pendiente' }, mgr: resumenMgr(f.f), tareasPend: [], sintetico: true }
+          const perfilId = cuentaDe(f.p.account_id)?.profile_id
+          const fm = perfilId && idsManager.has(perfilId) ? mgrDe(perfilId, f.p.fecha) : null
+          return { p: f.p, mgr: resumenMgr(fm), tareasPend: extrasDe(f.p), sintetico: false }
+        }
+        const copiar = (clave, texto) => { if (navigator.clipboard) navigator.clipboard.writeText(texto); setCopiadoRes(clave); setTimeout(() => setCopiadoRes((c) => (c === clave ? '' : c)), 1500) }
+        return (
+          <div onClick={() => setResumenAbierto(false)} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.75)' }} data-resumen-modal>
+            <div className="rounded-lg overflow-hidden flex flex-col" style={{ background: 'var(--panel)', border: '1px solid var(--border)', width: 'min(97vw, 1100px)', maxHeight: '94vh' }} onClick={(e) => e.stopPropagation()}>
+              <div className="px-4 py-3 flex items-center gap-3 flex-wrap" style={{ borderBottom: '1px solid var(--border)' }}>
+                <div>
+                  <p className="text-base font-semibold">💰 Resumen de pagos pendientes</p>
+                  <p className="text-xs" style={lbl}>Lo que queda por pagar a cada persona, con su desglose y dónde pagarle.</p>
+                </div>
+                <div className="ml-auto text-right">
+                  <p className="text-xs" style={lbl}>Total pendiente ({lista.length} {lista.length === 1 ? 'persona' : 'personas'})</p>
+                  <p className="text-lg font-semibold gold-text tabular-nums" data-resumen-total>{money(totalGeneral)}</p>
+                </div>
+                <button onClick={() => setResumenAbierto(false)} title="Cerrar" data-resumen-cerrar className="text-lg px-2" style={lbl}>✕</button>
+              </div>
+              <div className="p-4 space-y-4 overflow-y-auto">
+                {msg && <p className="text-sm" style={{ color: 'var(--danger)' }}>{msg}</p>}
+                {lista.length === 0 && <p className="text-sm" style={lbl} data-resumen-vacio>✓ No hay pagos pendientes.</p>}
+                {lista.map((g) => {
+                  const wallets = g.cuentas.flatMap((c) => WALLETS.filter(([, , dir, qr]) => c[dir] || c[qr]).map(([k, etiqueta, dir, qr]) => ({ id: c.id + k, etiqueta, direccion: c[dir], qr: c[qr] })))
+                  return (
+                    <div key={g.clave} data-resumen-persona={g.nombre} className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+                      <div className="px-3 py-2 flex items-center gap-3 flex-wrap" style={{ background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}>
+                        <p className="text-sm font-semibold">{g.nombre}</p>
+                        <span className="text-xs" style={lbl}>{g.filas.length} {g.filas.length === 1 ? 'pago pendiente' : 'pagos pendientes'}</span>
+                        <span className="ml-auto text-base font-semibold gold-text tabular-nums" data-resumen-persona-total>{money(g.total)}</span>
+                        <button type="button" disabled={qrPagando} data-resumen-pagar-persona onClick={() => pagarFilasQr(g.filas, `¿Marcar como pagado TODO lo pendiente (${money(g.total)}, ${g.filas.length} ${g.filas.length === 1 ? 'pago' : 'pagos'}) a ${g.nombre}?`)}
+                          className="rounded px-2.5 py-1 text-xs font-semibold" style={{ background: 'var(--accent)', color: '#000', opacity: qrPagando ? 0.6 : 1 }}>{qrPagando ? 'Guardando…' : '✓ Marcar todo como pagado'}</button>
+                      </div>
+                      <div className="p-3 grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+                        <div>
+                          {g.filas.map((f, i) => (
+                            <div key={i} data-resumen-fila>
+                              <TarjetaPagoChatter {...propsTarjeta(f)} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareasPrev || tareas} pagos={pagos} abiertoInicial />
+                              {g.filas.length > 1 && (
+                                <div className="-mt-1 mb-3 text-right">
+                                  <button type="button" disabled={qrPagando} data-resumen-pagar-fila onClick={() => pagarFilasQr([f], `¿Marcar como pagado ${money(totalFila(f))} a ${g.nombre} (${fmtF(f.fecha)})?`)}
+                                    className="rounded px-2.5 py-1 text-xs" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', opacity: qrPagando ? 0.6 : 1 }}>✓ Solo este pago ({fmtF(f.fecha)})</button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold mb-2">Dónde pagarle</p>
+                          {wallets.length === 0 && <p className="text-xs rounded px-2 py-1.5" style={{ color: 'var(--danger)', border: '1px solid var(--danger)' }} data-resumen-sin-metodo>⚠ No tiene ninguna dirección de cobro guardada (se añade en su cuenta, al editarla).</p>}
+                          <div className="space-y-2">
+                            {wallets.map((w) => (
+                              <div key={w.id} data-resumen-wallet className="rounded-md p-2 flex gap-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+                                {w.qr && <button type="button" onClick={() => setQrResumen({ src: w.qr, titulo: `${g.nombre} · ${w.etiqueta}`, direccion: w.direccion })} title="Ampliar QR" className="rounded shrink-0" style={{ background: '#fff', padding: 2, height: 'fit-content' }}><img src={w.qr} alt={`QR ${w.etiqueta}`} style={{ width: 72, height: 72, objectFit: 'contain', display: 'block' }} /></button>}
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-semibold">{w.etiqueta}</p>
+                                  {w.direccion ? <p className="text-xs break-all" style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>{w.direccion}</p> : <p className="text-xs" style={lbl}>Solo QR (sin dirección escrita)</p>}
+                                  {w.direccion && <button type="button" data-resumen-copiar onClick={() => copiar(w.id, w.direccion)} className="text-[11px] mt-0.5" style={{ color: 'var(--accent)' }}>{copiadoRes === w.id ? '✓ Copiada' : 'Copiar dirección'}</button>}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            {qrResumen && (
+              <div onClick={(e) => { e.stopPropagation(); setQrResumen(null) }} className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.8)' }}>
+                <div className="rounded-lg p-4 text-center" style={{ background: 'var(--panel)', border: '1px solid var(--border)', maxHeight: '94vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+                  <p className="text-sm mb-1">{qrResumen.titulo}</p>
+                  {qrResumen.direccion && <p className="text-xs mb-3 break-all" style={{ color: 'var(--text-muted)', maxWidth: 440, fontFamily: 'monospace' }}>{qrResumen.direccion}</p>}
+                  <img src={qrResumen.src} alt="QR" style={{ width: 'min(88vw, 440px)', background: '#fff', padding: 8, borderRadius: 6 }} />
+                  <div className="mt-3"><Button variant="ghost" onClick={() => setQrResumen(null)}>Cerrar</Button></div>
+                </div>
+              </div>
+            )}
+          </div>
+        )
+      })()}
       {notaAbierta && (
         <div onClick={() => setNotaAbierta(null)} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }} data-notas-modal>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-xl p-5" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>
