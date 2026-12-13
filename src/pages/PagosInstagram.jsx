@@ -185,6 +185,16 @@ function Excel() {
   const [eligiendo, setEligiendo] = useState(false)
   const [cuentasIG, setCuentasIG] = useState([]) // cuentas registradas en «Cuentas de Instagram»
   const [metodos, setMetodos] = useState([]) // formas de pago de cada persona (cada una con su QR)
+  const [resumenAbierto, setResumenAbierto] = useState(false) // ventana «Resumen de pagos pendientes»
+
+  // Marca como «Pagado» las filas indicadas (con rollback si falla)
+  async function marcarPagadas(ids) {
+    const antes = filas
+    setFilas((l) => l.map((x) => (ids.includes(x.id) ? { ...x, estado: 'Pagado' } : x)))
+    const { error } = await supabase.from('ig_pagos_filas').update({ estado: 'Pagado' }).in('id', ids)
+    if (error) { setFilas(antes); setMsg(error.message); return false }
+    setMsg(''); return true
+  }
 
   async function cargar() {
     const [a, b] = await Promise.all([
@@ -329,7 +339,7 @@ function Excel() {
   return (
     <div>
       <style>{ESTILO_SCROLL}</style>
-      <PageHeader title="Pagos Instagram" subtitle="Misma estructura que tu Excel «Contabilidad Asistentes Instagram»: una pestaña por asistente y la pestaña Views reels." action={<Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos-ig style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button>} />
+      <PageHeader title="Pagos Instagram" subtitle="Misma estructura que tu Excel «Contabilidad Asistentes Instagram»: una pestaña por asistente y la pestaña Views reels." action={<div className="flex gap-2 flex-wrap"><Button variant="ghost" onClick={() => setResumenAbierto(true)} disabled={cargando} data-ig-resumen-abrir style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>💰 Resumen de pagos pendientes</Button><Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos-ig style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button></div>} />
       {msg && <p className="text-sm mb-3 rounded px-3 py-2" style={{ background: 'color-mix(in srgb, var(--danger) 12%, transparent)', color: 'var(--danger)' }}>{msg}</p>}
       {cargando ? <p style={lbl}>Cargando…</p> : (
         <>
@@ -359,6 +369,7 @@ function Excel() {
               : <Panel className="p-6"><p style={lbl}>No hay personas todavía. Pulsa «+ Asistente» para crear la primera pestaña, o ejecuta el SQL 153 para importar tu Excel.</p></Panel>}
         </>
       )}
+      {resumenAbierto && <ResumenPendientes personas={personas} filas={filas} metodos={metodos} cuentasIG={cuentasIG} onMarcar={marcarPagadas} onCerrar={() => setResumenAbierto(false)} />}
     </div>
   )
 }
@@ -570,6 +581,141 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
         <span className="text-xs" style={lbl}>Pago por día = (pago por cuenta mensual ÷ 2) ÷ 12 · Cuantía = Σ(días × pago por día) + bonos + adelanto − penalización − deuda (siempre se restan).</span>
         {pendiente > 0 && <span className="ml-auto text-sm">Marcado «Pendiente»: <strong className="gold-text tabular-nums" data-ig-pendiente>{money(pendiente)}</strong></span>}
       </div>
+    </div>
+  )
+}
+
+// =====================================================================================
+// Resumen de pagos pendientes: por asistente, todas sus filas marcadas «Pendiente», desglosadas, con su forma de pago
+// =====================================================================================
+function ResumenPendientes({ personas, filas, metodos, cuentasIG, onMarcar, onCerrar }) {
+  const [confirmar, setConfirmar] = useState(null) // 'p:<personaId>' | 'f:<filaId>'
+  const [trabajando, setTrabajando] = useState(false)
+  const [copiado, setCopiado] = useState('')
+  const [qrGrande, setQrGrande] = useState(null)
+  const nombreCuenta = (c) => { const r = cuentasIG.find((x) => x.id === c.cuenta_id); return c.cuenta_id && r ? '@' + r.username : c.nombre ? '@' + c.nombre : 'Cuenta sin asignar' }
+  const grupos = useMemo(() => personas.map((p) => {
+    const pend = filas.filter((f) => f.persona_id === p.id && f.estado === 'Pendiente')
+      .sort((a, b) => (a.fecha_pago && b.fecha_pago ? b.fecha_pago.localeCompare(a.fecha_pago) || b.orden - a.orden : a.fecha_pago ? -1 : b.fecha_pago ? 1 : b.orden - a.orden))
+    return { p, pend, total: r2(pend.reduce((t, f) => t + cuantia(f), 0)), metodos: metodos.filter((m) => m.persona_id === p.id) }
+  }), [personas, filas, metodos])
+  const conPendiente = grupos.filter((g) => g.pend.length > 0)
+  const sinPendiente = grupos.filter((g) => g.pend.length === 0)
+  const totalGeneral = r2(conPendiente.reduce((t, g) => t + g.total, 0))
+  const fechaTxt = (f) => (f.fecha_pago ? f.fecha_pago.split('-').reverse().join('/') : 'Sin fecha')
+  const copiar = (clave, texto) => { if (navigator.clipboard) navigator.clipboard.writeText(texto); setCopiado(clave); setTimeout(() => setCopiado((c) => (c === clave ? '' : c)), 1500) }
+  async function pagar(ids) { setTrabajando(true); await onMarcar(ids); setTrabajando(false); setConfirmar(null) }
+  const fila2 = (etq, v, extra) => (
+    <div className="flex items-baseline justify-between py-1" style={{ borderTop: '1px solid var(--border)' }}>
+      <span className="text-xs">{etq}{extra && <span className="ml-2" style={lbl}>{extra}</span>}</span>
+      <span className="tabular-nums text-xs" style={{ color: v < 0 ? 'var(--danger)' : 'var(--text)' }}>{money(v)}</span>
+    </div>
+  )
+  return (
+    <div onClick={onCerrar} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.75)' }} data-ig-resumen-modal>
+      <div className="rounded-lg overflow-hidden flex flex-col" style={{ background: 'var(--panel)', border: '1px solid var(--border)', width: 'min(96vw, 980px)', maxHeight: '94vh' }} onClick={(e) => e.stopPropagation()}>
+        <div className="px-4 py-3 flex items-center gap-3 flex-wrap" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div>
+            <p className="text-base font-semibold">💰 Resumen de pagos pendientes</p>
+            <p className="text-xs" style={lbl}>Filas marcadas «Pendiente» de cada asistente, con su desglose y dónde pagarle.</p>
+          </div>
+          <div className="ml-auto text-right">
+            <p className="text-xs" style={lbl}>Total pendiente ({conPendiente.length} {conPendiente.length === 1 ? 'asistente' : 'asistentes'})</p>
+            <p className="text-lg font-semibold gold-text tabular-nums" data-ig-resumen-total>{money(totalGeneral)}</p>
+          </div>
+          <button onClick={onCerrar} title="Cerrar" data-ig-resumen-cerrar className="text-lg px-2" style={{ color: 'var(--text-muted)' }}>✕</button>
+        </div>
+        <div className="p-4 space-y-4 overflow-y-auto">
+          {conPendiente.length === 0 && <p className="text-sm" style={lbl} data-ig-resumen-vacio>No hay pagos pendientes: ninguna fila está marcada como «Pendiente».</p>}
+          {conPendiente.map(({ p, pend, total, metodos: ms }) => {
+            const color = p.color || PALETA[Math.max(0, personas.indexOf(p)) % PALETA.length]
+            const claveP = 'p:' + p.id
+            return (
+              <div key={p.id} data-ig-resumen-persona={p.nombre} className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+                <div className="px-3 py-2 flex items-center gap-3 flex-wrap" style={{ background: color, color: textoSobre(color) }}>
+                  <p className="text-sm font-semibold">{p.nombre}</p>
+                  <span className="text-xs opacity-90">{pend.length} {pend.length === 1 ? 'pago pendiente' : 'pagos pendientes'}</span>
+                  <span className="ml-auto text-base font-semibold tabular-nums" data-ig-resumen-persona-total>{money(total)}</span>
+                  {confirmar === claveP ? (
+                    <span className="flex items-center gap-1.5">
+                      <span className="text-xs">¿Has pagado {money(total)} a {p.nombre}?</span>
+                      <button disabled={trabajando} onClick={() => pagar(pend.map((f) => f.id))} data-ig-resumen-confirmar className="rounded px-2 py-1 text-xs font-semibold" style={{ background: 'var(--panel)', color: 'var(--success)' }}>{trabajando ? '…' : 'Sí, marcar pagado'}</button>
+                      <button disabled={trabajando} onClick={() => setConfirmar(null)} className="rounded px-2 py-1 text-xs" style={{ background: 'var(--panel)', color: 'var(--text)' }}>No</button>
+                    </span>
+                  ) : (
+                    <button onClick={() => setConfirmar(claveP)} data-ig-resumen-pagar-persona className="rounded px-2.5 py-1 text-xs font-semibold" style={{ background: 'var(--panel)', color: 'var(--success)' }}>✓ Marcar todo como pagado</button>
+                  )}
+                </div>
+                <div className="p-3 grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+                  <div className="space-y-3">
+                    {pend.map((f) => {
+                      const cs = normCuentas(f.cuentas).filter((c) => c.cuenta_id || c.nombre || c.dias != null)
+                      const k = pagoPorDia(f)
+                      const dias = cs.reduce((t, c) => t + (Number(c.dias) || 0), 0)
+                      const claveF = 'f:' + f.id
+                      return (
+                        <div key={f.id} data-ig-resumen-fila className="rounded-md p-2.5" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-xs font-semibold">Fecha de pago {fechaTxt(f)}</span>
+                            <span className="ml-auto text-sm font-semibold gold-text tabular-nums" data-ig-resumen-fila-total>{money(cuantia(f))}</span>
+                          </div>
+                          <p className="text-[11px] mb-1" style={lbl}>Pago por cuenta mensual {money(Number(f.pago_cuenta) || 0)} → por día {money(k)}</p>
+                          {cs.length === 0 && <p className="text-xs" style={lbl}>Esta fila no tiene cuentas.</p>}
+                          {cs.map((c, i) => <div key={i}>{fila2(nombreCuenta(c), r2((Number(c.dias) || 0) * k), `${Number(c.dias) || 0} días × ${money(k)}`)}</div>)}
+                          {cs.length > 1 && fila2('Subtotal por cuentas', r2(dias * k), `${dias} días`)}
+                          {Number(f.bonos) ? fila2('Bonos', Number(f.bonos)) : null}
+                          {Number(f.adelanto) ? fila2('Adelanto', Number(f.adelanto)) : null}
+                          {Number(f.penalizacion) ? fila2('Penalización', -Math.abs(Number(f.penalizacion))) : null}
+                          {Number(f.deuda) ? fila2('Deuda', -Math.abs(Number(f.deuda))) : null}
+                          {f.notas && <p className="text-[11px] mt-1" style={lbl}>Notas: {f.notas}</p>}
+                          {pend.length > 1 && (
+                            <div className="mt-2 text-right">
+                              {confirmar === claveF ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="text-xs">¿Marcar este pago como pagado?</span>
+                                  <button disabled={trabajando} onClick={() => pagar([f.id])} data-ig-resumen-confirmar className="rounded px-2 py-1 text-xs font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--success)' }}>{trabajando ? '…' : 'Sí'}</button>
+                                  <button disabled={trabajando} onClick={() => setConfirmar(null)} className="rounded px-2 py-1 text-xs" style={{ color: 'var(--text-muted)' }}>No</button>
+                                </span>
+                              ) : <button onClick={() => setConfirmar(claveF)} data-ig-resumen-pagar-fila className="rounded px-2 py-1 text-[11px]" style={{ background: 'var(--accent-soft)', color: 'var(--success)' }}>✓ Solo este pago</button>}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold mb-2">Dónde pagarle</p>
+                    {ms.length === 0 && <p className="text-xs rounded px-2 py-1.5" style={{ color: 'var(--danger)', border: '1px solid var(--danger)' }} data-ig-resumen-sin-metodo>⚠ Esta persona no tiene ninguna forma de pago registrada (se añade en su pestaña, en «Formas de pago»).</p>}
+                    <div className="space-y-2">
+                      {ms.map((m) => (
+                        <div key={m.id} data-ig-resumen-metodo className="rounded-md p-2 flex gap-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+                          {m.qr && <button onClick={() => setQrGrande({ m, p })} title="Ampliar QR" className="rounded shrink-0" style={{ background: '#fff', padding: 2, height: 'fit-content' }}><img src={m.qr} alt="QR" style={{ width: 64, height: 64, objectFit: 'contain' }} /></button>}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold">{m.nombre || 'Forma de pago'}</p>
+                            {m.direccion ? <p className="text-xs break-all" style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>{m.direccion}</p> : <p className="text-xs" style={lbl}>Sin dirección escrita{m.qr ? ' (solo QR)' : ''}</p>}
+                            {m.direccion && <button onClick={() => copiar('m' + m.id, m.direccion)} data-ig-resumen-copiar className="text-[11px] mt-0.5" style={{ color: 'var(--accent)' }}>{copiado === 'm' + m.id ? '✓ Copiada' : 'Copiar dirección'}</button>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          {sinPendiente.length > 0 && conPendiente.length > 0 && <p className="text-xs" style={lbl}>Sin pagos pendientes: {sinPendiente.map((g) => g.p.nombre).join(', ')}.</p>}
+        </div>
+      </div>
+      {qrGrande && (
+        <div onClick={(e) => { e.stopPropagation(); setQrGrande(null) }} className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.8)' }}>
+          <div className="rounded-lg p-4 text-center" style={{ background: 'var(--panel)', border: '1px solid var(--border)', maxHeight: '94vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+            <p className="text-sm mb-1">{qrGrande.p.nombre} · {qrGrande.m.nombre || 'Forma de pago'}</p>
+            {qrGrande.m.direccion && <p className="text-xs mb-3 break-all" style={{ color: 'var(--text-muted)', maxWidth: 440, fontFamily: 'monospace' }}>{qrGrande.m.direccion}</p>}
+            <img src={qrGrande.m.qr} alt="QR" style={{ width: 'min(88vw, 440px)', background: '#fff', padding: 8, borderRadius: 6 }} />
+            <div className="mt-3"><Button variant="ghost" onClick={() => setQrGrande(null)}>Cerrar</Button></div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
