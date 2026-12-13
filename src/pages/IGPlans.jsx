@@ -14,6 +14,7 @@ import EjemploAdjunto from '../components/EjemploAdjunto'
 import { PALETA_MODELOS, colorAuto, esHex } from '../lib/coloresModelo'
 import ImagenesReel from '../components/ImagenesReel'
 import ScrollSuperior from '../components/ScrollSuperior'
+import { moverReel, posicionInsercion } from '../lib/moverReel'
 import { ModelAvatar } from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
 
@@ -482,6 +483,50 @@ export default function IGPlans() {
   }
   const ejemploProps = (di, ri, r, clave, etiqueta) => ({ clave, etiqueta, adjunto: r[clave], editable: true, subiendo: subiendoV[`${di}-${ri}-${clave}`] || false, onSubir: (f) => subirEjemploReel(di, ri, clave, f), onQuitar: () => quitarEjemploReel(di, ri, clave) })
   const addDia = () => setDias((ds) => [...ds, { reels: [reelVacio(0), reelVacio(1)] }])
+
+  // ---- Arrastrar reels con el ratón (entre días y de orden) ----
+  const [arrastre, setArrastre] = useState(null)   // { di, ri } del reel que se está arrastrando
+  const [sobre, setSobre] = useState(null)         // { di, i }: dónde caería (i = posición de inserción en ese día)
+  const marcasAvisadas = useRef(null)              // id de la planificación cuyo aviso de marcas ya se aceptó
+  function insercionEn(e, di) {
+    const cont = e.currentTarget.querySelector('[data-reels-lista]')
+    const tarjetas = cont ? [...cont.querySelectorAll(':scope > [data-reel-ed]')] : []
+    return posicionInsercion(tarjetas.map((t) => { const r = t.getBoundingClientRect(); return r.top + r.height / 2 }), e.clientY)
+  }
+  function sobreDia(e, di) {
+    if (!arrastre) return
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move'
+    const i = insercionEn(e, di)
+    setSobre((s) => (s && s.di === di && s.i === i ? s : { di, i }))
+  }
+  // Las marcas de «hecho / editado / no realizado» se guardan por posición (día y reel), no siguen al reel:
+  // si la planificación ya tiene alguna, se avisa antes de mover.
+  async function confirmarMarcas() {
+    const id = edRef.current?.id
+    if (!id || marcasAvisadas.current === id) return true
+    let hay = false
+    for (const t of ['plan_reels_hechos', 'plan_reels_editados', 'plan_reels_no_realizados']) {
+      try { const { data } = await supabase.from(t).select('plan_id').eq('plan_id', id).limit(1); if (data?.length) hay = true } catch { /* sin permiso o sin tabla */ }
+    }
+    if (hay && !confirm('Esta planificación ya tiene reels marcados como hechos, editados o «No realizado».\n\nEsas marcas se quedan en su posición (día y número de reel) y NO se mueven con el reel. Si cambias reels de sitio, pueden quedar marcados otros distintos.\n\n¿Mover de todos modos?')) return false
+    marcasAvisadas.current = id
+    return true
+  }
+  async function soltarEn(e, di) {
+    if (!arrastre) return
+    e.preventDefault()
+    const desde = arrastre, i = insercionEn(e, di)
+    setArrastre(null); setSobre(null)
+    if (Object.values(subiendoV).some(Boolean)) { setErr('Espera a que termine la subida de archivos antes de mover reels.'); return }
+    const r = moverReel(edRef.current.dias, desde, di, i)
+    if (!r) return
+    if (!(await confirmarMarcas())) return
+    const r2 = moverReel(edRef.current.dias, desde, di, i)   // por si ha cambiado algo mientras se confirmaba
+    if (!r2) return
+    setErr('')
+    setReelAbierto((a) => (a === `${desde.di}-${desde.ri}` ? `${r2.di}-${r2.ri}` : null))
+    setDias(() => r2.dias)
+  }
   function quitarDia(di) {
     const d = ed.dias[di]
     if (d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.video || r.imagenes?.length || ejemplosDe(r).length) && !confirm(`El día ${di + 1} tiene contenido${videosDe([d]).length ? ' y videos (se borrarán al guardar)' : ''}. ¿Quitarlo?`)) return
@@ -802,7 +847,8 @@ export default function IGPlans() {
             </Panel>
 
             {ed.dias.map((d, di) => (
-              <Panel key={di} className="p-4 mb-3">
+              <Panel key={di} className="p-4 mb-3" data-dia-ed={di} onDragOver={(e) => sobreDia(e, di)} onDrop={(e) => soltarEn(e, di)}
+                style={arrastre && sobre?.di === di ? { outline: '2px dashed var(--accent)', outlineOffset: -2 } : undefined}>
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-sm font-medium">DÍA {di + 1} <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>· {plural(d.reels.length, 'reel', 'reels')}</span></p>
                   <div className="flex gap-3 text-xs">
@@ -810,13 +856,20 @@ export default function IGPlans() {
                     <button onClick={() => quitarDia(di)} className="hover:underline" style={{ color: 'var(--danger)' }}>Quitar día</button>
                   </div>
                 </div>
-                <div className="space-y-3">
+                <div className="space-y-3" data-reels-lista>
                   {d.reels.map((r, ri) => {
                     const claveR = `${di}-${ri}`; const compacto = vistaEd === 'compacta'; const abierto = !compacto || reelAbierto === claveR
                     const vacio = !(r.link || r.idea || r.gancho || r.texto || r.edicion)
                     const nAdj = ejemplosDe(r).length + (r.video?.path ? 1 : 0) + (r.imagenes?.length || 0)
                     return (
-                    <div key={ri} className="p-3 rounded-md" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-reel-ed={claveR}>
+                    <Fragment key={ri}>
+                    {arrastre && sobre?.di === di && sobre.i === ri && <div className="h-1 rounded-full" style={{ background: 'var(--accent)' }} data-reel-destino />}
+                    <div className="p-3 rounded-md flex gap-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', opacity: arrastre && arrastre.di === di && arrastre.ri === ri ? 0.4 : 1 }} data-reel-ed={claveR}>
+                      <span draggable title="Arrastra para mover este reel a otro sitio o a otro día" aria-label="Mover reel" data-reel-asa={claveR}
+                        onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', claveR) } catch { /* navegador sin datos */ } const c = e.currentTarget.closest('[data-reel-ed]'); if (c) e.dataTransfer.setDragImage(c, 24, 16); setArrastre({ di, ri }) }}
+                        onDragEnd={() => { setArrastre(null); setSobre(null) }}
+                        className="shrink-0 self-stretch flex items-center justify-center select-none rounded" style={{ cursor: 'grab', width: 22, color: 'var(--text-muted)', background: 'var(--panel)', border: '1px solid var(--border)', fontSize: 16 }}>⠿</span>
+                      <div className="flex-1 min-w-0">
                       {compacto && (
                         <button type="button" onClick={() => setReelAbierto(abierto ? null : claveR)} aria-expanded={abierto} data-reel-cab={claveR} className="w-full flex items-center gap-2 text-left text-sm">
                           <span className="text-xs" style={{ color: 'var(--accent)' }}>{abierto ? '▾' : '▸'}</span>
@@ -870,9 +923,13 @@ export default function IGPlans() {
                         <button onClick={() => quitarReel(di, ri)} className="text-xs hover:underline mt-2" style={{ color: 'var(--danger)' }}>Quitar este reel</button>
                       )}
                       </div>)}
+                      </div>
                     </div>
+                    </Fragment>
                     )
                   })}
+                  {arrastre && sobre?.di === di && sobre.i >= d.reels.length && d.reels.length > 0 && <div className="h-1 rounded-full" style={{ background: 'var(--accent)' }} data-reel-destino />}
+                  {arrastre && d.reels.length === 0 && <div className="p-3 rounded-md text-xs text-center" style={{ border: '2px dashed var(--accent)', color: 'var(--accent)' }} data-reel-destino>Suelta aquí para poner el reel en este día</div>}
                   {d.reels.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Día sin reels. Añade uno.</p>}
                 </div>
               </Panel>
