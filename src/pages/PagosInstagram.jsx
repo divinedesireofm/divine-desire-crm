@@ -5,6 +5,7 @@ import { Panel, Button, PageHeader } from '../components/ui'
 import { getProfilesByRoles } from '../lib/roles'
 import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
 import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
+import { multiplicadorDe, mediaDe, leerPeriodo, etiquetaPeriodo, proponerPeriodo, UMBRAL_MULTIPLICADOR } from '../lib/viewsReels'
 
 // Pagos Instagram con la estructura de tu Excel «Contabilidad Asistentes Instagram»:
 //  · una pestaña por asistente (filas quincenales: días por cuenta, pago por día, bonos, adelanto, penalización, deuda, estado…)
@@ -28,6 +29,8 @@ const ESTILO_SCROLL = `.ig-scroll{scrollbar-width:auto;scrollbar-color:var(--tex
 .ig-scroll::-webkit-scrollbar-track{background:var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar-thumb{background:var(--text-muted);border-radius:8px;border:3px solid var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar-corner{background:var(--panel-alt)}`
+const MSG_MEDIA = 'Falta ejecutar el SQL 168 en Supabase (columna «media_anterior» de las quincenas de Views reels).'
+const fmtMedia = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }))
 const MSG_TABLAS = 'Faltan tablas o columnas de Pagos Instagram: ejecuta en Supabase los SQL 152, 155 y 156 (y después, si quieres tus datos, el 153).'
 
 // Como en Excel: se puede escribir un número o una suma («75+15», «=32+12+12»). Devuelve número, null (vacío) o undefined (no válido)
@@ -296,12 +299,12 @@ function Excel() {
       const filasV = [], filasVR = []
       bl.forEach((b) => pe.filter((x) => x.bloque_id === b.id).forEach((x) => {
         const rs = re.filter((r) => r.periodo_id === x.id).sort((a, c) => a.n - c.n)
-        rs.forEach((r) => filasV.push([nombreBloque(b), x.etiqueta || '', r.n, r.visitas == null || r.visitas === '' ? '' : Number(r.visitas), r.multiplicador || '', r.cuantia == null || r.cuantia === '' ? '' : Number(r.cuantia)]))
+        rs.forEach((r) => filasV.push([nombreBloque(b), x.etiqueta || '', r.n, r.visitas == null || r.visitas === '' ? '' : Number(r.visitas), (Number(x.media_anterior) > 0 ? multiplicadorDe(r.visitas, x.media_anterior).texto : r.multiplicador) || '', r.cuantia == null || r.cuantia === '' ? '' : Number(r.cuantia), Number(x.media_anterior) > 0 ? Number(x.media_anterior) : '']))
         const totalVis = rs.reduce((t, r) => t + (Number(r.visitas) || 0), 0)
         filasVR.push([nombreBloque(b), x.etiqueta || '', totalVis, rs.length, rs.length ? Math.round(totalVis / rs.length) : 0, r2(rs.reduce((t, r) => t + (Number(r.cuantia) || 0), 0))])
       }))
       if (filasVR.length) hojas.push({ nombre: 'Views resumen', color: '4A86E8', total: [2, 3, 5], columnas: [{ n: 'Cuenta', ancho: 24 }, { n: 'Quincena', ancho: 26 }, { n: 'Total visitas', fmt: 'int', ancho: 14 }, { n: 'Cantidad reels', fmt: 'int', ancho: 14 }, { n: 'Promedio por reel', fmt: 'int', ancho: 16 }, { n: 'Total bonos', fmt: 'money' }], filas: filasVR })
-      if (filasV.length) hojas.push({ nombre: 'Views reels', color: '4A86E8', columnas: [{ n: 'Cuenta', ancho: 24 }, { n: 'Quincena', ancho: 26 }, { n: 'Reel', fmt: 'int', ancho: 8 }, { n: 'Visitas', fmt: 'int', ancho: 12 }, { n: 'Bonif. multiplicador', ancho: 20 }, { n: 'Cuantía', fmt: 'money' }], filas: filasV })
+      if (filasV.length) hojas.push({ nombre: 'Views reels', color: '4A86E8', columnas: [{ n: 'Cuenta', ancho: 24 }, { n: 'Quincena', ancho: 26 }, { n: 'Reel', fmt: 'int', ancho: 8 }, { n: 'Visitas', fmt: 'int', ancho: 12 }, { n: 'Bonif. multiplicador', ancho: 20 }, { n: 'Cuantía', fmt: 'money' }, { n: 'Media quincena anterior', fmt: 'int', ancho: 22 }], filas: filasV })
 
       await descargarLibro(hojas, `Pagos-Instagram_${hoyArchivo()}.xlsx`)
     } catch (e) {
@@ -720,6 +723,8 @@ function ViewsReels({ setMsg }) {
   const [cargando, setCargando] = useState(true)
   const [cuentasIG, setCuentasIG] = useState([]) // cuentas registradas en «Cuentas de Instagram»
   const [eligiendo, setEligiendo] = useState(false)
+  const [nuevo, setNuevo] = useState(null)   // ventana «Añadir nuevo registro»: { cuentaId, desde, hasta, previo, editado, error, trabajando }
+  const [recien, setRecien] = useState(null)   // quincena recién creada (se resalta y se enseña)
 
   useEffect(() => {
     supabase.from('ig_views_bloques').select('*').order('orden').order('created_at').then(({ data, error }) => {
@@ -756,6 +761,13 @@ function ViewsReels({ setMsg }) {
     return () => { vivo = false }
   }, [sel])
 
+  useEffect(() => {
+    if (!recien) return undefined
+    const t0 = setTimeout(() => { const el = document.querySelector(`[data-ig-periodo-id="${recien}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }) }, 150)
+    const t1 = setTimeout(() => setRecien(null), 6000)
+    return () => { clearTimeout(t0); clearTimeout(t1) }
+  }, [recien, periodos])
+
   const bloque = bloques.find((b) => b.id === sel)
   const cuentasLibres = cuentasIG.filter((c) => !bloques.some((b) => b.instagram_account_id === c.id))
   const etiquetaBloque = (b) => { const c = cuentasIG.find((x) => x.id === b.instagram_account_id); return c ? '@' + c.username : '⚠ ' + (b.nombre || 'sin asignar') }
@@ -776,12 +788,82 @@ function ViewsReels({ setMsg }) {
     if (error) return setMsg(error.message)
     const resto = bloques.filter((b) => b.id !== sel); setBloques(resto); setSel(resto[0] ? resto[0].id : null)
   }
+  // Crea una quincena. La «media de la quincena anterior» se rellena sola con el promedio por reel de la última quincena de esa cuenta (se puede cambiar).
+  async function insertarPeriodo(bloqueId, etiqueta, ps, rs) {
+    const ultima = ps.length ? ps[ps.length - 1] : null
+    const media = ultima ? mediaDe(rs.filter((r) => r.periodo_id === ultima.id)) : null
+    const base = { bloque_id: bloqueId, etiqueta, orden: ps.length ? Math.max(...ps.map((p) => p.orden || 0)) + 1 : 0 }
+    let { data, error } = await supabase.from('ig_views_periodos').insert(media != null ? { ...base, media_anterior: media } : base).select().single()
+    if (error && /media_anterior/i.test(error.message || '')) {   // la columna todavía no existe: se crea igualmente y se avisa
+      ;({ data, error } = await supabase.from('ig_views_periodos').insert(base).select().single())
+      if (!error) setMsg(MSG_MEDIA)
+    }
+    return { data, error, media }
+  }
   async function nuevoPeriodo() {
     const etiqueta = (prompt('Fechas de la quincena (por ejemplo 30/11/2026-14/12/2026):', '') || '').trim()
     if (!etiqueta) return
-    const { data, error } = await supabase.from('ig_views_periodos').insert({ bloque_id: sel, etiqueta, orden: periodos.length ? Math.max(...periodos.map((p) => p.orden)) + 1 : 0 }).select().single()
+    const { data, error } = await insertarPeriodo(sel, etiqueta, periodos, reels)
     if (error) return setMsg(error.message)
-    setPeriodos((l) => [...l, data])
+    setPeriodos((l) => [...l, data]); setRecien(data.id)
+  }
+  // Datos de la última quincena de una cuenta (para proponer las fechas y la media)
+  async function cargarCuentaIG(cuentaId) {
+    const b = bloques.find((x) => x.instagram_account_id === cuentaId)
+    if (!b) return { bloque: null, ps: [], rs: [] }
+    const { data: ps } = await supabase.from('ig_views_periodos').select('*').eq('bloque_id', b.id).order('orden').order('created_at')
+    const ids = (ps || []).map((x) => x.id)
+    const { data: rs } = ids.length ? await supabase.from('ig_views_reels').select('*').in('periodo_id', ids).order('n').limit(5000) : { data: [] }
+    return { bloque: b, ps: ps || [], rs: rs || [] }
+  }
+  function previoDe(ps, rs) {
+    const ultima = ps.length ? ps[ps.length - 1] : null
+    return ultima ? { etiqueta: ultima.etiqueta, media: mediaDe(rs.filter((r) => r.periodo_id === ultima.id)) } : null
+  }
+  async function elegirCuentaNuevo(cuentaId) {
+    setNuevo((n) => ({ ...n, cuentaId, previo: cuentaId ? 'cargando' : null, error: '' }))
+    if (!cuentaId) return
+    const { ps, rs } = await cargarCuentaIG(cuentaId)
+    const previo = previoDe(ps, rs)
+    setNuevo((n) => {
+      if (!n || n.cuentaId !== cuentaId) return n
+      const prop = !n.editado && previo ? proponerPeriodo(previo.etiqueta) : null
+      return { ...n, previo, ...(prop ? prop : {}) }
+    })
+  }
+  async function abrirNuevo() {
+    const cuentaId = bloque && bloque.instagram_account_id ? bloque.instagram_account_id : ''
+    setNuevo({ cuentaId, desde: '', hasta: '', previo: null, editado: false, error: '', trabajando: false })
+    if (cuentaId) elegirCuentaNuevo(cuentaId)
+  }
+  async function crearRegistro() {
+    const n = nuevo; if (!n) return
+    if (!n.cuentaId) return setNuevo({ ...n, error: 'Elige la cuenta.' })
+    if (!n.desde || !n.hasta) return setNuevo({ ...n, error: 'Pon las dos fechas del periodo.' })
+    if (n.hasta < n.desde) return setNuevo({ ...n, error: 'La fecha final no puede ser anterior a la inicial.' })
+    setNuevo({ ...n, trabajando: true, error: '' })
+    const etiqueta = etiquetaPeriodo(n.desde, n.hasta)
+    let { bloque: b, ps, rs } = await cargarCuentaIG(n.cuentaId)
+    if (ps.some((x) => { const l = leerPeriodo(x.etiqueta); return x.etiqueta === etiqueta || (l && l.desde === n.desde && l.hasta === n.hasta) })) {
+      return setNuevo({ ...n, trabajando: false, error: 'Esa cuenta ya tiene un registro de ese periodo.' })
+    }
+    if (!b) {
+      const c = cuentasIG.find((x) => x.id === n.cuentaId)
+      const { data, error } = await supabase.from('ig_views_bloques').insert({ nombre: c.username, instagram_account_id: c.id, orden: bloques.length }).select().single()
+      if (error) return setNuevo({ ...n, trabajando: false, error: error.message })
+      b = data; setBloques((l) => [...l, data])
+    }
+    const { data, error } = await insertarPeriodo(b.id, etiqueta, ps, rs)
+    if (error) return setNuevo({ ...n, trabajando: false, error: error.message })
+    if (b.id === sel) setPeriodos((l) => [...l, data]); else setSel(b.id)
+    setRecien(data.id); setNuevo(null)
+  }
+  async function guardarMedia(p, v) {
+    const antes = p.media_anterior
+    setPeriodos((l) => l.map((x) => (x.id === p.id ? { ...x, media_anterior: v } : x)))
+    const { error } = await supabase.from('ig_views_periodos').update({ media_anterior: v }).eq('id', p.id)
+    if (error) { setPeriodos((l) => l.map((x) => (x.id === p.id ? { ...x, media_anterior: antes } : x))); setMsg(/media_anterior/i.test(error.message || '') ? MSG_MEDIA : error.message); return }
+    setMsg('')
   }
   async function etiquetar(p, etiqueta) {
     setPeriodos((l) => l.map((x) => (x.id === p.id ? { ...x, etiqueta } : x)))
@@ -811,6 +893,7 @@ function ViewsReels({ setMsg }) {
     <div className="space-y-4">
       <Panel className="p-4">
         <div className="flex flex-wrap gap-3 items-end">
+          <Button onClick={abrirNuevo} data-ig-nuevo-registro>➕ Añadir nuevo registro</Button>
           <div>
             <label className="text-xs block mb-1" style={lbl}>Cuenta</label>
             <select value={sel || ''} onChange={(e) => setSel(e.target.value)} data-ig-bloque-select className="rounded px-2 py-1.5 text-sm" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', minWidth: 260 }}>
@@ -836,35 +919,84 @@ function ViewsReels({ setMsg }) {
           {bloque && <button onClick={borrarBloque} className="text-xs ml-auto" style={{ color: 'var(--danger)' }}>Eliminar cuenta</button>}
         </div>
       </Panel>
+      {nuevo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }} data-ig-nuevo-modal onMouseDown={(e) => { if (e.target === e.currentTarget && !nuevo.trabajando) setNuevo(null) }}>
+          <Panel className="p-5 w-full" style={{ maxWidth: 460 }}>
+            <h3 className="font-semibold mb-1">Añadir nuevo registro</h3>
+            <p className="text-xs mb-4" style={lbl}>Elige la cuenta y el periodo. Después apunta las visitas de cada reel: el multiplicador se calcula contra la media de la quincena anterior y la cuantía del bono la escribes tú.</p>
+            <label className="text-xs block mb-1" style={lbl}>Cuenta</label>
+            <select value={nuevo.cuentaId} onChange={(e) => elegirCuentaNuevo(e.target.value)} data-ig-nuevo-cuenta className="rounded px-2 py-1.5 text-sm w-full mb-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+              <option value="">Elige una cuenta…</option>
+              {cuentasIG.map((c) => <option key={c.id} value={c.id}>@{c.username}</option>)}
+            </select>
+            <div className="grid grid-cols-2 gap-3 mb-2">
+              <div><label className="text-xs block mb-1" style={lbl}>Periodo: desde</label><input type="date" value={nuevo.desde} onChange={(e) => setNuevo({ ...nuevo, desde: e.target.value, editado: true, error: '' })} data-ig-nuevo-desde className="rounded px-2 py-1.5 text-sm w-full" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }} /></div>
+              <div><label className="text-xs block mb-1" style={lbl}>Periodo: hasta</label><input type="date" value={nuevo.hasta} onChange={(e) => setNuevo({ ...nuevo, hasta: e.target.value, editado: true, error: '' })} data-ig-nuevo-hasta className="rounded px-2 py-1.5 text-sm w-full" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }} /></div>
+            </div>
+            <p className="text-xs mb-3" style={lbl} data-ig-nuevo-previo>
+              {nuevo.previo === 'cargando' ? 'Mirando la quincena anterior…'
+                : nuevo.previo ? (nuevo.previo.media != null ? <>Quincena anterior: {nuevo.previo.etiqueta} · media <strong style={{ color: 'var(--text)' }}>{fmtMedia(nuevo.previo.media)}</strong> visitas por reel (se pondrá sola, la podrás cambiar).</> : <>Quincena anterior: {nuevo.previo.etiqueta}, pero no tiene visitas apuntadas: la media la escribirás tú.</>)
+                  : nuevo.cuentaId ? 'Esta cuenta no tiene quincenas anteriores: la media la escribirás tú.' : ''}
+            </p>
+            {nuevo.error && <p className="text-xs mb-3" style={{ color: 'var(--danger)' }} data-ig-nuevo-error>{nuevo.error}</p>}
+            <div className="flex gap-2 justify-end">
+              <Button variant="ghost" onClick={() => setNuevo(null)} disabled={nuevo.trabajando}>Cancelar</Button>
+              <Button onClick={crearRegistro} disabled={nuevo.trabajando} data-ig-nuevo-crear>{nuevo.trabajando ? 'Creando…' : 'Crear registro'}</Button>
+            </div>
+          </Panel>
+        </div>
+      )}
       {!bloque ? <Panel className="p-6"><p style={lbl}>No hay cuentas todavía. Pulsa «+ Cuenta» (eliges entre las registradas) o ejecuta el SQL 153 para importar tu Excel.</p></Panel>
         : periodos.length === 0 ? <Panel className="p-6"><p style={lbl}>Esta cuenta aún no tiene quincenas. Pulsa «+ Quincena».</p></Panel>
           : (
             <div className="flex gap-3 pb-3 items-start ig-scroll" data-ig-scroll-views style={{ overflow: 'scroll', maxHeight: '75vh' }}>
-              {periodos.map((p) => {
+              {periodos.map((p, idxP) => {
                 const rs = reels.filter((r) => r.periodo_id === p.id)
+                const anterior = idxP > 0 ? periodos[idxP - 1] : null
+                const sugerida = anterior ? mediaDe(reels.filter((r) => r.periodo_id === anterior.id)) : null
+                const media = Number(p.media_anterior) > 0 ? Number(p.media_anterior) : null   // con media, el multiplicador se calcula solo
                 const porN = Object.fromEntries(rs.map((r) => [r.n, r]))
                 const maxN = Math.max(0, ...rs.map((r) => r.n))
                 const visibles = Math.max(12, maxN, 0) + (extra[p.id] || 0)
                 const totalVis = rs.reduce((s, r) => s + (Number(r.visitas) || 0), 0)
                 const cant = rs.length
                 const totalBonos = r2(rs.reduce((s, r) => s + (Number(r.cuantia) || 0), 0))
-                const cantBonos = rs.filter((r) => r.multiplicador !== '' && leerNumero(r.multiplicador) != null && /^\s*[0-9.,]+\s*$/.test(r.multiplicador)).length
+                const cantBonos = media ? rs.filter((r) => multiplicadorDe(r.visitas, media).califica).length : rs.filter((r) => r.multiplicador !== '' && leerNumero(r.multiplicador) != null && /^\s*[0-9.,]+\s*$/.test(r.multiplicador)).length
                 return (
-                  <Panel key={p.id} className="p-3 shrink-0" style={{ width: 360 }} data-ig-periodo={p.etiqueta}>
+                  <Panel key={p.id} className="p-3 shrink-0" style={{ width: 380, ...(recien === p.id ? { outline: '2px solid var(--accent)' } : {}) }} data-ig-periodo={p.etiqueta} data-ig-periodo-id={p.id}>
                     <div className="flex items-center gap-2 mb-2">
                       <Celda tipo="text" valor={p.etiqueta} onGuardar={(v) => etiquetar(p, v.trim())} ancho={230} className="font-medium" />
                       <button onClick={() => borrarPeriodo(p)} title="Eliminar quincena" className="text-xs ml-auto" style={{ color: 'var(--danger)' }}>✕</button>
                     </div>
+                    <div className="mb-2 p-2 rounded text-xs" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-ig-media-bloque>
+                      <div className="flex items-center justify-between gap-2">
+                        <span style={lbl}>Media de visitas de la quincena anterior</span>
+                        <Celda valor={p.media_anterior} onGuardar={(v) => guardarMedia(p, v)} ancho={96} data-ig-media />
+                      </div>
+                      {sugerida != null && (p.media_anterior == null || Math.round(sugerida) !== Math.round(Number(p.media_anterior))) && (
+                        <div className="flex items-center justify-between gap-2 mt-1.5" data-ig-media-sugerida>
+                          <span style={lbl}>La quincena anterior ({anterior.etiqueta}) promedia <strong style={{ color: 'var(--text)' }}>{fmtMedia(sugerida)}</strong> por reel</span>
+                          <button onClick={() => guardarMedia(p, sugerida)} className="px-2 py-0.5 rounded shrink-0" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }} data-ig-usar-media>Usar</button>
+                        </div>
+                      )}
+                      {!media && <p className="mt-1.5" style={lbl} data-ig-sin-media>{sugerida == null ? 'Escribe la media de visitas por reel de la quincena anterior y el multiplicador de cada reel se calculará solo.' : 'Sin media, el multiplicador se escribe a mano.'}</p>}
+                      {media && <p className="mt-1.5" style={lbl}>Multiplicador = visitas del reel ÷ {fmtMedia(media)} · hay bonificación desde x{UMBRAL_MULTIPLICADOR}. La cuantía se escribe a mano.</p>}
+                    </div>
                     <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
-                      <thead><tr className="text-xs text-left" style={lbl}><th className="py-1 pr-2">Reel</th><th className="pr-2">Visitas</th><th className="pr-2">Bonif. multiplicador</th><th className="pr-2">Cuantía</th><th /></tr></thead>
+                      <thead><tr className="text-xs text-left" style={lbl}><th className="py-1 pr-2">Reel</th><th className="pr-2">Visitas</th><th className="pr-2">Multiplicador</th><th className="pr-2">Cuantía</th><th /></tr></thead>
                       <tbody>
                         {Array.from({ length: visibles }, (_, i) => i + 1).map((n) => {
                           const r = porN[n]
+                          const mu = media ? multiplicadorDe(r ? r.visitas : null, media) : null
                           return (
-                            <tr key={n} style={{ borderTop: '1px solid var(--border)' }}>
+                            <tr key={n} style={{ borderTop: '1px solid var(--border)', ...(mu && mu.califica ? { background: 'var(--accent-soft)' } : {}) }} data-ig-fila-bono={mu && mu.califica ? '1' : undefined}>
                               <td className="py-1 pr-2 tabular-nums" style={{ color: r ? 'var(--text)' : 'var(--text-muted)' }}>{n}</td>
                               <td className="pr-2 py-0.5"><Celda valor={r ? r.visitas : null} onGuardar={(v) => guardarReel(p, n, r, { visitas: v })} ancho={84} data-ig-visitas /></td>
-                              <td className="pr-2 py-0.5"><Celda tipo="text" valor={r ? r.multiplicador : ''} onGuardar={(v) => guardarReel(p, n, r, { multiplicador: v.trim() })} ancho={76} data-ig-mult /></td>
+                              <td className="pr-2 py-0.5">
+                                {mu
+                                  ? <span className="tabular-nums text-sm" data-ig-mult-auto style={{ color: mu.califica ? 'var(--accent)' : 'var(--text-muted)', fontWeight: mu.califica ? 700 : 400, display: 'inline-block', width: 76, paddingLeft: 6 }}>{mu.texto || '—'}</span>
+                                  : <Celda tipo="text" valor={r ? r.multiplicador : ''} onGuardar={(v) => guardarReel(p, n, r, { multiplicador: v.trim() })} ancho={76} data-ig-mult />}
+                              </td>
                               <td className="pr-2 py-0.5"><Celda valor={r ? r.cuantia : null} onGuardar={(v) => guardarReel(p, n, r, { cuantia: v })} ancho={64} data-ig-cuantia-reel /></td>
                               <td>{r && <button onClick={() => borrarReel(r)} title="Quitar este reel" className="text-xs" style={{ color: 'var(--text-muted)' }}>✕</button>}</td>
                             </tr>
@@ -878,7 +1010,7 @@ function ViewsReels({ setMsg }) {
                       <div className="flex justify-between"><span style={lbl}>Cantidad reels</span><strong className="tabular-nums" data-ig-cant>{cant}</strong></div>
                       <div className="flex justify-between"><span style={lbl}>Promedio por reel</span><strong className="tabular-nums" data-ig-prom>{cant ? Math.round(totalVis / cant).toLocaleString('en-US') : 0}</strong></div>
                       <div className="flex justify-between"><span style={lbl}>Total bonos</span><strong className="tabular-nums gold-text" data-ig-total-bonos>{money(totalBonos)}</strong></div>
-                      <div className="flex justify-between"><span style={lbl}>Cantidad bonos</span><strong className="tabular-nums" data-ig-cant-bonos>{cantBonos}</strong></div>
+                      <div className="flex justify-between"><span style={lbl}>{media ? 'Reels con bonificación (x' + UMBRAL_MULTIPLICADOR + ' o más)' : 'Cantidad bonos'}</span><strong className="tabular-nums" data-ig-cant-bonos>{cantBonos}</strong></div>
                     </div>
                   </Panel>
                 )
