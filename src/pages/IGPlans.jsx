@@ -865,24 +865,27 @@ export default function IGPlans() {
                 <div className="space-y-3" data-reels-lista>
                   {d.reels.map((r, ri) => {
                     const claveR = `${di}-${ri}`; const compacto = vistaEd === 'compacta'; const abierto = !compacto || reelAbierto === claveR
-                    const vacio = !(r.link || r.idea || r.gancho || r.texto || r.edicion)
-                    const nAdj = ejemplosDe(r).length + (r.video?.path ? 1 : 0) + (r.imagenes?.length || 0)
                     return (
                     <Fragment key={ri}>
                     {arrastre && sobre?.di === di && sobre.i === ri && <div className="h-1 rounded-full" style={{ background: 'var(--accent)' }} data-reel-destino />}
-                    <div className="p-3 rounded-md flex gap-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', opacity: arrastre && arrastre.di === di && arrastre.ri === ri ? 0.4 : 1 }} data-reel-ed={claveR}>
+                    <div className="p-3 rounded-md flex gap-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', opacity: arrastre && arrastre.di === di && arrastre.ri === ri ? 0.4 : 1 }} data-reel-ed={claveR} data-reel-gancho={r.gancho || ''}>
                       <span draggable title="Arrastra para mover este reel a otro sitio o a otro día" aria-label="Mover reel" data-reel-asa={claveR}
                         onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', claveR) } catch { /* navegador sin datos */ } const c = e.currentTarget.closest('[data-reel-ed]'); if (c) e.dataTransfer.setDragImage(c, 24, 16); setArrastre({ di, ri }) }}
                         onDragEnd={() => { setArrastre(null); setSobre(null) }}
                         className="shrink-0 self-stretch flex items-center justify-center select-none rounded" style={{ cursor: 'grab', width: 22, color: 'var(--text-muted)', background: 'var(--panel)', border: '1px solid var(--border)', fontSize: 16 }}>⠿</span>
                       <div className="flex-1 min-w-0">
                       {compacto && (
-                        <button type="button" onClick={() => setReelAbierto(abierto ? null : claveR)} aria-expanded={abierto} data-reel-cab={claveR} className="w-full flex items-center gap-2 text-left text-sm">
+                        <button type="button" onClick={() => setReelAbierto(abierto ? null : claveR)} aria-expanded={abierto} data-reel-cab={claveR} className="w-full flex items-center gap-2 text-left text-sm flex-wrap">
                           <span className="text-xs" style={{ color: 'var(--accent)' }}>{abierto ? '▾' : '▸'}</span>
-                          <strong className="shrink-0">Reel {ri + 1}</strong>
-                          <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>{esOriginal(r) ? '💡' : '✨'} {ORIGENES.find((o) => o.id === r.origen)?.n} · {TIPOS.find((t) => t.id === r.tipo)?.n}{r.prueba ? ' · 🧪' : ''}{r.aire_libre ? ' · 🌳' : ''}</span>
-                          <span className="truncate min-w-0 flex-1 text-xs" data-reel-resumen style={{ color: vacio ? 'var(--danger)' : 'var(--text-muted)' }}>{vacio ? 'Vacío' : String(r.gancho || r.idea || r.texto || r.link || r.edicion).slice(0, 80)}</span>
-                          {nAdj > 0 && <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>📎 {nAdj}</span>}
+                          <span className="text-xs shrink-0 w-12" style={{ color: 'var(--text-muted)' }}>Reel {ri + 1}</span>
+                          {[
+                            ['fuente', esOriginal(r) ? '💡 Idea original' : '✨ Inspiración', esOriginal(r)],
+                            ['origen', nOrigen(r.origen), r.origen === 'ganador'],
+                            ['tipo', nTipo(r.tipo), r.tipo === 'marca_personal'],
+                          ].map(([k, texto, resaltado]) => (
+                            <span key={k} data-reel-etiqueta={k} className="px-3 py-1 rounded-full text-sm font-semibold"
+                              style={{ border: `1px solid ${resaltado ? 'var(--accent)' : 'var(--border)'}`, background: resaltado ? 'var(--accent-soft)' : 'var(--panel)', color: resaltado ? 'var(--accent)' : 'var(--text)' }}>{texto}</span>
+                          ))}
                         </button>
                       )}
                       {abierto && (<div className={compacto ? 'mt-3' : ''} data-reel-cuerpo={claveR}>
