@@ -51,7 +51,6 @@ import Requests from './pages/Requests'
 import Recaptures from './pages/Recaptures'
 import IGPlans from './pages/IGPlans'
 import PlanificacionesRuta from './pages/PlanificacionesRuta'
-import SltLinks from './pages/SltLinks'
 import RedditAccounts from './pages/RedditAccounts'
 import RedditReports from './pages/RedditReports'
 import ManagerReports from './pages/ManagerReports'
@@ -155,7 +154,7 @@ function AppRoutes() {
         <Route path="planificaciones" element={<PlanificacionesRuta />} />
         <Route path="mis-planificaciones" element={<ReelsModelo />} />
         <Route path="mi-perfil" element={<MiPerfil />} />
-        <Route path="enlaces" element={<SltLinks />} />
+        <Route path="enlaces" element={<Navigate to="/instagram?tab=enlaces" replace />} />
         <Route path="reddit/cuentas" element={<RedditAccounts />} />
         <Route path="reddit/reportes" element={<RedditReports />} />
         <Route path="informes-manager" element={<ManagerReports area="chatting" />} />

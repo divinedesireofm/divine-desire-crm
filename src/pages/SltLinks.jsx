@@ -17,7 +17,7 @@ const hace = (d) => { if (!d) return 'nunca'; const seg = Math.floor((Date.now()
 const RANGOS = [['hoy', 'Hoy'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['60', 'Últimos 60 días']]
 const desdeDe = (r) => (r === 'hoy' ? hoyISO() : sumarDias(hoyISO(), -(Number(r) - 1)))
 
-export default function SltLinks() {
+export default function SltLinks({ embebido = false }) {
   const { hasAnyRole } = useAuth()
   const puedeAsignar = hasAnyRole(['admin', 'ig_manager'])
   const esAdmin = hasAnyRole(['admin'])
@@ -199,8 +199,10 @@ export default function SltLinks() {
 
   return (
     <div>
-      <PageHeader title="Enlaces" subtitle="Vistas y clicks de los enlaces de cada cuenta, leídos de SLT."
-        action={<Button onClick={() => actualizar(true)} disabled={busy}>{busy ? 'Actualizando…' : '🔄 Actualizar desde SLT'}</Button>} />
+      {embebido
+        ? <div className="flex justify-end mb-4"><Button onClick={() => actualizar(true)} disabled={busy}>{busy ? 'Actualizando…' : '🔄 Actualizar desde SLT'}</Button></div>
+        : <PageHeader title="Enlaces de SLT" subtitle="Vistas y clicks de los enlaces de cada cuenta, leídos de SLT."
+          action={<Button onClick={() => actualizar(true)} disabled={busy}>{busy ? 'Actualizando…' : '🔄 Actualizar desde SLT'}</Button>} />}
 
       {esAdmin && (
         <div className="mb-4">

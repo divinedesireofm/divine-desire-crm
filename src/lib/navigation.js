@@ -54,7 +54,6 @@ export const SECTIONS = [
       { to: '/reels', label: 'Envío de reels', icon: 'sparkle', roles: ['admin', 'ig_manager', 'ig_assistant'] },
       { to: '/informes-manager-ig', label: 'Informes del manager', icon: 'file', roles: ['admin', 'ig_manager'], soloRoles: ['admin', 'ig_manager'] },
       { to: '/planificaciones', label: 'Planificaciones', icon: 'calendar', roles: ['admin', 'ig_manager', 'ig_assistant', 'planner'] },
-      { to: '/enlaces', label: 'Enlaces', icon: 'target', roles: ['admin', 'ig_manager', 'ig_assistant'] },
       { to: '/lo-que-funciona', label: 'Lo que funciona', icon: 'chart', roles: ['admin', 'ig_manager', 'ig_assistant'] },
       { to: '/reels-referencia', label: 'Reels de referencia', icon: 'sparkle', roles: ['admin', 'ig_manager', 'ig_assistant'] },
       { to: '/trial-reels', label: 'Trial Reels', icon: 'target', roles: ['admin', 'ig_manager'] },
@@ -161,6 +160,7 @@ export const PESTANAS = {
     { id: 'general', label: 'General' },
     { id: 'metricas', label: 'Métricas de perfil' },
     { id: 'cero', label: 'Cuentas de cero' },
+    { id: 'enlaces', label: 'Enlaces de SLT', roles: ['admin', 'ig_manager', 'ig_assistant'] },
   ],
   '/recaptaciones': [{ id: 'asignados', label: 'Fans asignados' }, { id: 'reparto', label: 'Repartir fans', roles: SOLO_MGR, soloRoles: SOLO_MGR }, { id: 'ranking', label: 'Ranking de fans', roles: SOLO_MGR, soloRoles: SOLO_MGR }, { id: 'desaparecidos', label: 'Fans desaparecidos', roles: SOLO_MGR, soloRoles: SOLO_MGR }],
   '/metricas-chatters': [{ id: 'chatter', label: 'Por chatter' }, { id: 'equipo', label: 'Equipo por semana' }, { id: 'informes', label: 'Informes de IA' }],
@@ -185,7 +185,7 @@ export const HIJOS = (() => {
     .map(([id, label]) => ({ to: permisoSeccionIG(id), label, tipo: 'pestana', roles: ['admin', 'ig_manager'] }))
   const tabsIG = h['/instagram'] || []
   const tIG = (id) => tabsIG.find((t) => t.to === permisoTab('/instagram', id))
-  h['/instagram'] = [tIG('general'), ...ig, tIG('metricas'), tIG('cero'),
+  h['/instagram'] = [tIG('general'), ...ig, tIG('metricas'), tIG('cero'), tIG('enlaces'),
     { to: PERMISO_IG_EDITAR, label: 'General: editar cuentas y cambiar estado o responsable desde la tabla', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] },
     { to: PERMISO_IG_BAJA, label: 'General: dar de baja (pasar a Eliminadas)', tipo: 'accion', roles: ['admin', 'ig_manager'] },
     { to: PERMISO_IG_ORDENAR, label: 'General: reordenar las cuentas arrastrando', tipo: 'accion', roles: ['admin', 'ig_manager'] },

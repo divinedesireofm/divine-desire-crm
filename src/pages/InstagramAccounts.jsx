@@ -9,6 +9,7 @@ import ScrollSuperior from '../components/ScrollSuperior'
 import Desplegable from '../components/Desplegable'
 import ZeroAccounts from './ZeroAccounts'
 import IGProfileMetrics from './IGProfileMetrics'
+import SltLinks from './SltLinks'
 import TablaRegistros, { Etiqueta, EstadoEditable, colorEstado } from '../components/TablaRegistros'
 import FiltroBotones from '../components/FiltroBotones'
 import { useOrdenPestanas } from '../lib/ordenPestanas'
@@ -82,8 +83,9 @@ export default function InstagramAccounts() {
   const verGeneral = puedeTab('/instagram', 'general')
   const verMetricas = puedeTab('/instagram', 'metricas')   // Equipo → Permisos → Cuentas de Instagram → Métricas de perfil
   const verCero = puedeTab('/instagram', 'cero')
-  const ordenTabs = useOrdenPestanas('instagram', [...(verGeneral ? [['cuentas', 'General']] : []), ...seccionesVisibles.map((id) => [id, SECCIONES[id].pestana]), ...(verMetricas ? [['metricas', 'Métricas de perfil']] : []), ...(verCero ? [['cero', 'Cuentas de cero']] : [])])
-  const disponibles = [...(verGeneral ? ['cuentas'] : []), ...seccionesVisibles, ...(verMetricas ? ['metricas'] : []), ...(verCero ? ['cero'] : [])]
+  const verEnlaces = puedeTab('/instagram', 'enlaces')   // Enlaces de SLT (antes era un apartado suelto del menú)
+  const ordenTabs = useOrdenPestanas('instagram', [...(verGeneral ? [['cuentas', 'General']] : []), ...seccionesVisibles.map((id) => [id, SECCIONES[id].pestana]), ...(verMetricas ? [['metricas', 'Métricas de perfil']] : []), ...(verCero ? [['cero', 'Cuentas de cero']] : []), ...(verEnlaces ? [['enlaces', 'Enlaces de SLT']] : [])])
+  const disponibles = [...(verGeneral ? ['cuentas'] : []), ...seccionesVisibles, ...(verMetricas ? ['metricas'] : []), ...(verCero ? ['cero'] : []), ...(verEnlaces ? ['enlaces'] : [])]
   const tab = disponibles.includes(tabParam) ? tabParam : (disponibles[0] || 'cuentas')   // si no se puede ver General, se abre la primera pestaña permitida
   const [accounts, setAccounts] = useState([])
   const [models, setModels] = useState([])
@@ -550,6 +552,16 @@ export default function InstagramAccounts() {
         <PageHeader title="Cuentas de Instagram" subtitle="Cuentas de cero: seguimiento especial de las cuentas recién creadas, en fase de calentamiento." />
         {pestanas}
         <ZeroAccounts embebido />
+      </div>
+    )
+  }
+
+  if (tab === 'enlaces') {
+    return (
+      <div>
+        <PageHeader title="Cuentas de Instagram" subtitle="Enlaces de SLT: vistas y clicks de cada página, con la cuenta de Instagram a la que pertenece." />
+        {pestanas}
+        <SltLinks embebido />
       </div>
     )
   }
