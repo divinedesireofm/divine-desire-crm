@@ -49,3 +49,18 @@ export function proponerPeriodo(etiquetaAnterior) {
   const p = leerPeriodo(etiquetaAnterior)
   return p ? { desde: p.hasta, hasta: mas(p.hasta, 14) } : null
 }
+
+// Orden cronológico (de más antigua a más reciente) de las quincenas de una cuenta, por las fechas de su etiqueta.
+// Si alguna etiqueta no tiene dos fechas legibles, se usa el orden en que se crearon.
+export function compararCrono(a, b) {
+  const x = leerPeriodo(a.etiqueta), y = leerPeriodo(b.etiqueta)
+  if (x && y) return x.hasta.localeCompare(y.hasta) || x.desde.localeCompare(y.desde) || ((a.orden || 0) - (b.orden || 0))
+  return ((a.orden || 0) - (b.orden || 0)) || String(a.created_at || '').localeCompare(String(b.created_at || ''))
+}
+
+// La quincena que va justo antes de una etiqueta (aunque se añada un periodo antiguo, la anterior es la de antes en el tiempo).
+export function anteriorA(periodos, etiqueta) {
+  const lista = [...(periodos || []), { etiqueta, orden: Number.MAX_SAFE_INTEGER, __nuevo: true }].sort(compararCrono)
+  const i = lista.findIndex((x) => x.__nuevo)
+  return i > 0 ? lista[i - 1] : null
+}
