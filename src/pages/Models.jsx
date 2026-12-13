@@ -29,7 +29,7 @@ const tablaQueBloquea = (msg) => /violates foreign key constraint "[^"]*" on tab
 const EMPTY_FORM = { stage_name: '', status: 'en_preparacion', commission_percent: '', email: '', phone: '', notes: '', notas_privadas: '' }
 
 export default function Models() {
-  const { hasRole, puedeVer, perms } = useAuth()
+  const { hasRole, puedeVer, perms, userPerms } = useAuth()
   const canEdit = hasRole('admin')
   // Qué datos ve esta persona (el admin decide en Equipo → Permisos)
   const ver = Object.fromEntries(DATOS_MODELOS.map((d) => [d.k, puedeVer(permisoModelos(d.k), d.roles)]))
@@ -271,7 +271,7 @@ export default function Models() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [perms]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [perms, userPerms]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function guardarFicha(modeloId, datos) {
     const { error: e } = await supabase.from('model_general').upsert({ model_id: modeloId, datos, updated_at: new Date().toISOString() }, { onConflict: 'model_id' })

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { permisoTab, rolesDefectoTab } from '../lib/navigation'
+import { puedeVerPersona, puedeTabPersona } from '../lib/permisosPersona'
 
 const AuthContext = createContext(null)
 
@@ -15,6 +15,7 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null)
   const [roles, setRoles] = useState([]) // array de todos los roles de la persona
   const [perms, setPerms] = useState({}) // { 'chatter|/pagos': true/false } — cambios del admin sobre los valores por defecto
+  const [userPerms, setUserPerms] = useState({}) // { '/pagos': true/false } — permisos individuales de ESTA persona (mandan sobre los de su rol)
   const [loading, setLoading] = useState(true)
   const [deactivatedMsg, setDeactivatedMsg] = useState('')
 
@@ -26,20 +27,34 @@ export function AuthProvider({ children }) {
     ;(data || []).forEach((p) => { m[p.role + '|' + p.ruta] = p.permitido })
     return m
   }
+  async function fetchUserPerms(userId) {
+    try {
+      const { data, error } = await supabase.from('user_permissions').select('ruta, permitido').eq('user_id', userId)
+      if (error) return {}
+      const m = {}
+      ;(data || []).forEach((p) => { m[p.ruta] = p.permitido })
+      return m
+    } catch (_e) { return {} }
+  }
   async function loadPerms() {
     const m = await fetchPerms()
     setPerms(m)
-    try { const c = JSON.parse(localStorage.getItem(CLAVE_CACHE) || 'null'); if (c) guardarCache({ ...c, perms: m }) } catch (_e) { /* sin caché */ }
+    const uid = session?.user?.id
+    const u = uid ? await fetchUserPerms(uid) : null
+    if (u) setUserPerms(u)
+    try { const c = JSON.parse(localStorage.getItem(CLAVE_CACHE) || 'null'); if (c) guardarCache({ ...c, perms: m, ...(u ? { uperms: u } : {}) }) } catch (_e) { /* sin caché */ }
   }
 
   // Perfil, roles y permisos se piden a la vez (antes iban en tandas y la pantalla enseñaba «sin permisos» mientras llegaban)
   async function loadProfile(userId) {
-    const [{ data, error }, { data: roleRows }, permsNuevos] = await Promise.all([
+    const [{ data, error }, { data: roleRows }, permsNuevos, uPermsNuevos] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', userId).single(),
       supabase.from('user_roles').select('role').eq('user_id', userId),
       fetchPerms().catch(() => null),
+      fetchUserPerms(userId),
     ])
     if (permsNuevos) setPerms(permsNuevos)
+    setUserPerms(uPermsNuevos || {})
     if (!error) {
       if (data.active === false || data.extrabajador === true) {
         setDeactivatedMsg('Tu cuenta ha sido desactivada. Contacta con tu administrador.')
@@ -54,7 +69,7 @@ export function AuthProvider({ children }) {
       const rolesFinal = rs.length ? rs : [data.role] // por si acaso user_roles aún no tiene fila
       setRoles(rolesFinal)
       cargadoPara.current = userId
-      guardarCache({ uid: userId, profile: data, roles: rolesFinal, perms: permsNuevos || {} })
+      guardarCache({ uid: userId, profile: data, roles: rolesFinal, perms: permsNuevos || {}, uperms: uPermsNuevos || {} })
       // Primera vez que entra (ya con contraseña): deja de verse como «pendiente» en Equipo
       if ('primer_acceso' in data && !data.primer_acceso && data.password_set !== false) supabase.rpc('marcar_primer_acceso').then(() => {}, () => {})
     }
@@ -67,7 +82,7 @@ export function AuthProvider({ children }) {
         const c = leerCache(session.user.id)
         if (c) {
           // Abre ya con lo guardado de la última vez y lo refresca por detrás
-          setProfile(c.profile); setRoles(c.roles); setPerms(c.perms || {}); cargadoPara.current = session.user.id
+          setProfile(c.profile); setRoles(c.roles); setPerms(c.perms || {}); setUserPerms(c.uperms || {}); cargadoPara.current = session.user.id
           setLoading(false)
           loadProfile(session.user.id)
           return
@@ -91,6 +106,7 @@ export function AuthProvider({ children }) {
         setProfile(null)
         setRoles([])
         setPerms({})
+        setUserPerms({})
       }
     })
 
@@ -123,16 +139,12 @@ export function AuthProvider({ children }) {
   // ¿Puede esta persona entrar a este apartado? El admin entra siempre. Para el resto,
   // vale si alguno de sus roles lo permite (el cambio del admin manda sobre el valor por defecto).
   function puedeVer(ruta, rolesPorDefecto) {
-    if (roles.includes('admin') || ruta === '/') return true
-    return roles.some((r) => {
-      const k = r + '|' + ruta
-      return k in perms ? perms[k] : rolesPorDefecto.includes(r)
-    })
+    return puedeVerPersona({ roles, perms, userPerms }, ruta, rolesPorDefecto)
   }
 
   // ¿Puede ver esta pestaña de este apartado? (Equipo → Permisos). Sin cambios del admin valen los permisos de siempre.
   function puedeTab(ruta, id) {
-    return puedeVer(permisoTab(ruta, id), rolesDefectoTab(ruta, id))
+    return puedeTabPersona({ roles, perms, userPerms }, ruta, id)
   }
 
   const value = {
@@ -145,6 +157,7 @@ export function AuthProvider({ children }) {
     puedeVer,
     puedeTab,
     perms,
+    userPerms,
     refreshPermissions: loadPerms,
     loading,
     deactivatedMsg,

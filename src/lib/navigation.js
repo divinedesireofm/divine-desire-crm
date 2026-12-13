@@ -176,6 +176,8 @@ export const rolesDefectoTab = (ruta, id) => {
   const t = (PESTANAS[ruta] || []).find((x) => x.id === id)
   return t ? (t.roles || [...rolesDe(ruta), 'modelo']) : rolesDe(ruta)
 }
+// Pestaña «normal»: la ve todo el que entra al apartado (no está restringida a ciertos roles)
+export const pestanaNormal = (ruta, id) => { const t = (PESTANAS[ruta] || []).find((x) => x.id === id); return !!t && !t.roles && !t.soloRoles }
 // Hijos de cada apartado (lo que se despliega en la tabla de permisos). `tipo`: pestana | dato | accion
 export const HIJOS = (() => {
   const h = {}

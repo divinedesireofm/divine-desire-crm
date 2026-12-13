@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { readFunctionError } from '../lib/functions'
 import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../components/ui'
 import PermissionsMatrix from '../components/PermissionsMatrix'
+import PermisosPersona from '../components/PermisosPersona'
 import { etiquetaModelo } from '../lib/modelPhotos'
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager de Chatting', chatter: 'Chatter', ig_manager: 'Manager de Instagram', ig_assistant: 'Asistente IG', reddit_manager: 'Manager de Reddit', reddit_assistant: 'Asistente de Reddit', planner: 'Planner', masivos: 'Masivos', modelo: 'Modelo' }
@@ -79,13 +80,20 @@ export default function Team() {
   const [aviso, setAviso] = useState(null) // «Cuenta creada ✓…» tras dar de alta (sin ventana intermedia)
   const [editar, setEditar] = useState(null)
   const [resetU, setResetU] = useState(null)
+  const [permU, setPermU] = useState(null)   // persona cuyos permisos individuales se están editando (solo admin)
+  const [conPermisos, setConPermisos] = useState(new Set())   // quién tiene permisos individuales
   const [ficha, setFicha] = useState(null)
   const panelRef = useRef(null)
   // Al abrir «Nuevo usuario», «Editar» o «Contraseña», el formulario sale ARRIBA y se sube la pantalla hasta él
-  useEffect(() => { if (nuevo || editar || resetU) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [!!nuevo, editar?.id, resetU?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (nuevo || editar || resetU || permU) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [!!nuevo, editar?.id, resetU?.id, permU?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  async function cargarConPermisos() {
+    if (!esAdmin) return
+    try { const { data, error } = await supabase.from('user_permissions').select('user_id').limit(5000); if (!error) setConPermisos(new Set((data || []).map((r) => r.user_id))) } catch { /* sin la tabla todavía */ }
+  }
   async function load() {
     setLoading(true)
+    cargarConPermisos()
     const { data: ur } = await supabase.from('user_roles').select('user_id, role').in('role', visibles)
     const ids = Array.from(new Set((ur || []).map((r) => r.user_id)))
     const byUser = {}
@@ -191,6 +199,7 @@ export default function Team() {
         />
       )}
       {resetU && <ResetModal u={resetU} onClose={() => setResetU(null)} />}
+      {permU && esAdmin && <PermisosPersona u={permU} rolesU={rolesPorUsuario[permU.id] || [permU.role]} onClose={() => setPermU(null)} onCambio={cargarConPermisos} />}
       </div>
 
       {vista === 'extrabajadores' ? (
@@ -260,7 +269,7 @@ export default function Team() {
                   <tr key={u.id} style={{ borderBottom: '1px solid var(--border)' }}>
                     <td className="px-4 py-3"><span className="inline-flex items-center gap-2">
                       {u.foto_url ? <img src={u.foto_url} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} /> : <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--accent-soft)', color: 'var(--accent)', fontSize: 12, fontWeight: 600 }}>{(u.full_name || '?').trim().charAt(0).toUpperCase()}</span>}
-                      <strong>{u.full_name}</strong></span></td>
+                      <strong>{u.full_name}</strong>{conPermisos.has(u.id) && <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }} title="Tiene permisos propios distintos de los de su rol" data-con-permisos={u.id}>🔧 permisos propios</span>}</span></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
                         {rs.map((r) => (
@@ -275,6 +284,7 @@ export default function Team() {
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       {esAdmin && <button onClick={() => setFicha(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }}>Ficha</button>}
+                      {esAdmin && <button onClick={() => setPermU(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }} data-permisos-persona-btn={u.id}>Permisos</button>}
                       <button onClick={() => setResetU(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }}>Contraseña manual</button>
                       <button onClick={() => enviarEmailReset(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }}>Enviar email de reset</button>
                       {puede && (
