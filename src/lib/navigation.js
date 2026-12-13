@@ -179,6 +179,9 @@ export const rolesDefectoTab = (ruta, id) => {
 // Pestaña «normal»: la ve todo el que entra al apartado (no está restringida a ciertos roles)
 export const pestanaNormal = (ruta, id) => { const t = (PESTANAS[ruta] || []).find((x) => x.id === id); return !!t && !t.roles && !t.soloRoles }
 // Hijos de cada apartado (lo que se despliega en la tabla de permisos). `tipo`: pestana | dato | accion
+// Control total de los pagos: quien lo tiene ve y gestiona los pagos de TODO el equipo (como el admin); el resto, solo los suyos
+export const PERMISO_PAGOS_CONTROL = 'permiso:pagos_control_total'
+export const PERMISO_PAGOS_IG_CONTROL = 'permiso:pagos_ig_control_total'
 export const HIJOS = (() => {
   const h = {}
   Object.keys(PESTANAS).forEach((ruta) => { h[ruta] = PESTANAS[ruta].map((t) => ({ to: permisoTab(ruta, t.id), label: t.label, tipo: 'pestana', roles: t.roles || [...rolesDe(ruta), 'modelo'], soloRoles: t.soloRoles })) })
@@ -197,6 +200,8 @@ export const HIJOS = (() => {
     { to: PERMISO_IG_HISTORIAL, label: 'Ver el historial y restaurar cambios', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] }]
   h['/modelos'] = DATOS_MODELOS.map((d) => ({ to: permisoModelos(d.k), label: `Ver «${d.label}»`, tipo: 'dato', roles: d.roles }))
   h['/planificaciones'] = [{ to: PERMISO_PLANES_BORRAR, label: 'Borrar planificaciones (botón «Borrar» y «Limpiar antiguas»)', tipo: 'accion', roles: ['admin', 'ig_manager'] }]
+  h['/pagos'] = [{ to: PERMISO_PAGOS_CONTROL, label: 'Control total de los pagos (ver y gestionar los pagos de TODO el equipo; sin esto, cada persona solo ve los suyos)', tipo: 'accion', roles: ['admin'] }]
+  h['/pagos-instagram'] = [{ to: PERMISO_PAGOS_IG_CONTROL, label: 'Control total de los pagos de Instagram (la hoja completa de todo el equipo; sin esto, cada persona solo ve la suya)', tipo: 'accion', roles: ['admin'] }]
   h['/reportes-turno'] = [{ to: PERMISO_QUITAR_AVISOS, label: 'Quitar avisos de turno (reportes sin enviar y fichajes que faltan)', tipo: 'accion', roles: ['admin'] }]
   return h
 })()

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { PERMISO_PAGOS_CONTROL } from '../lib/navigation'
 import { useSearchParams } from 'react-router-dom'
 import { useNotifications } from '../context/NotificationsContext'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
@@ -173,8 +174,9 @@ function Fraccionador({ total, fechaBase, ancla, n, setN, filas, setFilas }) {
 
 // area: 'chatting' (pagos a chatters) o 'instagram' (pagos al personal de Instagram). Misma pantalla, datos separados.
 export default function Payments({ area = 'chatting' }) {
-  const { hasRole } = useAuth()
-  return hasRole('admin') ? <PagosAdmin area={area} /> : <MisPagos />
+  const { puedeVer } = useAuth()
+  // Control total: el admin y quien tenga ese permiso (Equipo → Permisos); el resto ve solo sus pagos
+  return puedeVer(PERMISO_PAGOS_CONTROL, ['admin']) ? <PagosAdmin area={area} /> : <MisPagos />
 }
 
 // =====================================================================================

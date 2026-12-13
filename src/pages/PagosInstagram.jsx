@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { PERMISO_PAGOS_IG_CONTROL } from '../lib/navigation'
 import { Panel, Button, PageHeader } from '../components/ui'
 import { getProfilesByRoles } from '../lib/roles'
 import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
@@ -88,9 +89,9 @@ function Celda({ valor, onGuardar, tipo = 'num', ancho = 64, className = '', ali
 }
 
 export default function PagosInstagram() {
-  const { hasRole } = useAuth()
-  // El admin ve y edita todo; cada trabajador de Instagram ve solo su propia tabla de pagos (sin poder modificarla)
-  return hasRole('admin') ? <Excel /> : <MiHoja />
+  const { puedeVer } = useAuth()
+  // El admin y quien tenga «Control total» (Equipo → Permisos) ven y editan todo; cada trabajador de Instagram ve solo su propia tabla de pagos (sin poder modificarla)
+  return puedeVer(PERMISO_PAGOS_IG_CONTROL, ['admin']) ? <Excel /> : <MiHoja />
 }
 
 // =====================================================================================

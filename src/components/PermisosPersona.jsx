@@ -75,6 +75,12 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
   }
 
   const aplica = (it) => !(it.soloRoles && !it.soloRoles.some((r) => rolesU.includes(r)))
+  // Apartados en los que se le ha dado algo suelto (pestaña, dato o acción) pero la persona no puede entrar al apartado
+  const sinAcceso = SECTIONS.flatMap((sec) => sec.items).filter((it) => {
+    if (puedeVerPersona(ctxFinal, it.to, it.roles) || !aplica(it)) return false
+    return (HIJOS[it.to] || []).some((h) => valor(h.to) === 'permitir')
+  })
+
 
   function fila({ it, segun, final, atenuado }) {
     const noAplica = !aplica(it)
@@ -120,6 +126,11 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
             Esto decide qué ve en el menú y a qué apartados entra; los datos siguen protegidos por la base de datos (si le das un apartado cuyos datos su rol no puede leer, lo verá vacío).
             Roles de esta persona: <strong>{rolesU.join(', ') || '—'}</strong>. {nPropios > 0 ? <>Tiene <strong>{nPropios}</strong> {nPropios === 1 ? 'permiso propio' : 'permisos propios'}.</> : 'Ahora mismo no tiene permisos propios.'}
           </p>
+          {sinAcceso.length > 0 && (
+            <p className="text-xs mb-3 px-3 py-2 rounded-md" style={{ border: '1px solid var(--danger)', color: 'var(--danger)' }} data-aviso-sin-acceso>
+              ⚠ Le has dado permisos dentro de {sinAcceso.map((it) => `«${it.label}»`).join(', ')}, pero esa persona NO puede entrar a {sinAcceso.length === 1 ? 'ese apartado' : 'esos apartados'}. Ponle también «Permitir» en {sinAcceso.length === 1 ? 'el apartado' : 'los apartados'}.
+            </p>
+          )}
           <div className="flex gap-2 mb-3 flex-wrap">
             <Button variant="ghost" onClick={() => setAbiertos(Object.fromEntries(conHijos.map((r) => [r, true])))}>Desplegar todo</Button>
             <Button variant="ghost" onClick={() => setAbiertos({})}>Plegar todo</Button>
