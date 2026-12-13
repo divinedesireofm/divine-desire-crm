@@ -865,6 +865,7 @@ export default function IGPlans() {
                 <div className="space-y-3" data-reels-lista>
                   {d.reels.map((r, ri) => {
                     const claveR = `${di}-${ri}`; const compacto = vistaEd === 'compacta'; const abierto = !compacto || reelAbierto === claveR
+                    const nAdj = ejemplosDe(r).length + (r.video?.path ? 1 : 0) + (r.imagenes?.length || 0)
                     return (
                     <Fragment key={ri}>
                     {arrastre && sobre?.di === di && sobre.i === ri && <div className="h-1 rounded-full" style={{ background: 'var(--accent)' }} data-reel-destino />}
@@ -886,6 +887,13 @@ export default function IGPlans() {
                             <span key={k} data-reel-etiqueta={k} className="px-3 py-1 rounded-full text-sm font-semibold"
                               style={{ border: `1px solid ${resaltado ? 'var(--accent)' : 'var(--border)'}`, background: resaltado ? 'var(--accent-soft)' : 'var(--panel)', color: resaltado ? 'var(--accent)' : 'var(--text)' }}>{texto}</span>
                           ))}
+                          {(r.prueba || r.aire_libre || nAdj > 0) && (
+                            <span className="flex items-center gap-2 text-xs shrink-0" style={{ color: 'var(--text-muted)' }} data-reel-iconos>
+                              {r.prueba && <span title="Reel de prueba" data-reel-icono="prueba">🧪</span>}
+                              {r.aire_libre && <span title="Reel al aire libre" data-reel-icono="aire">🌳</span>}
+                              {nAdj > 0 && <span title={`${nAdj} ${nAdj === 1 ? 'archivo adjunto' : 'archivos adjuntos'}`} data-reel-icono="adjuntos">📎 {nAdj}</span>}
+                            </span>
+                          )}
                         </button>
                       )}
                       {abierto && (<div className={compacto ? 'mt-3' : ''} data-reel-cuerpo={claveR}>
