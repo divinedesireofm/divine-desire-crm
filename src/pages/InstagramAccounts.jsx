@@ -5,6 +5,9 @@ import { useAuth } from '../context/AuthContext'
 import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, Select, Td, PageHeader } from '../components/ui'
 import CeldaCopia from '../components/CeldaCopia'
+import SelectorPaises from '../components/SelectorPaises'
+import { Banderas } from '../components/Banderas'
+import { analizarPublico, aListaPublico, nombrePais } from '../lib/paisesPublico'
 import ScrollSuperior from '../components/ScrollSuperior'
 import Desplegable from '../components/Desplegable'
 import ZeroAccounts from './ZeroAccounts'
@@ -61,6 +64,18 @@ function diasTranscurridos(fecha) {
   if (!fecha) return '—'
   const dias = Math.floor((Date.now() - new Date(fecha).getTime()) / 86400000)
   return dias >= 0 ? dias : '—'
+}
+
+// Público de la cuenta: solo banderas (el nombre sale al pasar el ratón). Lo que no sea un país de la lista se muestra como texto.
+function CeldaPublico({ lista }) {
+  const { codigos, otros } = analizarPublico(lista)
+  if (!codigos.length && !otros.length) return <span style={{ color: 'var(--text-muted)' }}>—</span>
+  return (
+    <span className="inline-flex items-center gap-1.5 flex-wrap" title={[nombrePais(codigos), ...otros].filter(Boolean).join(' · ')} data-publico-celda>
+      {codigos.length > 0 && <Banderas valor={codigos} />}
+      {otros.length > 0 && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{otros.join(', ')}</span>}
+    </span>
+  )
 }
 
 export default function InstagramAccounts() {
@@ -593,7 +608,7 @@ export default function InstagramAccounts() {
       {C({ t: 'Correo de la cuenta', children: <Input placeholder="Correo de la cuenta" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /> })}
       {C({ t: 'Código 2FA y foto del QR', children: !ver2fa ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: 'var(--text-muted)' }} data-candado title="El admin no te ha dado permiso para ver el 2FA">🔒 No tienes permiso</span> : <div className="flex items-center gap-3"><div style={{ flex: 1 }}><Input placeholder="Código 2FA" value={form.two_fa_code} onChange={(e) => setForm({ ...form, two_fa_code: e.target.value })} /></div><QrCelda usuario={form.username} canEdit={canEdit} /></div> })}
       {C({ t: 'Link bio', children: <Input placeholder="Link bio" value={form.bio_link} onChange={(e) => setForm({ ...form, bio_link: e.target.value })} /> })}
-      {C({ t: 'Público objetivo (separado por comas)', children: <Input placeholder="Ej: Español, USA" value={form.target_audience} onChange={(e) => setForm({ ...form, target_audience: e.target.value })} /> })}
+      {C({ t: 'Público objetivo (máx. 2 países)', children: (() => { const an = analizarPublico((form.target_audience || '').split(',')); return <SelectorPaises value={an.codigos.slice(0, 2).join(',')} onChange={(v) => setForm({ ...form, target_audience: aListaPublico(v ? v.split(',') : [], an.otros).join(', ') })} dataAttr="cuenta-form" /> })() })}
       {C({ t: 'Fecha de creación/asignación', children: <Input type="date" value={form.assigned_at} onChange={(e) => setForm({ ...form, assigned_at: e.target.value })} /> })}
       {C({ t: 'Observaciones', cls: 'lg:col-span-1', children: <Input placeholder="Observaciones" value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} /> })}
       {C({ t: 'Restricciones', children: <Input placeholder="Restricciones" value={form.restrictions} onChange={(e) => setForm({ ...form, restrictions: e.target.value })} /> })}
@@ -756,7 +771,7 @@ export default function InstagramAccounts() {
                       </td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Correo" texto={a.email} muted /></td>
                       <td className="px-4 align-middle" style={corta(COLS[7])}>{!ver2fa ? <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }} data-candado title="El admin no te ha dado permiso para ver el 2FA">🔒 No tienes permiso</span> : <div className="flex items-center gap-2" style={{ minWidth: 0 }}><div style={{ minWidth: 0, flex: '1 1 auto' }}><CeldaCopia titulo="2FA" texto={a.two_fa_code} muted><span className="font-mono tracking-wide">{a.two_fa_code}</span></CeldaCopia></div><QrCelda usuario={a.username} canEdit={canEdit} /></div>}</td>
-                      <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Público" texto={(a.target_audience || []).join(', ')} /></td>
+                      <td className="px-4 align-middle" style={fila}><CeldaPublico lista={a.target_audience} /></td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Asignación" texto={a.assigned_at} /></td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Días" texto={a.assigned_at ? String(diasTranscurridos(a.assigned_at)) : ''} /></td>
                       <td className="px-4 align-middle" style={corta(COLS[11])}><CeldaCopia titulo="Observaciones" texto={a.observations} muted /></td>
