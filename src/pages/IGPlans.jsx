@@ -19,7 +19,8 @@ import { ModelAvatar } from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import PeticionesPlanes from '../components/PeticionesPlanes'
 import SelectorPaises from '../components/SelectorPaises'
-import { banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
+import { Banderas } from '../components/Banderas'
+import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -865,7 +866,7 @@ export default function IGPlans() {
                 const cmp = compararPedido(pet, ed.dias)
                 return (
                   <div className="rounded-md p-3 mb-3" data-ed-peticion style={{ background: 'var(--panel-alt)', border: `1px solid ${cmp.ok ? 'var(--success)' : 'var(--accent)'}` }}>
-                    <p className="text-xs font-semibold mb-1.5">📋 Petición: {totalPedido(pet)} reels {pet.pais ? `· ${etiquetaPais(pet.pais)}` : ''}</p>
+                    <p className="text-xs font-semibold mb-1.5">📋 Petición: {totalPedido(pet)} reels {pet.pais ? <>· <Banderas valor={pet.pais} nombres /></> : ''}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {cmp.filas.filter((f) => f.pedido > 0 || f.hay > 0).map((f) => (
                         <span key={f.clave} data-ed-pet-combo={f.clave} data-ok={f.ok ? 'si' : 'no'} className="px-2 py-0.5 rounded-full text-xs"
@@ -899,7 +900,7 @@ export default function IGPlans() {
                   <Input type="date" value={aIso(ed.titulo)} onChange={(e) => setEd({ ...ed, titulo: deIso(e.target.value) || tituloHoy() })} />
                 </div>
                 <div>
-                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Público al que va dirigida {ed.pais ? banderaDe(ed.pais) : '🏳️'} <span style={{ opacity: 0.7 }}>(máx. 2 países)</span></label>
+                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Público al que va dirigida {ed.pais ? <Banderas valor={ed.pais} /> : '🏳️'} <span style={{ opacity: 0.7 }}>(máx. 2 países)</span></label>
                   <SelectorPaises value={ed.pais || ''} onChange={(v) => setEd({ ...ed, pais: v })} dataAttr="plan" />
                 </div>
                 <div className="sm:col-span-2">
@@ -1169,7 +1170,7 @@ export default function IGPlans() {
                       onClick={() => { if (window.getSelection && String(window.getSelection()).length) return; alternar(p.id) }}
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = abiertos.has(p.id) ? 'var(--panel-alt)' : '' }}>
-                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{!esAsistente && p.pais && <span className="ml-1.5" title={`Público: ${etiquetaPais(p.pais)}`} data-plan-bandera>{banderaDe(p.pais)}</span>}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{!esAsistente && p.pais && <span className="ml-1.5" title={`Público: ${nombrePais(p.pais)}`} data-plan-bandera><Banderas valor={p.pais} /></span>}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
                       {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>

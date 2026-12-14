@@ -1,4 +1,4 @@
-import { Select } from './ui'
+import { MenuPais } from './Banderas'
 import { PAISES, partesPublico } from '../lib/paisesPublico'
 
 // Elegir hasta 2 países. value = 'ES,US' (texto con códigos separados por coma) o '' ; onChange recibe el mismo formato.
@@ -10,20 +10,14 @@ export default function SelectorPaises({ value, onChange, disabled = false, data
     if (x && x === y) y = ''
     onChange([x, y].filter(Boolean).join(','))
   }
-  const opciones = (excluir) => PAISES.filter(([c]) => c !== excluir).map(([c, bandera, n]) => <option key={c} value={c}>{bandera} {n}</option>)
+  const opciones = (excluir) => PAISES.map(([c]) => c).filter((c) => c !== excluir)
   return (
     <div className="flex gap-2 flex-wrap" data-selector-paises>
       <div className="flex-1 min-w-[150px]">
-        <Select value={a} disabled={disabled} onChange={(e) => cambiar(e.target.value, b)} data-pais-1={dataAttr}>
-          <option value="">— Sin indicar —</option>
-          {opciones(b)}
-        </Select>
+        <MenuPais value={a} disabled={disabled} onChange={(v) => cambiar(v, b)} opciones={opciones(b)} vacio="— Sin indicar —" dataAttr="data-pais-1" dataVal={dataAttr} />
       </div>
       <div className="flex-1 min-w-[150px]">
-        <Select value={b} disabled={disabled || !a} onChange={(e) => cambiar(a, e.target.value)} data-pais-2={dataAttr} title={!a ? 'Elige primero el país principal' : 'Segundo país (opcional, máximo 2)'}>
-          <option value="">+ Segundo país (opcional)</option>
-          {opciones(a)}
-        </Select>
+        <MenuPais value={b} disabled={disabled || !a} onChange={(v) => cambiar(a, v)} opciones={opciones(a)} vacio="+ Segundo país (opcional)" dataAttr="data-pais-2" dataVal={dataAttr} titulo={!a ? 'Elige primero el país principal' : 'Segundo país (opcional, máximo 2)'} />
       </div>
     </div>
   )

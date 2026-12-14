@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
 import FotoIG from './FotoIG'
 import SelectorPaises from './SelectorPaises'
-import { banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido, analizarPublico, aListaPublico } from '../lib/paisesPublico'
+import { Banderas } from './Banderas'
+import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico, aListaPublico } from '../lib/paisesPublico'
 
 const lbl = { color: 'var(--text-muted)' }
 const VACIA = { id: null, account_id: '', n_nuevo_sugerente: 0, n_nuevo_marca: 0, n_ganador_sugerente: 0, n_ganador_marca: 0, nota: '' }
@@ -70,7 +71,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
             </div>
             <p className="text-xs" data-peticion-responsable style={lbl}>👤 Responsable: {responsableDe(pet.account_id) ? <strong style={{ color: 'var(--text)' }}>{responsableDe(pet.account_id)}</strong> : 'sin asignar'}</p>
           </div>
-          {(publico[pet.account_id] || pet.pais) && <span className="text-sm" title="Público de la cuenta (el de Cuentas de Instagram)" data-peticion-bandera>{etiquetaPais(publico[pet.account_id] || pet.pais)}</span>}
+          {(publico[pet.account_id] || pet.pais) && <span className="text-sm" title="Público de la cuenta (el de Cuentas de Instagram)" data-peticion-bandera><Banderas valor={publico[pet.account_id] || pet.pais} nombres /></span>}
           <span className="ml-auto text-xs" style={lbl}>{totalPedido(pet)} reels · pedida el {fmt(pet.created_at)}{pet.created_by ? ' por ' + nombreDe(pet.created_by) : ''}</span>
         </div>
         <div className="flex flex-wrap gap-1.5 mt-2">{chips(pet)}</div>
@@ -114,13 +115,13 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
             <div>
               <label className="text-xs block mb-1" style={lbl}>Cuenta de Instagram</label>
               <Select value={form.account_id} onChange={(e) => cambiarCuentaForm(e.target.value)} data-pet-cuenta>
-                {cuentas.map((c) => <option key={c.id} value={c.id}>{banderaDe(publico[c.id])} @{sinArroba(c.username)}{c.models?.stage_name ? ` · ${c.models.stage_name}` : ''}</option>)}
+                {cuentas.map((c) => <option key={c.id} value={c.id}>@{sinArroba(c.username)}{c.models?.stage_name ? ` · ${c.models.stage_name}` : ''}</option>)}
               </Select>
               <p className="text-xs mt-1 flex items-center gap-2" style={lbl} data-pet-form-resp><Foto id={form.account_id} size={24} /> 👤 Responsable: {responsableDe(form.account_id) || 'sin asignar'}</p>
             </div>
             <div>
               <label className="text-xs block mb-1" style={lbl}>Público de la cuenta (el de Cuentas de Instagram)</label>
-              <p className="text-sm py-2" data-pet-publico>{publico[form.account_id] ? etiquetaPais(publico[form.account_id]) : <span style={lbl}>Sin indicar — se cambia en «Público de cada cuenta» (abajo) o en Cuentas de Instagram</span>}</p>
+              <p className="text-sm py-2" data-pet-publico>{publico[form.account_id] ? <Banderas valor={publico[form.account_id]} nombres /> : <span style={lbl}>Sin indicar — se cambia en «Público de cada cuenta» (abajo) o en Cuentas de Instagram</span>}</p>
             </div>
           </div>
           <p className="text-xs mb-1" style={lbl}>Cuántos reels de cada tipo debe llevar la planificación</p>
@@ -172,7 +173,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
                     <div className="flex-1 min-w-0">
                       {puedeEditar
                         ? <SelectorPaises value={codigos.slice(0, 2).join(',')} onChange={(v) => cambiarPublicoCuenta(c, v)} dataAttr={c.username} />
-                        : <span className="text-xs">{etiquetaPais(codigos.slice(0, 2).join(','))}</span>}
+                        : <span className="text-xs"><Banderas valor={codigos.slice(0, 2)} nombres /></span>}
                       {codigos.length > 2 && <p className="text-[11px]" style={{ color: 'var(--warning, #d97706)' }} data-publico-mas-de-dos>⚠ En Cuentas de Instagram hay {codigos.length} países; aquí se enseñan los 2 primeros.</p>}
                       {otros.length > 0 && <p className="text-[11px]" style={lbl} data-publico-otros>También figura (no es un país de la lista, se conserva): {otros.join(', ')}</p>}
                     </div>
