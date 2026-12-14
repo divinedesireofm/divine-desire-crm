@@ -166,7 +166,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
             <p className="text-xs mt-2" style={lbl}>Es la misma columna «Público» de Cuentas de Instagram: lo que cambies aquí cambia allí, y al revés. Máximo 2 países por cuenta.</p>
             <div className="grid gap-3 mt-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))' }}>
               {cuentas.map((c) => {
-                const { codigos, otros } = analizarPublico(c.target_audience)
+                const { codigos } = analizarPublico(c.target_audience)
                 return (
                   <div key={c.id} className="flex items-center gap-2 text-sm" data-publico-fila={c.username}>
                     <span className="w-32 shrink-0 truncate">@{sinArroba(c.username)}</span>
@@ -175,7 +175,6 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
                         ? <SelectorPaises value={codigos.slice(0, 2).join(',')} onChange={(v) => cambiarPublicoCuenta(c, v)} dataAttr={c.username} />
                         : <span className="text-xs"><Banderas valor={codigos.slice(0, 2)} nombres /></span>}
                       {codigos.length > 2 && <p className="text-[11px]" style={{ color: 'var(--warning, #d97706)' }} data-publico-mas-de-dos>⚠ En Cuentas de Instagram hay {codigos.length} países; aquí se enseñan los 2 primeros.</p>}
-                      {otros.length > 0 && <p className="text-[11px]" style={lbl} data-publico-otros>También figura (no es un país de la lista, se conserva): {otros.join(', ')}</p>}
                     </div>
                   </div>
                 )

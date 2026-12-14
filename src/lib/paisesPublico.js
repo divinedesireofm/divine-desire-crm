@@ -18,7 +18,7 @@ export const etiquetaPais = (v) => (partesPublico(v).length ? partesPublico(v).m
 const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
 const ALIAS = {
   US: ['us', 'usa', 'eeuu', 'ee uu', 'estados unidos', 'united states', 'estadosunidos', 'ee uu '],
-  ES: ['es', 'espana', 'spain'],
+  ES: ['es', 'espana', 'spain', 'espanol', 'espanola', 'castellano', 'spanish'],
   MX: ['mx', 'mexico'], AR: ['ar', 'argentina'], CO: ['co', 'colombia'], CL: ['cl', 'chile'], PE: ['pe', 'peru'],
   BR: ['br', 'brasil', 'brazil'], GB: ['gb', 'uk', 'reino unido', 'united kingdom', 'inglaterra'], CA: ['ca', 'canada'],
   DE: ['de', 'alemania', 'germany'], FR: ['fr', 'francia', 'france'], IT: ['it', 'italia', 'italy'], PT: ['pt', 'portugal'],
@@ -29,7 +29,8 @@ export const codigoDeTexto = (t) => MAPA_ALIAS[norm(t)] || null
 // target_audience → { codigos: ['ES','US'] (sin repetir), otros: ['Español'] }
 export function analizarPublico(lista) {
   const codigos = [], otros = []
-  ;(Array.isArray(lista) ? lista : []).flatMap((x) => String(x || '').split(',')).map((x) => x.trim()).filter(Boolean).forEach((t) => {
+  const trocear = (t) => (codigoDeTexto(t) ? [t] : t.split(/[,;/|.&+]|\s+y\s+|\s+e\s+/i))   // «EE. UU.» entero; «Español. Usa» o «España y USA» se separan
+  ;(Array.isArray(lista) ? lista : []).flatMap((x) => String(x || '').split(',')).flatMap((x) => trocear(x.trim())).map((x) => x.trim()).filter(Boolean).forEach((t) => {
     const c = codigoDeTexto(t)
     if (c) { if (!codigos.includes(c)) codigos.push(c) } else if (!otros.includes(t)) otros.push(t)
   })
