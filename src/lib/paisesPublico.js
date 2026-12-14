@@ -25,6 +25,7 @@ const ALIAS = {
   LATAM: ['latam', 'latinoamerica', 'latino america'], INT: ['internacional', 'mixto', 'internacional mixto', 'global'],
 }
 const MAPA_ALIAS = (() => { const m = {}; PAISES.forEach(([c, , n]) => { m[norm(n)] = c; m[norm(c)] = c }); Object.entries(ALIAS).forEach(([c, l]) => l.forEach((a) => { m[norm(a)] = c })); return m })()
+const palabraAPais = (w) => (w.length >= 3 && MAPA_ALIAS[w]) || (/^espanol/.test(w) ? 'ES' : null)   // «españoles», «española»…
 export const codigoDeTexto = (t) => MAPA_ALIAS[norm(t)] || null
 // target_audience → { codigos: ['ES','US'] (sin repetir), otros: ['Español'] }
 export function analizarPublico(lista) {
@@ -32,7 +33,11 @@ export function analizarPublico(lista) {
   const trocear = (t) => (codigoDeTexto(t) ? [t] : t.split(/[,;/|.&+]|\s+y\s+|\s+e\s+/i))   // «EE. UU.» entero; «Español. Usa» o «España y USA» se separan
   ;(Array.isArray(lista) ? lista : []).flatMap((x) => String(x || '').split(',')).flatMap((x) => trocear(x.trim())).map((x) => x.trim()).filter(Boolean).forEach((t) => {
     const c = codigoDeTexto(t)
-    if (c) { if (!codigos.includes(c)) codigos.push(c) } else if (!otros.includes(t)) otros.push(t)
+    if (c) { if (!codigos.includes(c)) codigos.push(c); return }
+    // Frases como «Español castellano», «Españoles», «público USA»: se buscan palabras de país (de 3+ letras, para no confundir «es», «de», «it»…)
+    const halladas = norm(t).split(' ').map(palabraAPais).filter(Boolean)
+    if (halladas.length) halladas.forEach((h) => { if (!codigos.includes(h)) codigos.push(h) })
+    else if (!otros.includes(t)) otros.push(t)
   })
   return { codigos, otros }
 }
