@@ -18,6 +18,7 @@ import { moverReel, posicionInsercion, etiquetarOrigen, quitarOrigen, mapaMarcas
 import { ModelAvatar } from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import PeticionesPlanes from '../components/PeticionesPlanes'
+import FotoIG from '../components/FotoIG'
 import SelectorPaises from '../components/SelectorPaises'
 import { Banderas } from '../components/Banderas'
 import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
@@ -242,7 +243,7 @@ export default function IGPlans() {
   async function cargar(silencioso = false) {
     if (!silencioso) setLoading(true)
     const [{ data: c }, { data: p }, eq] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, model_id, foto_url, assigned_to, target_audience, archivada, estado_cuenta, status, models(stage_name, status)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, model_id, foto_url, assigned_to, created_at, target_audience, archivada, estado_cuenta, status, models(stage_name, status)').order('username'),
       supabase.from('ig_plans').select('*').order('created_at', { ascending: false }).limit(300),
       getProfilesByRoles(['admin', 'ig_manager', 'ig_assistant', 'planner']),
     ])
@@ -300,6 +301,23 @@ export default function IGPlans() {
   const esOperativa = (c) => !c.archivada && ['ACTIVA', ''].includes(normalizaEstado(estadoDeCuenta(c)))   // sin estado indicado = se considera operativa
   const cuentasOp = cuentas.filter(esOperativa)
   const cuentasDelModelo = (filtroModelo === 'todas' ? cuentasOp : cuentasOp.filter((c) => (c.model_id || 'sin') === filtroModelo)).concat(filtro !== 'todas' && !cuentasOp.some((c) => c.id === filtro) && cuenta(filtro) ? [cuenta(filtro)] : [])
+  // Cuentas operativas SIN planificación enviada desde hace más de 2 semanas (para avisar en las tarjetas de modelo)
+  const DIAS_SIN_ENVIAR = 14
+  const [avisoCerrado, setAvisoCerrado] = useState({})
+  const atrasadas = useMemo(() => {
+    if (esAsistente) return []
+    const ahora = Date.now(), DIA = 86400000
+    const ultima = {}
+    planes.forEach((p) => { if (p.estado === 'borrador' || !p.enviado_at) return; const t = new Date(p.enviado_at).getTime(); if (!Number.isNaN(t) && (!ultima[p.account_id] || t > ultima[p.account_id])) ultima[p.account_id] = t })
+    return cuentas.filter(esOperativa).map((c) => {
+      const u = ultima[c.id] || null
+      const creada = c.created_at ? new Date(c.created_at).getTime() : null
+      const desde = u || creada
+      const dias = desde ? Math.floor((ahora - desde) / DIA) : null
+      return { c, nunca: !u, desde, dias, mid: c.model_id || 'sin' }
+    }).filter((x) => x.dias != null && x.dias > DIAS_SIN_ENVIAR).sort((a, b) => b.dias - a.dias)
+  }, [cuentas, planes, esAsistente]) // eslint-disable-line
+  const atrasoPorModelo = useMemo(() => { const m = {}; atrasadas.forEach((x) => { (m[x.mid] ||= []).push(x) }); return m }, [atrasadas])
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
   const enProceso = visibles.filter((p) => estadoPlan(p) === 'proceso')
@@ -1115,10 +1133,14 @@ export default function IGPlans() {
                   key={id} type="button" role="tab" aria-selected={sel} data-modelo-card={id} data-seleccionada={sel ? 'si' : 'no'}
                   onClick={() => { setFiltroModelo(sel && id !== 'todas' ? 'todas' : id); setFiltro('todas') }}
                   title={sel && id !== 'todas' ? 'Pulsa para quitar el filtro' : `Ver solo ${nombre}`}
-                  className="flex items-center gap-2 rounded-xl text-left"
+                  className="flex items-center gap-2 rounded-xl text-left relative"
                   style={{ padding: '6px 12px 6px 6px', background: sel ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `2px solid ${sel ? 'var(--accent)' : 'var(--border)'}`, ...(id !== 'todas' ? { borderLeft: `7px solid ${colorModelo(id)}` } : {}), color: sel ? 'var(--accent)' : 'var(--text)', opacity: n === 0 && !sel ? 0.6 : 1, cursor: 'pointer' }}
                 >
                   {avatar}
+                  {(id === 'todas' ? atrasadas.length : (atrasoPorModelo[id] || []).length) > 0 && (
+                    <span data-atraso-badge={id} title={`${id === 'todas' ? atrasadas.length : atrasoPorModelo[id].length} cuenta(s) sin planificación enviada desde hace más de 2 semanas`}
+                      style={{ position: 'absolute', top: -7, right: -7, background: '#dc2626', color: '#fff', borderRadius: 999, minWidth: 22, height: 22, padding: '0 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, boxShadow: '0 0 0 2px var(--bg, #0b0b0b)' }}>⚠ {id === 'todas' ? atrasadas.length : atrasoPorModelo[id].length}</span>
+                  )}
                   <span className="leading-tight">
                     <span className="block text-sm font-medium">{etiquetaModelo(nombre)}</span>
                     <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{n} {n === 1 ? 'planificación' : 'planificaciones'}</span>
@@ -1136,6 +1158,34 @@ export default function IGPlans() {
             )
           })()}
         </div>
+        {(() => {
+          if (filtroModelo === 'todas') return null   // el mensaje sale al pulsar el botón de una modelo; «Todas» solo lleva la insignia con el total
+          const lista = atrasoPorModelo[filtroModelo] || []
+          if (!lista.length || avisoCerrado[filtroModelo]) return null
+          const nombreModelo = etiquetaModelo(modelosOpc.find((m) => m.id === filtroModelo)?.nombre || '')
+          const fmtDia = (t) => new Date(t).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          const hace = (d) => (d === 1 ? 'hace 1 día' : d < 60 ? `hace ${d} días` : `hace ${Math.floor(d / 30)} meses`)
+          return (
+            <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(220,38,38,0.10)', border: '1px solid #dc2626' }} data-atraso-panel role="alert">
+              <div className="flex items-start justify-between gap-3 mb-2">
+                <p className="text-sm font-semibold" style={{ color: '#f87171' }}>⚠ {lista.length} {lista.length === 1 ? 'cuenta lleva' : 'cuentas llevan'} más de 2 semanas sin que se le envíe una planificación · {nombreModelo}</p>
+                <button type="button" onClick={() => setAvisoCerrado((v) => ({ ...v, [filtroModelo]: true }))} aria-label="Cerrar aviso" data-atraso-cerrar className="text-sm px-1" style={{ color: 'var(--text-muted)' }}>✕</button>
+              </div>
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+                {lista.map((x) => (
+                  <div key={x.c.id} className="flex items-center gap-3 rounded-lg p-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-atraso-fila={x.c.username}>
+                    <span className="shrink-0" data-atraso-foto><FotoIG url={x.c.foto_url} url2={fotosIG[x.c.id]} nombre={x.c.username || '?'} size={40} /></span>
+                    <span className="min-w-0 text-sm leading-tight">
+                      <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
+                      <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? `Nunca se le ha enviado · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})` : `Última enviada el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
         {loading ? (
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
         ) : listaVista.length === 0 ? (
