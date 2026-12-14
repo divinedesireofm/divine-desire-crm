@@ -17,6 +17,8 @@ import ScrollSuperior from '../components/ScrollSuperior'
 import { moverReel, posicionInsercion, etiquetarOrigen, quitarOrigen, mapaMarcas, reetiquetar } from '../lib/moverReel'
 import { ModelAvatar } from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import PeticionesPlanes from '../components/PeticionesPlanes'
+import { PAISES, banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido } from '../lib/paisesPublico'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -47,7 +49,12 @@ const deIso = (i) => { const m = String(i || '').match(/^(\d{4})-(\d{2})-(\d{2})
 const sumaDias = (iso, n) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return ''; const d = new Date(+m[1], +m[2] - 1, +m[3] + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 // Periodo que cubre la planificación (distinto de la fecha de la planificación): «09/11/2026 al 15/11/2026»
 export const textoPeriodo = (p) => (p?.periodo_desde && p?.periodo_hasta ? `${deIso(p.periodo_desde)} al ${deIso(p.periodo_hasta)}` : p?.periodo_desde ? `desde el ${deIso(p.periodo_desde)}` : p?.periodo_hasta ? `hasta el ${deIso(p.periodo_hasta)}` : '')
-const perPayload = (e) => ('periodo_desde' in e ? { periodo_desde: e.periodo_desde || null, periodo_hasta: e.periodo_hasta || null } : {})
+// Campos opcionales (solo se envían si la columna existe o si se ha escrito algo): periodo, público (bandera) y nota general
+const perPayload = (e) => ({
+  ...('periodo_desde' in e ? { periodo_desde: e.periodo_desde || null, periodo_hasta: e.periodo_hasta || null } : {}),
+  ...(('pais' in e || e.pais) ? { pais: e.pais || null } : {}),
+  ...(('nota_general' in e || e.nota_general) ? { nota_general: e.nota_general?.trim() || null } : {}),
+})
 const tituloHoy = () => new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
 const ESTADOS = { borrador: ['Borrador', 'var(--gold)'], proceso: ['En proceso', 'var(--gold)'], completa: ['Completa', 'var(--success)'], guardada: ['En proceso', 'var(--gold)'] }
 
@@ -133,6 +140,14 @@ export default function IGPlans() {
   const [theadH, setTheadH] = useState(37)
   useEffect(() => { const h = theadRef.current?.offsetHeight; if (h && h !== theadH) setTheadH(h) })
   const [ed, setEd] = useState(null) // planificación en edición
+  // Peticiones de planificación (qué se necesita planificar) y público (bandera) recordado de cada cuenta
+  const [peticiones, setPeticiones] = useState([])
+  const [publico, setPublico] = useState({})
+  const [tablasPetOk, setTablasPetOk] = useState(true)
+  const [panelPet, setPanelPet] = useState(false)
+  const vinculadas = useRef(new Set())
+  const faltaSql173 = useRef(false)
+  const puedeGestionarPet = hasAnyRole(['admin', 'ig_manager'])
   const [nDias, setNDias] = useState(7)
   const [nPorDia, setNPorDia] = useState(2)
   const [msg, setMsg] = useState('')
@@ -212,6 +227,15 @@ export default function IGPlans() {
   }
   useEffect(() => { const t = setInterval(cargarHechos, 30000); return () => clearInterval(t) }, [])
 
+  async function cargarPeticiones() {
+    if (esAsistente) return
+    const [a, b] = await Promise.all([
+      supabase.from('ig_plan_peticiones').select('*').order('created_at', { ascending: false }).limit(500),
+      supabase.from('ig_cuentas_publico').select('account_id, pais'),
+    ])
+    if (a.error || b.error) { setTablasPetOk(false); return }
+    setTablasPetOk(true); setPeticiones(a.data || []); setPublico(Object.fromEntries((b.data || []).map((x) => [x.account_id, x.pais])))
+  }
   async function cargar(silencioso = false) {
     if (!silencioso) setLoading(true)
     const [{ data: c }, { data: p }, eq] = await Promise.all([
@@ -220,6 +244,7 @@ export default function IGPlans() {
       getProfilesByRoles(['admin', 'ig_manager', 'ig_assistant', 'planner']),
     ])
     setEquipo(eq || [])
+    cargarPeticiones()
     supabase.from('profiles').select('id, full_name').then(({ data: ps }) => setTodosNombres(Object.fromEntries((ps || []).map((x) => [x.id, x.full_name]))))
     // Las modelos dadas de baja (exmodelos) no salen aquí: ni sus cuentas ni sus planificaciones (no se borra nada; si se reactiva, vuelven)
     const deBaja = new Set((c || []).filter((x) => x.models?.status === 'baja').map((x) => x.id))
@@ -294,7 +319,10 @@ export default function IGPlans() {
   function cambiarCuenta(id) {
     setEd((e) => {
       const sinTocar = !e.id && e.reglas === ultimasReglas(e.account_id)
-      return { ...e, account_id: id, reglas: sinTocar ? ultimasReglas(id) : e.reglas }
+      const n = { ...e, account_id: id, reglas: sinTocar ? ultimasReglas(id) : e.reglas }
+      // El público se hereda de la cuenta mientras no lo hayas cambiado a mano
+      if (!e.id && (e.pais || '') === (publico[e.account_id] || '') && (publico[id] || '') !== (e.pais || '')) n.pais = publico[id] || ''
+      return n
     })
   }
 
@@ -302,7 +330,7 @@ export default function IGPlans() {
   const [auto, setAuto] = useState({ estado: '', hora: '' }) // '' | pendiente | ok | error
   const baseRef = useRef('')
   const ocupadoRef = useRef(false)
-  const instantanea = (e) => JSON.stringify({ a: e.account_id, t: e.titulo, r: e.reglas, m: e.mostrar_resumen, p: e.responsable_id, pd: e.periodo_desde || '', ph: e.periodo_hasta || '', d: quitarOrigen(e.dias) })
+  const instantanea = (e) => JSON.stringify({ a: e.account_id, t: e.titulo, r: e.reglas, m: e.mostrar_resumen, p: e.responsable_id, pd: e.periodo_desde || '', ph: e.periodo_hasta || '', pa: e.pais || '', ng: e.nota_general || '', d: quitarOrigen(e.dias) })
   const tieneContenido = (e) => e.dias.some((d) => d.reels.some((r) => r.link || r.idea || r.gancho || r.texto || r.edicion || r.tematica || r.prueba || r.aire_libre || r.video || r.imagenes?.length || ejemplosDe(r).length))
   // Una planificación nueva o que ya es borrador se autoguarda; las guardadas/enviadas no (no se les cambia el estado sin querer)
   const autoguardable = (e) => !!e && !!e.account_id && (e.id ? e.estado === 'borrador' : true)
@@ -323,10 +351,23 @@ export default function IGPlans() {
     const hacer = (pl) => (id
       ? supabase.from('ig_plans').update(pl).eq('id', id).select().single()
       : supabase.from('ig_plans').insert([pl]).select().single())
-    if (!id) return hacer(payload)
-    const r = await hacer({ ...payload, editada_at: new Date().toISOString() })
-    if (r.error && /editada_at/.test(r.error.message || '')) return hacer(payload)
+    let pl = id ? { ...payload, editada_at: new Date().toISOString() } : { ...payload }
+    let r = await hacer(pl)
+    // Columnas opcionales que pueden no existir todavía en Supabase (163 editada_at, 173 nota_general / pais): se guarda igual sin ellas
+    for (const col of ['editada_at', 'nota_general', 'pais']) {
+      if (r.error && col in pl && new RegExp(col).test(r.error.message || '')) {
+        if (col !== 'editada_at') faltaSql173.current = true
+        const { [col]: _quitada, ...resto } = pl
+        pl = resto; r = await hacer(pl)
+      }
+    }
     return r
+  }
+  // La planificación creada desde una petición se enlaza con ella al guardarse por primera vez
+  async function vincularPeticion(e, planId) {
+    if (!e.peticion_id || !planId || vinculadas.current.has(e.peticion_id)) return
+    const { error } = await supabase.rpc('vincular_peticion', { p_peticion: e.peticion_id, p_plan: planId })
+    if (!error) { vinculadas.current.add(e.peticion_id); cargarPeticiones() }
   }
   // Mover las marcas de hecho/editado/no realizado junto con los reels movidos (función 170 de Supabase)
   async function sondeoMarcas(e) {
@@ -355,6 +396,7 @@ export default function IGPlans() {
     const { data, error } = await escribirPlan(e.id, payload)
     if (error) { ocupadoRef.current = false; setAuto({ estado: 'error', hora: '' }); return false }
     const errMover = await aplicarMarcas(e, data.id)
+    await vincularPeticion(e, data.id)
     ocupadoRef.current = false
     if (errMover) { baseRef.current = ''; setAuto({ estado: 'error', hora: '' }); setToast(errMover); setTimeout(() => setToast(''), 8000); return false }   // baseRef vacío: se reintentará con el siguiente cambio
     baseRef.current = instantanea(e)
@@ -412,16 +454,33 @@ export default function IGPlans() {
   function nueva() {
     setMsg(''); setErr('')
     const acc = filtro !== 'todas' ? filtro : ((filtroModelo !== 'todas' ? cuentasDelModelo[0]?.id : null) || cuentas[0]?.id || '')
-    const inicial = { ...VACIA, account_id: acc, titulo: tituloHoy(), reglas: ultimasReglas(acc), responsable_id: profile?.id || '', dias: estructura(7, 2) }
+    const inicial = { ...VACIA, account_id: acc, titulo: tituloHoy(), reglas: ultimasReglas(acc), responsable_id: profile?.id || '', dias: estructura(7, 2), ...(publico[acc] ? { pais: publico[acc] } : {}) }
     baseRef.current = instantanea(inicial)
     setEd(inicial); setReelAbierto(null)
     setNDias(7); setNPorDia(2)
     setAuto({ estado: '', hora: '' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+  // Nueva planificación a partir de una petición: cuenta, público y nota ya puestos, y los reels pedidos con su tipo (repartidos en 7 días; se pueden mover o cambiar)
+  function crearDesdePeticion(pet) {
+    setMsg(''); setErr('')
+    const acc = pet.account_id
+    const lista = COMBOS.flatMap(([k, o, t]) => Array.from({ length: Math.max(0, Math.floor(Number(pet[k]) || 0)) }, () => ({ origen: o, tipo: t })))
+    const dias = Array.from({ length: 7 }, () => ({ reels: [] }))
+    lista.forEach((x, i) => dias[i % 7].reels.push({ ...reelVacio(i), origen: x.origen, tipo: x.tipo }))
+    const inicial = {
+      ...VACIA, account_id: acc, titulo: tituloHoy(), reglas: ultimasReglas(acc), responsable_id: profile?.id || '', peticion_id: pet.id,
+      dias: lista.length ? dias : estructura(7, 2), ...(pet.pais || publico[acc] ? { pais: pet.pais || publico[acc] } : {}), ...(pet.nota ? { nota_general: pet.nota } : {}),
+    }
+    baseRef.current = instantanea(inicial)
+    setEd(inicial); setReelAbierto(null); setPanelPet(false)
+    setNDias(7); setNPorDia(2)
+    setAuto({ estado: '', hora: '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   function abrir(p) {
     setMsg(''); setErr('')
-    const abierta = { id: p.id, account_id: p.account_id, titulo: p.titulo, reglas: p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: p.estado || 'guardada', responsable_id: p.responsable_id || '', created_at: p.created_at, ...('periodo_desde' in p ? { periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '' } : {}), dias: etiquetarOrigen(JSON.parse(JSON.stringify(p.dias || []))) }
+    const abierta = { id: p.id, account_id: p.account_id, titulo: p.titulo, reglas: p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: p.estado || 'guardada', responsable_id: p.responsable_id || '', created_at: p.created_at, ...('periodo_desde' in p ? { periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '' } : {}), ...('pais' in p ? { pais: p.pais || '' } : {}), ...('nota_general' in p ? { nota_general: p.nota_general || '' } : {}), dias: etiquetarOrigen(JSON.parse(JSON.stringify(p.dias || []))) }
     baseRef.current = instantanea(abierta); setAuto({ estado: '', hora: '' })
     setEd(abierta); setReelAbierto(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -432,6 +491,7 @@ export default function IGPlans() {
     setAuto({ estado: '', hora: '' })
     const copia = {
       id: null, account_id: p.account_id, titulo: tituloHoy(), reglas: ultimasReglas(p.account_id) || p.reglas || '', mostrar_resumen: p.mostrar_resumen, estado: 'borrador', responsable_id: profile?.id || '', created_at: null,
+      ...((p.pais || publico[p.account_id]) ? { pais: p.pais || publico[p.account_id] } : {}),
       ...(p.periodo_hasta ? { periodo_desde: sumaDias(p.periodo_hasta, 1), periodo_hasta: sumaDias(p.periodo_hasta, 7) } : {}),
       dias: (p.dias || []).map((d) => ({ reels: (d.reels || []).map((r) => ({ fuente: r.fuente || 'inspiracion', idea: '', origen: r.origen, tipo: r.tipo, link: '', gancho: '', texto: '', edicion: '', tematica: '', prueba: false, aire_libre: false })) })),
     }
@@ -559,6 +619,7 @@ export default function IGPlans() {
     setGuardando(false)
     if (error) { setErr(error.message.includes('does not exist') || error.message.includes('column') ? (/periodo_/.test(error.message) ? 'Falta ejecutar la migración 94 en Supabase (fechas de periodo).' : 'Falta ejecutar la migración 52b en Supabase.') : 'No se pudo guardar. Revisa que tengas acceso a esa cuenta.'); return }
     const errMover = await aplicarMarcas(ed, data.id)
+    await vincularPeticion(ed, data.id)
     baseRef.current = instantanea({ ...ed, titulo: data.titulo }); setAuto({ estado: '', hora: '' })
     limpiarPendientes()
     setEd((e) => ({ ...e, id: data.id, titulo: data.titulo, estado: data.estado, created_at: data.created_at }))
@@ -684,8 +745,13 @@ export default function IGPlans() {
       <PageHeader
         title="Planificaciones de reels"
         subtitle={esAsistente ? 'Planificaciones ya enviadas a las modelos: mira qué reels hay que editar y subir y cómo, y marca los que ya has subido.' : 'Confecciona la planificación semanal de cada cuenta con la plantilla y copia el texto listo para enviárselo a la chica.'}
-        action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{esAdmin && <Button variant="ghost" onClick={() => setPanelColores((v) => !v)} data-colores-boton title="Elige un color para cada modelo y distingue sus planificaciones">🎨 Colores</Button>}{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button onClick={nueva} disabled={!cuentas.length}>Nueva planificación</Button></span>}
+        action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{esAdmin && <Button variant="ghost" onClick={() => setPanelColores((v) => !v)} data-colores-boton title="Elige un color para cada modelo y distingue sus planificaciones">🎨 Colores</Button>}{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button variant="ghost" onClick={() => setPanelPet((v) => !v)} data-peticiones-boton title="Lo que se necesita planificar: cuentas, cuántos reels de cada tipo, público y nota" style={peticiones.some((x) => !x.plan_id) ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' } : undefined}>📋 Peticiones{peticiones.some((x) => !x.plan_id) ? ` (${peticiones.filter((x) => !x.plan_id).length})` : ''}</Button><Button onClick={nueva} disabled={!cuentas.length}>Nueva planificación</Button></span>}
       />
+
+      {!ed && panelPet && !esAsistente && (
+        <PeticionesPlanes cuentas={cuentas} planes={planes} peticiones={peticiones} publico={publico} tablasOk={tablasPetOk} puedeEditar={puedeGestionarPet}
+          nombreDe={nombreDe} sinArroba={sinArroba} onCrearPlan={crearDesdePeticion} onAbrirPlan={(pl) => { setPanelPet(false); abrir(pl) }} onCambio={cargarPeticiones} onCerrar={() => setPanelPet(false)} />
+      )}
 
       {!ed && limp && (
         <Panel className="p-4 mb-4" data-limpieza style={{ borderColor: 'var(--warning, #d97706)' }}>
@@ -790,6 +856,25 @@ export default function IGPlans() {
                   ))}
                 </span>
               </div>
+              {(() => {
+                const pet = peticiones.find((x) => x.id === ed.peticion_id) || (ed.id ? peticiones.find((x) => x.plan_id === ed.id) : null)
+                if (!pet) return null
+                const cmp = compararPedido(pet, ed.dias)
+                return (
+                  <div className="rounded-md p-3 mb-3" data-ed-peticion style={{ background: 'var(--panel-alt)', border: `1px solid ${cmp.ok ? 'var(--success)' : 'var(--accent)'}` }}>
+                    <p className="text-xs font-semibold mb-1.5">📋 Petición: {totalPedido(pet)} reels {pet.pais ? `· ${etiquetaPais(pet.pais)}` : ''}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {cmp.filas.filter((f) => f.pedido > 0 || f.hay > 0).map((f) => (
+                        <span key={f.clave} data-ed-pet-combo={f.clave} data-ok={f.ok ? 'si' : 'no'} className="px-2 py-0.5 rounded-full text-xs"
+                          style={{ border: `1px solid ${f.ok ? 'var(--success)' : 'var(--warning, #d97706)'}`, color: f.ok ? 'var(--success)' : 'var(--warning, #d97706)' }}>
+                          {f.ok ? '✓' : '⚠'} {f.etq}: {f.hay}/{f.pedido}{f.sobra ? ` (+${f.sobra})` : ''}
+                        </span>
+                      ))}
+                    </div>
+                    {pet.nota && <p className="text-xs mt-2 whitespace-pre-wrap" data-ed-pet-nota>📝 {pet.nota}</p>}
+                  </div>
+                )
+              })()}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Cuenta de Instagram</label>
@@ -810,6 +895,13 @@ export default function IGPlans() {
                   <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Fecha de la planificación</label>
                   <Input type="date" value={aIso(ed.titulo)} onChange={(e) => setEd({ ...ed, titulo: deIso(e.target.value) || tituloHoy() })} />
                 </div>
+                <div>
+                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Público al que va dirigida {ed.pais ? banderaDe(ed.pais) : '🏳️'}</label>
+                  <Select value={ed.pais || ''} onChange={(e) => setEd({ ...ed, pais: e.target.value })} data-ed-pais>
+                    <option value="">— Sin indicar —</option>
+                    {PAISES.map(([c, b, n]) => <option key={c} value={c}>{b} {n}</option>)}
+                  </Select>
+                </div>
                 <div className="sm:col-span-2">
                   <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Periodo que cubre esta planificación (de qué fecha a qué fecha)</label>
                   <div className="flex flex-wrap items-center gap-2">
@@ -824,6 +916,16 @@ export default function IGPlans() {
                   <span>{ed.created_at ? `Creada el ${fmtExacta(ed.created_at)}` : 'Se registra quién la crea y la hora exacta al guardar'}</span>
                   <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--panel-alt)', color: (ESTADOS[estadoPlan(planes.find((x) => x.id === ed.id) || ed)] || ESTADOS.proceso)[1] }}>{(ESTADOS[estadoPlan(planes.find((x) => x.id === ed.id) || ed)] || ESTADOS.proceso)[0]}</span>
                 </div>
+              </div>
+              <div className="mb-3">
+                <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Nota general de esta planificación (interna del equipo: no la ve la modelo ni sale en el texto copiado)</label>
+                <textarea
+                  value={ed.nota_general || ''} onChange={(e) => setEd({ ...ed, nota_general: e.target.value })} rows={2} data-ed-nota-general
+                  placeholder="Ej.: centrarse en reels de gimnasio; evitar el baile de la semana pasada…"
+                  className="w-full px-3 py-2 rounded-md text-sm outline-none resize-none"
+                  style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                />
+                {faltaSql173.current && <p className="text-xs mt-1" style={{ color: 'var(--danger)' }} data-aviso-sql173>⚠ Falta ejecutar el SQL 173 en Supabase: la nota general y el público no se están guardando.</p>}
               </div>
               <div className="mb-3">
                 <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Avisos y reglas (salen debajo del resumen; se guardan y se te proponen en tus próximas planificaciones, puedes modificarlos)</label>
@@ -1067,7 +1169,7 @@ export default function IGPlans() {
                       onClick={() => { if (window.getSelection && String(window.getSelection()).length) return; alternar(p.id) }}
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = abiertos.has(p.id) ? 'var(--panel-alt)' : '' }}>
-                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{!esAsistente && p.pais && <span className="ml-1.5" title={`Público: ${etiquetaPais(p.pais)}`} data-plan-bandera>{banderaDe(p.pais)}</span>}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
                       {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>
