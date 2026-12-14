@@ -169,7 +169,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
                 const { codigos } = analizarPublico(c.target_audience)
                 return (
                   <div key={c.id} className="flex items-center gap-2 text-sm" data-publico-fila={c.username}>
-                    <span className="w-32 shrink-0 truncate">@{sinArroba(c.username)}</span>
+                    <span className="w-40 shrink-0 flex items-center gap-2 min-w-0" data-publico-foto><span className="shrink-0"><Foto id={c.id} size={32} /></span><span className="truncate">@{sinArroba(c.username)}</span></span>
                     <div className="flex-1 min-w-0">
                       {puedeEditar
                         ? <SelectorPaises value={codigos.slice(0, 2).join(',')} onChange={(v) => cambiarPublicoCuenta(c, v)} dataAttr={c.username} />
