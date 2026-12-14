@@ -20,6 +20,7 @@ import { etiquetaModelo } from '../lib/modelPhotos'
 import PeticionesPlanes from '../components/PeticionesPlanes'
 import SelectorPaises from '../components/SelectorPaises'
 import { Banderas } from '../components/Banderas'
+import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
@@ -295,7 +296,10 @@ export default function IGPlans() {
     planes.filter(cuenta0).forEach((p) => { const id = modeloDe(p.account_id); n[id] = (n[id] || 0) + 1 })
     return [...m.entries()].sort((a, b) => (a[0] === 'sin') - (b[0] === 'sin') || String(a[1]).localeCompare(String(b[1]), 'es')).map(([id, nombre]) => ({ id, nombre, n: n[id] || 0 }))
   }, [cuentas, planes, vista, esAsistente, hechosPlan, noRealPlan]) // eslint-disable-line
-  const cuentasDelModelo = filtroModelo === 'todas' ? cuentas : cuentas.filter((c) => (c.model_id || 'sin') === filtroModelo)
+  // Solo cuentas OPERATIVAS (estado ACTIVA y no dadas de baja); las planificaciones antiguas de otras cuentas se siguen viendo
+  const esOperativa = (c) => !c.archivada && ['ACTIVA', ''].includes(normalizaEstado(estadoDeCuenta(c)))   // sin estado indicado = se considera operativa
+  const cuentasOp = cuentas.filter(esOperativa)
+  const cuentasDelModelo = (filtroModelo === 'todas' ? cuentasOp : cuentasOp.filter((c) => (c.model_id || 'sin') === filtroModelo)).concat(filtro !== 'todas' && !cuentasOp.some((c) => c.id === filtro) && cuenta(filtro) ? [cuenta(filtro)] : [])
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
   const enProceso = visibles.filter((p) => estadoPlan(p) === 'proceso')
@@ -457,7 +461,7 @@ export default function IGPlans() {
 
   function nueva() {
     setMsg(''); setErr('')
-    const acc = filtro !== 'todas' ? filtro : ((filtroModelo !== 'todas' ? cuentasDelModelo[0]?.id : null) || cuentas[0]?.id || '')
+    const acc = filtro !== 'todas' ? filtro : ((filtroModelo !== 'todas' ? cuentasDelModelo[0]?.id : null) || cuentasOp[0]?.id || '')
     const inicial = { ...VACIA, account_id: acc, titulo: tituloHoy(), reglas: ultimasReglas(acc), responsable_id: profile?.id || '', dias: estructura(7, 2), ...(publico[acc] ? { pais: publico[acc] } : {}) }
     baseRef.current = instantanea(inicial)
     setEd(inicial); setReelAbierto(null)
@@ -749,7 +753,7 @@ export default function IGPlans() {
       <PageHeader
         title="Planificaciones de reels"
         subtitle={esAsistente ? 'Planificaciones ya enviadas a las modelos: mira qué reels hay que editar y subir y cómo, y marca los que ya has subido.' : 'Confecciona la planificación semanal de cada cuenta con la plantilla y copia el texto listo para enviárselo a la chica.'}
-        action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{esAdmin && <Button variant="ghost" onClick={() => setPanelColores((v) => !v)} data-colores-boton title="Elige un color para cada modelo y distingue sus planificaciones">🎨 Colores</Button>}{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button variant="ghost" onClick={() => setPanelPet((v) => !v)} data-peticiones-boton title="Lo que se necesita planificar: cuentas, cuántos reels de cada tipo, público y nota" style={peticiones.some((x) => !x.plan_id) ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' } : undefined}>📋 Peticiones{peticiones.some((x) => !x.plan_id) ? ` (${peticiones.filter((x) => !x.plan_id).length})` : ''}</Button><Button onClick={nueva} disabled={!cuentas.length}>Nueva planificación</Button></span>}
+        action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{esAdmin && <Button variant="ghost" onClick={() => setPanelColores((v) => !v)} data-colores-boton title="Elige un color para cada modelo y distingue sus planificaciones">🎨 Colores</Button>}{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button variant="ghost" onClick={() => setPanelPet((v) => !v)} data-peticiones-boton title="Lo que se necesita planificar: cuentas, cuántos reels de cada tipo, público y nota" style={peticiones.some((x) => !x.plan_id) ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' } : undefined}>📋 Peticiones{peticiones.some((x) => !x.plan_id) ? ` (${peticiones.filter((x) => !x.plan_id).length})` : ''}</Button><Button onClick={nueva} disabled={!cuentasOp.length}>Nueva planificación</Button></span>}
       />
 
       {!ed && panelPet && !esAsistente && (
@@ -884,7 +888,7 @@ export default function IGPlans() {
                   <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Cuenta de Instagram</label>
                   <Select value={ed.account_id} onChange={(e) => cambiarCuenta(e.target.value)}>
                     <option value="">— Elegir cuenta —</option>
-                    {cuentas.map((c) => <option key={c.id} value={c.id}>@{sinArroba(c.username)}{c.models?.stage_name ? ` · ${etiquetaModelo(c.models.stage_name)}` : ''}</option>)}
+                    {cuentas.filter((c) => esOperativa(c) || c.id === ed.account_id).map((c) => <option key={c.id} value={c.id}>@{sinArroba(c.username)}{c.models?.stage_name ? ` · ${etiquetaModelo(c.models.stage_name)}` : ''}</option>)}
                   </Select>
                 </div>
                 <div>

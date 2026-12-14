@@ -4,7 +4,7 @@ import { Panel, Button, Input, Select } from './ui'
 import FotoIG from './FotoIG'
 import SelectorPaises from './SelectorPaises'
 import { Banderas } from './Banderas'
-import { ESTADOS_ELIMINADAS, estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
+import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico, aListaPublico } from '../lib/paisesPublico'
 
 const lbl = { color: 'var(--text-muted)' }
@@ -19,8 +19,8 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
   const [guardando, setGuardando] = useState(false)
   const cuenta = (id) => cuentas.find((c) => c.id === id)
   const responsableDe = (id) => { const r = cuenta(id)?.assigned_to; return r ? nombreDe(r) : '' }
-  // Cuentas dadas de baja (las de la pestaña «Eliminadas» de Cuentas de Instagram) no se ofrecen para peticiones ni para el público
-  const dadaDeBaja = (c) => !!c.archivada || ESTADOS_ELIMINADAS.includes(normalizaEstado(estadoDeCuenta(c)))
+  // Solo cuentas operativas (estado ACTIVA y no dadas de baja): son las que se ofrecen para peticiones y para el público
+  const dadaDeBaja = (c) => !!c.archivada || !['ACTIVA', ''].includes(normalizaEstado(estadoDeCuenta(c)))
   const vivas = cuentas.filter((c) => !dadaDeBaja(c))
   // Cuentas agrupadas por modelo (una columna por modelo, en orden alfabético; sin modelo al final)
   const columnasModelos = (() => {
