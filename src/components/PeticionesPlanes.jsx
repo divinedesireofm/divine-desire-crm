@@ -4,6 +4,7 @@ import { Panel, Button, Input, Select } from './ui'
 import FotoIG from './FotoIG'
 import SelectorPaises from './SelectorPaises'
 import { Banderas } from './Banderas'
+import { ESTADOS_ELIMINADAS, estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico, aListaPublico } from '../lib/paisesPublico'
 
 const lbl = { color: 'var(--text-muted)' }
@@ -18,10 +19,13 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
   const [guardando, setGuardando] = useState(false)
   const cuenta = (id) => cuentas.find((c) => c.id === id)
   const responsableDe = (id) => { const r = cuenta(id)?.assigned_to; return r ? nombreDe(r) : '' }
+  // Cuentas dadas de baja (las de la pestaña «Eliminadas» de Cuentas de Instagram) no se ofrecen para peticiones ni para el público
+  const dadaDeBaja = (c) => !!c.archivada || ESTADOS_ELIMINADAS.includes(normalizaEstado(estadoDeCuenta(c)))
+  const vivas = cuentas.filter((c) => !dadaDeBaja(c))
   // Cuentas agrupadas por modelo (una columna por modelo, en orden alfabético; sin modelo al final)
   const columnasModelos = (() => {
     const m = new Map()
-    cuentas.forEach((c) => { const k = c.models?.stage_name || 'Sin modelo'; if (!m.has(k)) m.set(k, []); m.get(k).push(c) })
+    vivas.forEach((c) => { const k = c.models?.stage_name || 'Sin modelo'; if (!m.has(k)) m.set(k, []); m.get(k).push(c) })
     m.forEach((l) => l.sort((a, b) => sinArroba(a.username).toLowerCase().localeCompare(sinArroba(b.username).toLowerCase())))
     return [...m.entries()].sort((a, b) => (a[0] === 'Sin modelo') - (b[0] === 'Sin modelo') || a[0].localeCompare(b[0]))
   })()
@@ -30,7 +34,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
   const pendientes = useMemo(() => peticiones.filter((p) => !p.plan_id), [peticiones])
   const enCurso = useMemo(() => peticiones.filter((p) => p.plan_id), [peticiones])
 
-  function nueva() { setMsg(''); setForm({ ...VACIA, account_id: cuentas[0]?.id || '' }) }
+  function nueva() { setMsg(''); setForm({ ...VACIA, account_id: vivas[0]?.id || '' }) }
   function editar(p) { setMsg(''); setForm({ ...VACIA, ...p, nota: p.nota || '' }) }
   function cambiarCuentaForm(id) { setForm((f) => ({ ...f, account_id: id })) }
 
@@ -122,7 +126,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
             <div>
               <label className="text-xs block mb-1" style={lbl}>Cuenta de Instagram</label>
               <Select value={form.account_id} onChange={(e) => cambiarCuentaForm(e.target.value)} data-pet-cuenta>
-                {cuentas.map((c) => <option key={c.id} value={c.id}>@{sinArroba(c.username)}{c.models?.stage_name ? ` · ${c.models.stage_name}` : ''}</option>)}
+                {cuentas.filter((c) => !dadaDeBaja(c) || c.id === form.account_id).map((c) => <option key={c.id} value={c.id}>@{sinArroba(c.username)}{c.models?.stage_name ? ` · ${c.models.stage_name}` : ''}</option>)}
               </Select>
               <p className="text-xs mt-1 flex items-center gap-2" style={lbl} data-pet-form-resp><Foto id={form.account_id} size={24} /> 👤 Responsable: {responsableDe(form.account_id) || 'sin asignar'}</p>
             </div>
@@ -169,7 +173,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
             </details>
           )}
           <details data-publico-cuentas>
-            <summary className="text-xs font-semibold cursor-pointer">🏳️ Público de cada cuenta ({Object.keys(publico).length} de {cuentas.length} indicados)</summary>
+            <summary className="text-xs font-semibold cursor-pointer">🏳️ Público de cada cuenta ({vivas.filter((c) => publico[c.id]).length} de {vivas.length} indicados)</summary>
             <p className="text-xs mt-2" style={lbl}>Es la misma columna «Público» de Cuentas de Instagram: lo que cambies aquí cambia allí, y al revés. Máximo 2 países por cuenta.</p>
             <div className="grid gap-3 mt-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))' }} data-publico-columnas>
               {columnasModelos.map(([modelo, lista]) => (
