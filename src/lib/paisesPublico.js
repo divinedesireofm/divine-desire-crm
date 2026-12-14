@@ -25,7 +25,24 @@ const ALIAS = {
   LATAM: ['latam', 'latinoamerica', 'latino america'], INT: ['internacional', 'mixto', 'internacional mixto', 'global'],
 }
 const MAPA_ALIAS = (() => { const m = {}; PAISES.forEach(([c, , n]) => { m[norm(n)] = c; m[norm(c)] = c }); Object.entries(ALIAS).forEach(([c, l]) => l.forEach((a) => { m[norm(a)] = c })); return m })()
-const palabraAPais = (w) => (w.length >= 3 && MAPA_ALIAS[w]) || (/^espanol/.test(w) ? 'ES' : null)   // «españoles», «española»…
+// Distancia de edición ≤ 1 (una letra de más, de menos o cambiada): «Españo», «Espña», «Mexcio»…
+const casi = (a, b) => {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0, j = 0, fallos = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue }
+    if (++fallos > 1) return false
+    if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++ }
+  }
+  return fallos + (a.length - i) + (b.length - j) <= 1
+}
+const CLAVES_LARGAS = Object.keys(MAPA_ALIAS).filter((k) => k.length >= 5 && !k.includes(' '))
+const palabraAPais = (w) => {
+  if (w.length >= 3 && MAPA_ALIAS[w]) return MAPA_ALIAS[w]
+  if (/^espan/.test(w)) return 'ES'   // «españoles», «española», «espanol»…
+  if (w.length >= 5) { const k = CLAVES_LARGAS.find((x) => casi(w, x)); if (k) return MAPA_ALIAS[k] }   // erratas de una letra
+  return null
+}
 export const codigoDeTexto = (t) => MAPA_ALIAS[norm(t)] || null
 // target_audience → { codigos: ['ES','US'] (sin repetir), otros: ['Español'] }
 export function analizarPublico(lista) {
