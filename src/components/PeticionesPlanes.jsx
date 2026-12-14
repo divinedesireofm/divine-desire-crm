@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
+import FotoIG from './FotoIG'
 import { PAISES, banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido } from '../lib/paisesPublico'
 
 const lbl = { color: 'var(--text-muted)' }
@@ -9,11 +10,13 @@ const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString('es-ES', { day: '2-
 
 // Panel «Peticiones de planificación»: lo que el admin / manager de IG pide a la planificadora (qué cuentas necesitan planificación, cuántos
 // reels de cada tipo, a qué público va y una nota). La planificadora la ve como pendiente y crea la planificación desde la propia petición.
-export default function PeticionesPlanes({ cuentas, planes, peticiones, publico, tablasOk, puedeEditar, nombreDe, sinArroba, onCrearPlan, onAbrirPlan, onCambio, onCerrar }) {
+export default function PeticionesPlanes({ cuentas, planes, peticiones, publico, fotos = {}, tablasOk, puedeEditar, nombreDe, sinArroba, onCrearPlan, onAbrirPlan, onCambio, onCerrar }) {
   const [form, setForm] = useState(null)
   const [msg, setMsg] = useState('')
   const [guardando, setGuardando] = useState(false)
   const cuenta = (id) => cuentas.find((c) => c.id === id)
+  const responsableDe = (id) => { const r = cuenta(id)?.assigned_to; return r ? nombreDe(r) : '' }
+  const Foto = ({ id, size = 44 }) => <FotoIG url={cuenta(id)?.foto_url} url2={fotos[id]} nombre={cuenta(id)?.username || '?'} size={size} />
   const planDe = (pet) => planes.find((p) => p.id === pet.plan_id)
   const pendientes = useMemo(() => peticiones.filter((p) => !p.plan_id), [peticiones])
   const enCurso = useMemo(() => peticiones.filter((p) => p.plan_id), [peticiones])
@@ -60,9 +63,15 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
     const cmp = plan ? compararPedido(pet, plan.dias) : null
     return (
       <div className="rounded-lg p-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-peticion={pet.id} data-peticion-estado={pet.plan_id ? 'curso' : 'pendiente'}>
-        <div className="flex items-center gap-2 flex-wrap">
-          <strong className="text-sm">@{sinArroba(c?.username || '—')}</strong>
-          {c?.models?.stage_name && <span className="text-xs" style={lbl}>{c.models.stage_name}</span>}
+        <div className="flex items-center gap-3 flex-wrap">
+          <span data-peticion-foto className="shrink-0"><Foto id={pet.account_id} /></span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <strong className="text-sm">@{sinArroba(c?.username || '—')}</strong>
+              {c?.models?.stage_name && <span className="text-xs" style={lbl}>{c.models.stage_name}</span>}
+            </div>
+            <p className="text-xs" data-peticion-responsable style={lbl}>👤 Responsable: {responsableDe(pet.account_id) ? <strong style={{ color: 'var(--text)' }}>{responsableDe(pet.account_id)}</strong> : 'sin asignar'}</p>
+          </div>
           {pet.pais && <span className="text-sm" title={etiquetaPais(pet.pais)} data-peticion-bandera>{etiquetaPais(pet.pais)}</span>}
           <span className="ml-auto text-xs" style={lbl}>{totalPedido(pet)} reels · pedida el {fmt(pet.created_at)}{pet.created_by ? ' por ' + nombreDe(pet.created_by) : ''}</span>
         </div>
@@ -109,6 +118,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
               <Select value={form.account_id} onChange={(e) => cambiarCuentaForm(e.target.value)} data-pet-cuenta>
                 {cuentas.map((c) => <option key={c.id} value={c.id}>{banderaDe(publico[c.id])} @{sinArroba(c.username)}{c.models?.stage_name ? ` · ${c.models.stage_name}` : ''}</option>)}
               </Select>
+              <p className="text-xs mt-1 flex items-center gap-2" style={lbl} data-pet-form-resp><Foto id={form.account_id} size={24} /> 👤 Responsable: {responsableDe(form.account_id) || 'sin asignar'}</p>
             </div>
             <div>
               <label className="text-xs block mb-1" style={lbl}>Público al que va dirigida</label>

@@ -143,6 +143,7 @@ export default function IGPlans() {
   // Peticiones de planificación (qué se necesita planificar) y público (bandera) recordado de cada cuenta
   const [peticiones, setPeticiones] = useState([])
   const [publico, setPublico] = useState({})
+  const [fotosIG, setFotosIG] = useState({}) // account_id -> última foto de perfil leída (por si la cuenta aún no tiene copia propia)
   const [tablasPetOk, setTablasPetOk] = useState(true)
   const [panelPet, setPanelPet] = useState(false)
   const vinculadas = useRef(new Set())
@@ -234,12 +235,15 @@ export default function IGPlans() {
       supabase.from('ig_cuentas_publico').select('account_id, pais'),
     ])
     if (a.error || b.error) { setTablasPetOk(false); return }
+    supabase.from('ig_profile_stats').select('account_id, profile_pic_url, captured_at').not('profile_pic_url', 'is', null).order('captured_at', { ascending: false }).limit(2000).then(({ data: st }) => {
+      const ft = {}; (st || []).forEach((r) => { if (r.profile_pic_url && !(r.account_id in ft)) ft[r.account_id] = r.profile_pic_url }); setFotosIG(ft)
+    })
     setTablasPetOk(true); setPeticiones(a.data || []); setPublico(Object.fromEntries((b.data || []).map((x) => [x.account_id, x.pais])))
   }
   async function cargar(silencioso = false) {
     if (!silencioso) setLoading(true)
     const [{ data: c }, { data: p }, eq] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, model_id, models(stage_name, status)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, model_id, foto_url, assigned_to, models(stage_name, status)').order('username'),
       supabase.from('ig_plans').select('*').order('created_at', { ascending: false }).limit(300),
       getProfilesByRoles(['admin', 'ig_manager', 'ig_assistant', 'planner']),
     ])
@@ -749,7 +753,7 @@ export default function IGPlans() {
       />
 
       {!ed && panelPet && !esAsistente && (
-        <PeticionesPlanes cuentas={cuentas} planes={planes} peticiones={peticiones} publico={publico} tablasOk={tablasPetOk} puedeEditar={puedeGestionarPet}
+        <PeticionesPlanes cuentas={cuentas} planes={planes} peticiones={peticiones} publico={publico} fotos={fotosIG} tablasOk={tablasPetOk} puedeEditar={puedeGestionarPet}
           nombreDe={nombreDe} sinArroba={sinArroba} onCrearPlan={crearDesdePeticion} onAbrirPlan={(pl) => { setPanelPet(false); abrir(pl) }} onCambio={cargarPeticiones} onCerrar={() => setPanelPet(false)} />
       )}
 
