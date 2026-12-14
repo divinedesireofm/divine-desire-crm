@@ -18,6 +18,13 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
   const [guardando, setGuardando] = useState(false)
   const cuenta = (id) => cuentas.find((c) => c.id === id)
   const responsableDe = (id) => { const r = cuenta(id)?.assigned_to; return r ? nombreDe(r) : '' }
+  // Cuentas agrupadas por modelo (una columna por modelo, en orden alfabético; sin modelo al final)
+  const columnasModelos = (() => {
+    const m = new Map()
+    cuentas.forEach((c) => { const k = c.models?.stage_name || 'Sin modelo'; if (!m.has(k)) m.set(k, []); m.get(k).push(c) })
+    m.forEach((l) => l.sort((a, b) => sinArroba(a.username).toLowerCase().localeCompare(sinArroba(b.username).toLowerCase())))
+    return [...m.entries()].sort((a, b) => (a[0] === 'Sin modelo') - (b[0] === 'Sin modelo') || a[0].localeCompare(b[0]))
+  })()
   const Foto = ({ id, size = 44 }) => <FotoIG url={cuenta(id)?.foto_url} url2={fotos[id]} nombre={cuenta(id)?.username || '?'} size={size} />
   const planDe = (pet) => planes.find((p) => p.id === pet.plan_id)
   const pendientes = useMemo(() => peticiones.filter((p) => !p.plan_id), [peticiones])
@@ -164,21 +171,24 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
           <details data-publico-cuentas>
             <summary className="text-xs font-semibold cursor-pointer">🏳️ Público de cada cuenta ({Object.keys(publico).length} de {cuentas.length} indicados)</summary>
             <p className="text-xs mt-2" style={lbl}>Es la misma columna «Público» de Cuentas de Instagram: lo que cambies aquí cambia allí, y al revés. Máximo 2 países por cuenta.</p>
-            <div className="grid gap-3 mt-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))' }}>
-              {cuentas.map((c) => {
-                const { codigos } = analizarPublico(c.target_audience)
-                return (
-                  <div key={c.id} className="flex items-center gap-2 text-sm" data-publico-fila={c.username}>
-                    <span className="w-40 shrink-0 flex items-center gap-2 min-w-0" data-publico-foto><span className="shrink-0"><Foto id={c.id} size={32} /></span><span className="truncate">@{sinArroba(c.username)}</span></span>
-                    <div className="flex-1 min-w-0">
-                      {puedeEditar
-                        ? <SelectorPaises value={codigos.slice(0, 2).join(',')} onChange={(v) => cambiarPublicoCuenta(c, v)} dataAttr={c.username} />
-                        : <span className="text-xs"><Banderas valor={codigos.slice(0, 2)} nombres /></span>}
-                      {codigos.length > 2 && <p className="text-[11px]" style={{ color: 'var(--warning, #d97706)' }} data-publico-mas-de-dos>⚠ En Cuentas de Instagram hay {codigos.length} países; aquí se enseñan los 2 primeros.</p>}
-                    </div>
-                  </div>
-                )
-              })}
+            <div className="grid gap-3 mt-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))' }} data-publico-columnas>
+              {columnasModelos.map(([modelo, lista]) => (
+                <div key={modelo} className="rounded-lg p-2.5 space-y-2.5" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-publico-modelo={modelo}>
+                  <p className="text-xs font-bold uppercase tracking-wide pb-1.5" style={{ color: 'var(--accent)', borderBottom: '1px solid var(--border)' }}>{modelo} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>· {lista.length} {lista.length === 1 ? 'cuenta' : 'cuentas'}</span></p>
+                  {lista.map((c) => {
+                    const { codigos } = analizarPublico(c.target_audience)
+                    return (
+                      <div key={c.id} className="text-sm space-y-1" data-publico-fila={c.username}>
+                        <span className="flex items-center gap-2 min-w-0" data-publico-foto><span className="shrink-0"><Foto id={c.id} size={28} /></span><span className="truncate font-medium">@{sinArroba(c.username)}</span></span>
+                        {puedeEditar
+                          ? <SelectorPaises value={codigos.slice(0, 2).join(',')} onChange={(v) => cambiarPublicoCuenta(c, v)} dataAttr={c.username} />
+                          : <span className="text-xs"><Banderas valor={codigos.slice(0, 2)} nombres /></span>}
+                        {codigos.length > 2 && <p className="text-[11px]" style={{ color: 'var(--warning, #d97706)' }} data-publico-mas-de-dos>⚠ En Cuentas de Instagram hay {codigos.length} países; aquí se enseñan los 2 primeros.</p>}
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
             </div>
           </details>
         </>
