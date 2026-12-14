@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
 import FotoIG from './FotoIG'
-import { PAISES, banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido } from '../lib/paisesPublico'
+import SelectorPaises from './SelectorPaises'
+import { banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido, analizarPublico, aListaPublico } from '../lib/paisesPublico'
 
 const lbl = { color: 'var(--text-muted)' }
-const VACIA = { id: null, account_id: '', n_nuevo_sugerente: 0, n_nuevo_marca: 0, n_ganador_sugerente: 0, n_ganador_marca: 0, pais: '', nota: '', recordar: true }
+const VACIA = { id: null, account_id: '', n_nuevo_sugerente: 0, n_nuevo_marca: 0, n_ganador_sugerente: 0, n_ganador_marca: 0, nota: '' }
 const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '')
 
 // Panel «Peticiones de planificación»: lo que el admin / manager de IG pide a la planificadora (qué cuentas necesitan planificación, cuántos
 // reels de cada tipo, a qué público va y una nota). La planificadora la ve como pendiente y crea la planificación desde la propia petición.
-export default function PeticionesPlanes({ cuentas, planes, peticiones, publico, fotos = {}, tablasOk, puedeEditar, nombreDe, sinArroba, onCrearPlan, onAbrirPlan, onCambio, onCerrar }) {
+export default function PeticionesPlanes({ cuentas, planes, peticiones, publico, fotos = {}, tablasOk, puedeEditar, nombreDe, sinArroba, onCrearPlan, onAbrirPlan, onCambio, onCambioCuentas, onCerrar }) {
   const [form, setForm] = useState(null)
   const [msg, setMsg] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -21,23 +22,18 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
   const pendientes = useMemo(() => peticiones.filter((p) => !p.plan_id), [peticiones])
   const enCurso = useMemo(() => peticiones.filter((p) => p.plan_id), [peticiones])
 
-  function nueva() { setMsg(''); setForm({ ...VACIA, account_id: cuentas[0]?.id || '', pais: publico[cuentas[0]?.id] || '' }) }
-  function editar(p) { setMsg(''); setForm({ ...VACIA, ...p, pais: p.pais || '', nota: p.nota || '' }) }
-  function cambiarCuentaForm(id) { setForm((f) => ({ ...f, account_id: id, pais: !f.id && (f.pais || '') === (publico[f.account_id] || '') ? publico[id] || '' : f.pais })) }
+  function nueva() { setMsg(''); setForm({ ...VACIA, account_id: cuentas[0]?.id || '' }) }
+  function editar(p) { setMsg(''); setForm({ ...VACIA, ...p, nota: p.nota || '' }) }
+  function cambiarCuentaForm(id) { setForm((f) => ({ ...f, account_id: id })) }
 
   async function guardar() {
     if (!form.account_id) { setMsg('Elige la cuenta.'); return }
     if (!COMBOS.some(([k]) => Number(form[k]) > 0)) { setMsg('Indica al menos un reel (en alguna de las 4 casillas).'); return }
     setGuardando(true); setMsg('')
-    const fila = { account_id: form.account_id, pais: form.pais || null, nota: form.nota?.trim() || null, updated_at: new Date().toISOString() }
+    const fila = { account_id: form.account_id, nota: form.nota?.trim() || null, updated_at: new Date().toISOString() }   // el público sale siempre del de la cuenta
     COMBOS.forEach(([k]) => { fila[k] = Math.max(0, Math.floor(Number(form[k]) || 0)) })
     const r = form.id ? await supabase.from('ig_plan_peticiones').update(fila).eq('id', form.id) : await supabase.from('ig_plan_peticiones').insert([fila])
     if (r.error) { setGuardando(false); setMsg('No se pudo guardar: ' + r.error.message); return }
-    // Si el público elegido es distinto al guardado en la cuenta y se pidió recordarlo, se guarda en la cuenta
-    if (form.pais && form.recordar && form.pais !== (publico[form.account_id] || '')) {
-      const r2 = await supabase.from('ig_cuentas_publico').upsert([{ account_id: form.account_id, pais: form.pais, updated_at: new Date().toISOString() }], { onConflict: 'account_id' })
-      if (r2.error) setMsg('La petición se guardó, pero no el público de la cuenta: ' + r2.error.message)
-    }
     setGuardando(false); setForm(null); onCambio()
   }
   async function borrar(p) {
@@ -46,12 +42,14 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
     if (r.error) { setMsg('No se pudo borrar: ' + r.error.message); return }
     onCambio()
   }
-  async function cambiarPublicoCuenta(id, pais) {
-    const r = pais
-      ? await supabase.from('ig_cuentas_publico').upsert([{ account_id: id, pais, updated_at: new Date().toISOString() }], { onConflict: 'account_id' })
-      : await supabase.from('ig_cuentas_publico').delete().eq('account_id', id)
-    if (r.error) { setMsg('No se pudo guardar el público de la cuenta: ' + r.error.message); return }
-    onCambio()
+  // El público de la cuenta es la columna «Público» de Cuentas de Instagram (instagram_accounts.target_audience): se cambia ahí mismo.
+  // Los textos que no son un país de la lista (p. ej. «Español») se conservan.
+  async function cambiarPublicoCuenta(c, codigosTxt) {
+    const { otros } = analizarPublico(c.target_audience)
+    const lista = aListaPublico(codigosTxt ? codigosTxt.split(',') : [], otros)
+    const r = await supabase.from('instagram_accounts').update({ target_audience: lista.length ? lista : null }).eq('id', c.id).select('id')
+    if (r.error || !r.data?.length) { setMsg('No se pudo guardar el público de @' + sinArroba(c.username) + (r.error ? ': ' + r.error.message : ' (sin permiso para editar la cuenta).')); return }
+    setMsg(''); onCambioCuentas ? onCambioCuentas() : onCambio()
   }
 
   const chips = (pet) => COMBOS.filter(([k]) => Number(pet[k]) > 0).map(([k, , , etq]) => (
@@ -72,7 +70,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
             </div>
             <p className="text-xs" data-peticion-responsable style={lbl}>👤 Responsable: {responsableDe(pet.account_id) ? <strong style={{ color: 'var(--text)' }}>{responsableDe(pet.account_id)}</strong> : 'sin asignar'}</p>
           </div>
-          {pet.pais && <span className="text-sm" title={etiquetaPais(pet.pais)} data-peticion-bandera>{etiquetaPais(pet.pais)}</span>}
+          {(publico[pet.account_id] || pet.pais) && <span className="text-sm" title="Público de la cuenta (el de Cuentas de Instagram)" data-peticion-bandera>{etiquetaPais(publico[pet.account_id] || pet.pais)}</span>}
           <span className="ml-auto text-xs" style={lbl}>{totalPedido(pet)} reels · pedida el {fmt(pet.created_at)}{pet.created_by ? ' por ' + nombreDe(pet.created_by) : ''}</span>
         </div>
         <div className="flex flex-wrap gap-1.5 mt-2">{chips(pet)}</div>
@@ -121,14 +119,8 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
               <p className="text-xs mt-1 flex items-center gap-2" style={lbl} data-pet-form-resp><Foto id={form.account_id} size={24} /> 👤 Responsable: {responsableDe(form.account_id) || 'sin asignar'}</p>
             </div>
             <div>
-              <label className="text-xs block mb-1" style={lbl}>Público al que va dirigida</label>
-              <Select value={form.pais} onChange={(e) => setForm({ ...form, pais: e.target.value })} data-pet-pais>
-                <option value="">— Sin indicar —</option>
-                {PAISES.map(([c, b, n]) => <option key={c} value={c}>{b} {n}</option>)}
-              </Select>
-              {form.pais && form.pais !== (publico[form.account_id] || '') && (
-                <label className="text-xs flex items-center gap-1.5 mt-1" style={lbl}><input type="checkbox" checked={form.recordar} onChange={(e) => setForm({ ...form, recordar: e.target.checked })} data-pet-recordar /> Guardar también como público de esta cuenta</label>
-              )}
+              <label className="text-xs block mb-1" style={lbl}>Público de la cuenta (el de Cuentas de Instagram)</label>
+              <p className="text-sm py-2" data-pet-publico>{publico[form.account_id] ? etiquetaPais(publico[form.account_id]) : <span style={lbl}>Sin indicar — se cambia en «Público de cada cuenta» (abajo) o en Cuentas de Instagram</span>}</p>
             </div>
           </div>
           <p className="text-xs mb-1" style={lbl}>Cuántos reels de cada tipo debe llevar la planificación</p>
@@ -170,18 +162,23 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
           )}
           <details data-publico-cuentas>
             <summary className="text-xs font-semibold cursor-pointer">🏳️ Público de cada cuenta ({Object.keys(publico).length} de {cuentas.length} indicados)</summary>
-            <div className="grid gap-2 mt-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
-              {cuentas.map((c) => (
-                <div key={c.id} className="flex items-center gap-2 text-sm">
-                  <span className="flex-1 min-w-0 truncate">@{sinArroba(c.username)}</span>
-                  {puedeEditar
-                    ? <div className="w-44"><Select value={publico[c.id] || ''} onChange={(e) => cambiarPublicoCuenta(c.id, e.target.value)} data-publico-cuenta={c.username}>
-                        <option value="">— Sin indicar —</option>
-                        {PAISES.map(([k, b, n]) => <option key={k} value={k}>{b} {n}</option>)}
-                      </Select></div>
-                    : <span className="text-xs">{etiquetaPais(publico[c.id])}</span>}
-                </div>
-              ))}
+            <p className="text-xs mt-2" style={lbl}>Es la misma columna «Público» de Cuentas de Instagram: lo que cambies aquí cambia allí, y al revés. Máximo 2 países por cuenta.</p>
+            <div className="grid gap-3 mt-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))' }}>
+              {cuentas.map((c) => {
+                const { codigos, otros } = analizarPublico(c.target_audience)
+                return (
+                  <div key={c.id} className="flex items-center gap-2 text-sm" data-publico-fila={c.username}>
+                    <span className="w-32 shrink-0 truncate">@{sinArroba(c.username)}</span>
+                    <div className="flex-1 min-w-0">
+                      {puedeEditar
+                        ? <SelectorPaises value={codigos.slice(0, 2).join(',')} onChange={(v) => cambiarPublicoCuenta(c, v)} dataAttr={c.username} />
+                        : <span className="text-xs">{etiquetaPais(codigos.slice(0, 2).join(','))}</span>}
+                      {codigos.length > 2 && <p className="text-[11px]" style={{ color: 'var(--warning, #d97706)' }} data-publico-mas-de-dos>⚠ En Cuentas de Instagram hay {codigos.length} países; aquí se enseñan los 2 primeros.</p>}
+                      {otros.length > 0 && <p className="text-[11px]" style={lbl} data-publico-otros>También figura (no es un país de la lista, se conserva): {otros.join(', ')}</p>}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </details>
         </>

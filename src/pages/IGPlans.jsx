@@ -18,7 +18,8 @@ import { moverReel, posicionInsercion, etiquetarOrigen, quitarOrigen, mapaMarcas
 import { ModelAvatar } from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import PeticionesPlanes from '../components/PeticionesPlanes'
-import { PAISES, banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido } from '../lib/paisesPublico'
+import SelectorPaises from '../components/SelectorPaises'
+import { banderaDe, etiquetaPais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -142,7 +143,6 @@ export default function IGPlans() {
   const [ed, setEd] = useState(null) // planificación en edición
   // Peticiones de planificación (qué se necesita planificar) y público (bandera) recordado de cada cuenta
   const [peticiones, setPeticiones] = useState([])
-  const [publico, setPublico] = useState({})
   const [fotosIG, setFotosIG] = useState({}) // account_id -> última foto de perfil leída (por si la cuenta aún no tiene copia propia)
   const [tablasPetOk, setTablasPetOk] = useState(true)
   const [panelPet, setPanelPet] = useState(false)
@@ -230,20 +230,17 @@ export default function IGPlans() {
 
   async function cargarPeticiones() {
     if (esAsistente) return
-    const [a, b] = await Promise.all([
-      supabase.from('ig_plan_peticiones').select('*').order('created_at', { ascending: false }).limit(500),
-      supabase.from('ig_cuentas_publico').select('account_id, pais'),
-    ])
-    if (a.error || b.error) { setTablasPetOk(false); return }
+    const a = await supabase.from('ig_plan_peticiones').select('*').order('created_at', { ascending: false }).limit(500)
+    if (a.error) { setTablasPetOk(false); return }
     supabase.from('ig_profile_stats').select('account_id, profile_pic_url, captured_at').not('profile_pic_url', 'is', null).order('captured_at', { ascending: false }).limit(2000).then(({ data: st }) => {
       const ft = {}; (st || []).forEach((r) => { if (r.profile_pic_url && !(r.account_id in ft)) ft[r.account_id] = r.profile_pic_url }); setFotosIG(ft)
     })
-    setTablasPetOk(true); setPeticiones(a.data || []); setPublico(Object.fromEntries((b.data || []).map((x) => [x.account_id, x.pais])))
+    setTablasPetOk(true); setPeticiones(a.data || [])
   }
   async function cargar(silencioso = false) {
     if (!silencioso) setLoading(true)
     const [{ data: c }, { data: p }, eq] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, model_id, foto_url, assigned_to, models(stage_name, status)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, model_id, foto_url, assigned_to, target_audience, models(stage_name, status)').order('username'),
       supabase.from('ig_plans').select('*').order('created_at', { ascending: false }).limit(300),
       getProfilesByRoles(['admin', 'ig_manager', 'ig_assistant', 'planner']),
     ])
@@ -264,6 +261,8 @@ export default function IGPlans() {
   useEffect(() => { cargar() }, [])
 
   const cuenta = (id) => cuentas.find((c) => c.id === id)
+  // Público de cada cuenta = la columna «Público» de Cuentas de Instagram (hasta 2 países reconocidos, como 'ES,US')
+  const publico = useMemo(() => Object.fromEntries(cuentas.map((c) => [c.id, analizarPublico(c.target_audience).codigos.slice(0, 2).join(',')]).filter(([, v]) => v)), [cuentas])
   const usuarioDe = (id) => cuenta(id)?.username || ''
   const nombreDe = (id) => equipo.find((x) => x.id === id)?.full_name || todosNombres[id] || '—'
   const modeloDe = (accountId) => cuenta(accountId)?.model_id || 'sin'
@@ -474,7 +473,7 @@ export default function IGPlans() {
     lista.forEach((x, i) => dias[i % 7].reels.push({ ...reelVacio(i), origen: x.origen, tipo: x.tipo }))
     const inicial = {
       ...VACIA, account_id: acc, titulo: tituloHoy(), reglas: ultimasReglas(acc), responsable_id: profile?.id || '', peticion_id: pet.id,
-      dias: lista.length ? dias : estructura(7, 2), ...(pet.pais || publico[acc] ? { pais: pet.pais || publico[acc] } : {}), ...(pet.nota ? { nota_general: pet.nota } : {}),
+      dias: lista.length ? dias : estructura(7, 2), ...(publico[acc] || pet.pais ? { pais: publico[acc] || pet.pais } : {}), ...(pet.nota ? { nota_general: pet.nota } : {}),
     }
     baseRef.current = instantanea(inicial)
     setEd(inicial); setReelAbierto(null); setPanelPet(false)
@@ -753,7 +752,7 @@ export default function IGPlans() {
       />
 
       {!ed && panelPet && !esAsistente && (
-        <PeticionesPlanes cuentas={cuentas} planes={planes} peticiones={peticiones} publico={publico} fotos={fotosIG} tablasOk={tablasPetOk} puedeEditar={puedeGestionarPet}
+        <PeticionesPlanes cuentas={cuentas} planes={planes} peticiones={peticiones} publico={publico} fotos={fotosIG} onCambioCuentas={() => cargar(true)} tablasOk={tablasPetOk} puedeEditar={puedeGestionarPet}
           nombreDe={nombreDe} sinArroba={sinArroba} onCrearPlan={crearDesdePeticion} onAbrirPlan={(pl) => { setPanelPet(false); abrir(pl) }} onCambio={cargarPeticiones} onCerrar={() => setPanelPet(false)} />
       )}
 
@@ -900,11 +899,8 @@ export default function IGPlans() {
                   <Input type="date" value={aIso(ed.titulo)} onChange={(e) => setEd({ ...ed, titulo: deIso(e.target.value) || tituloHoy() })} />
                 </div>
                 <div>
-                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Público al que va dirigida {ed.pais ? banderaDe(ed.pais) : '🏳️'}</label>
-                  <Select value={ed.pais || ''} onChange={(e) => setEd({ ...ed, pais: e.target.value })} data-ed-pais>
-                    <option value="">— Sin indicar —</option>
-                    {PAISES.map(([c, b, n]) => <option key={c} value={c}>{b} {n}</option>)}
-                  </Select>
+                  <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Público al que va dirigida {ed.pais ? banderaDe(ed.pais) : '🏳️'} <span style={{ opacity: 0.7 }}>(máx. 2 países)</span></label>
+                  <SelectorPaises value={ed.pais || ''} onChange={(v) => setEd({ ...ed, pais: v })} dataAttr="plan" />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Periodo que cubre esta planificación (de qué fecha a qué fecha)</label>

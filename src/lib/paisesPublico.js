@@ -6,9 +6,37 @@ export const PAISES = [
   ['GB', '🇬🇧', 'Reino Unido'], ['CA', '🇨🇦', 'Canadá'], ['DE', '🇩🇪', 'Alemania'], ['FR', '🇫🇷', 'Francia'],
   ['IT', '🇮🇹', 'Italia'], ['PT', '🇵🇹', 'Portugal'], ['LATAM', '🌎', 'Latinoamérica'], ['INT', '🌍', 'Internacional / mixto'],
 ]
-export const banderaDe = (c) => (c ? PAISES.find((x) => x[0] === c)?.[1] || '🏳️' : '')
-export const nombrePais = (c) => (c ? PAISES.find((x) => x[0] === c)?.[2] || c : '')
-export const etiquetaPais = (c) => (c ? `${banderaDe(c)} ${nombrePais(c)}` : 'Sin indicar')
+// Un «público» (de una planificación) se guarda como texto con hasta 2 códigos separados por coma, p. ej. 'ES,US'
+export const partesPublico = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean)
+const flagDe = (c) => PAISES.find((x) => x[0] === c)?.[1] || '🏳️'
+export const banderaDe = (v) => partesPublico(v).map(flagDe).join('')
+export const nombrePais = (v) => partesPublico(v).map((c) => PAISES.find((x) => x[0] === c)?.[2] || c).join(' · ')
+export const etiquetaPais = (v) => (partesPublico(v).length ? partesPublico(v).map((c) => `${flagDe(c)} ${PAISES.find((x) => x[0] === c)?.[2] || c}`).join(' · ') : 'Sin indicar')
+
+// --- Conexión con la columna «Público» de Cuentas de Instagram (instagram_accounts.target_audience, lista de textos libres) ---
+// Cada texto se reconoce como país si coincide (sin mayúsculas, tildes ni puntos) con el nombre o un alias; lo demás («Español»…) se conserva tal cual como «otros».
+const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+const ALIAS = {
+  US: ['us', 'usa', 'eeuu', 'ee uu', 'estados unidos', 'united states', 'estadosunidos', 'ee uu '],
+  ES: ['es', 'espana', 'spain'],
+  MX: ['mx', 'mexico'], AR: ['ar', 'argentina'], CO: ['co', 'colombia'], CL: ['cl', 'chile'], PE: ['pe', 'peru'],
+  BR: ['br', 'brasil', 'brazil'], GB: ['gb', 'uk', 'reino unido', 'united kingdom', 'inglaterra'], CA: ['ca', 'canada'],
+  DE: ['de', 'alemania', 'germany'], FR: ['fr', 'francia', 'france'], IT: ['it', 'italia', 'italy'], PT: ['pt', 'portugal'],
+  LATAM: ['latam', 'latinoamerica', 'latino america'], INT: ['internacional', 'mixto', 'internacional mixto', 'global'],
+}
+const MAPA_ALIAS = (() => { const m = {}; PAISES.forEach(([c, , n]) => { m[norm(n)] = c; m[norm(c)] = c }); Object.entries(ALIAS).forEach(([c, l]) => l.forEach((a) => { m[norm(a)] = c })); return m })()
+export const codigoDeTexto = (t) => MAPA_ALIAS[norm(t)] || null
+// target_audience → { codigos: ['ES','US'] (sin repetir), otros: ['Español'] }
+export function analizarPublico(lista) {
+  const codigos = [], otros = []
+  ;(Array.isArray(lista) ? lista : []).flatMap((x) => String(x || '').split(',')).map((x) => x.trim()).filter(Boolean).forEach((t) => {
+    const c = codigoDeTexto(t)
+    if (c) { if (!codigos.includes(c)) codigos.push(c) } else if (!otros.includes(t)) otros.push(t)
+  })
+  return { codigos, otros }
+}
+// Lo contrario: códigos elegidos (máx. 2) + los textos que no son país → lista para guardar en target_audience
+export const aListaPublico = (codigos, otros = []) => [...codigos.map((c) => PAISES.find((x) => x[0] === c)?.[2] || c), ...otros]
 
 // Las 4 combinaciones (origen × tipo) de una petición: [columna, origen, tipo, etiqueta corta]
 export const COMBOS = [
