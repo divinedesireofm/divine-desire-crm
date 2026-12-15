@@ -68,8 +68,9 @@ export const SECCIONES = {
       { k: 'email_recuperacion', n: 'Email recuperación', tipo: 'texto' },
       { k: 'estado', n: 'Estado', tipo: 'estado' },
       { k: 'instagram', n: 'Instagram', tipo: 'texto', usuarioIG: true },
+      { k: 'estado_ig', n: 'Estado cuenta IG', tipo: 'estadoIG', calculado: true },   // se calcula con el Instagram asignado (no se guarda)
       { k: 'bloque', n: 'Origen', tipo: 'texto' },
-      { k: 'observaciones', n: 'Observaciones', tipo: 'largo', w: 260 },
+      { k: 'observaciones', n: 'Observaciones', tipo: 'largo', w: 260, notaBajaIG: true },   // además del texto, muestra motivo y fecha si el Instagram se dio de baja
     ],
   },
   propias: {

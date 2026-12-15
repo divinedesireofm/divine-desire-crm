@@ -39,7 +39,7 @@ export async function reunirHojas({ accounts = [], seguidores = {}, models = [],
       const cfg = SECCIONES[id]
       const { data, error } = await supabase.from(cfg.tabla).select('*').order('orden', { ascending: true }).limit(5000)
       if (error) throw new Error(`No se pudo leer «${cfg.pestana}»: ${error.message}`)
-      const cols = cfg.cols.filter((c) => !c.soloForm)
+      const cols = cfg.cols.filter((c) => !c.soloForm && !c.calculado)
       hojas.push({
         nombre: cfg.pestana, titulo: cfg.pestana,
         columnas: cols.map((c) => ({ n: c.n, peso: c.tipo === 'largo' ? 2.5 : c.k.includes('correo') || c.k === 'email' ? 1.6 : c.tipo === 'fecha' ? 0.9 : 1 })),

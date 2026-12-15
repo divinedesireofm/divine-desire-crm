@@ -15,10 +15,12 @@ import { urlInstagram, usuarioIG } from '../lib/instagramLink'
 import InsigniaVerificada from './InsigniaVerificada'
 import FotoIG from './FotoIG'
 import { useVerificadasIG, esVerificadaIG } from '../lib/verificadasIG'
+import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { conjuntoExtrabajadores, conEtiqueta, ETIQUETA_EXTRA } from '../lib/personasIG'
 import { etiquetaModelo } from '../lib/modelPhotos'
 
 const vacio = (v) => v === null || v === undefined || v === ''
+const claveIG = (t) => { try { return String(usuarioIG(t) || '').trim().replace(/^@+/, '').toLowerCase() } catch { return '' } }
 const cmp = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true }))
 
 // Color de la etiqueta de estado según la palabra
@@ -177,6 +179,7 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
   const extras = useMemo(() => conjuntoExtrabajadores(personas), [personas])   // extrabajadores: siempre con su etiqueta
   const [stockMails, setStockMails] = useState([])
   const [stockIG, setStockIG] = useState([])
+  const [cuentasEstado, setCuentasEstado] = useState({ cuentas: {}, bajas: {} })   // usuario IG → estado en el CRM / datos de la baja
   const [usadasIG, setUsadasIG] = useState(new Set())
   const [cargando, setCargando] = useState(true)
   const [busca, setBusca] = useState('')
@@ -200,11 +203,11 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
   const panelRef = useRef(null)
   const [anchoVista, setAnchoVista] = useState(900)
 
-  const cols = cfg.cols                                  // todas (formulario)
-  const colsTabla = cols.filter((c) => !c.soloForm)       // las que salen en la tabla
+  const cols = cfg.cols.filter((c) => !c.calculado)      // todas las que se guardan (formulario)
+  const colsTabla = cfg.cols.filter((c) => !c.soloForm)   // las que salen en la tabla (incluye las calculadas)
   const colPrincipal = cols.find((c) => c.principal) || cols[0]
   const nombreModelo = (id) => modelosLista.find((m) => m.id === id)?.stage_name || ''
-  const valorDe = (f, k) => (cols.find((c) => c.k === k)?.tipo === 'modeloSel' ? nombreModelo(f[k]) : f[k])
+  const valorDe = (f, k) => (k === 'estado_ig' && cfg.cols.some((c) => c.k === k && c.calculado) ? (infoIG(f).estado || '') : cols.find((c) => c.k === k)?.tipo === 'modeloSel' ? nombreModelo(f[k]) : f[k])
   const [aviso, setAviso] = useState(null)
   const colEstado = cols.find((c) => c.tipo === 'estado')?.k
   const colModelo = cfg.filtroModelo, colResp = cfg.filtroResp
@@ -229,6 +232,34 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     if (!pideCorreoStock) return
     supabase.from('ig_stock_mails').select('id, correo, contrasena, estado, instagram').limit(5000).then(({ data }) => setStockMails(data || []))
   }, [cfg.tabla, mostrarNuevo, editId]) // eslint-disable-line
+  // Estado de la cuenta de Instagram asignada (Stock mails): se mira en el General y, si se dio de baja, en Eliminadas
+  const pideEstadoIG = cfg.cols.some((c) => c.tipo === 'estadoIG')
+  useEffect(() => {
+    if (!pideEstadoIG) return undefined
+    let vivo = true
+    Promise.all([
+      supabase.from('instagram_accounts').select('username, estado_cuenta, status, archivada').limit(5000),
+      supabase.from('ig_eliminadas').select('instagram_nuevo, instagram_original, estado, motivo, fecha_eliminacion').limit(5000),
+    ]).then(([{ data: cs }, { data: es }]) => {
+      if (!vivo) return
+      const k = claveIG
+      const cuentas = {}, bajas = {}
+      ;(cs || []).forEach((a) => { const u = k(a.username); if (u) cuentas[u] = a })
+      ;(es || []).forEach((e) => { [e.instagram_nuevo, e.instagram_original].forEach((t) => { const u = k(t); if (u && (!bajas[u] || String(e.fecha_eliminacion || '') > String(bajas[u].fecha_eliminacion || ''))) bajas[u] = e }) })
+      setCuentasEstado({ cuentas, bajas })
+    })
+    return () => { vivo = false }
+  }, [cfg.tabla, version]) // eslint-disable-line
+  const infoIG = (f) => {
+    const u = claveIG(f.instagram)
+    if (!u) return { sin: 'Sin Instagram asignado' }
+    const a = cuentasEstado.cuentas[u], baja = cuentasEstado.bajas[u]
+    const est = a ? normalizaEstado(estadoDeCuenta(a)) : ''
+    const dada = !!baja && (!a || a.archivada || ['ELIMINADA', 'PERDIDA', 'SUSPENDIDA INDEFINIDAMENTE'].includes(est))
+    if (dada) return { estado: normalizaEstado(baja.estado) || 'ELIMINADA', baja: { motivo: baja.motivo, fecha: baja.fecha_eliminacion } }
+    if (a) return { estado: est || '—', ...(a.archivada ? { baja: { motivo: null, fecha: null } } : {}) }
+    return { sin: 'No está en el CRM' }
+  }
   const pideStockIG = cfg.cols.some((c) => c.stockIG)
   useEffect(() => {
     if (!pideStockIG) return
@@ -469,6 +500,18 @@ export default function TablaRegistros({ cfg, canEdit = true, modelos = [], mode
     if (c.enlaceDe && v) {
       const url = f[c.enlaceDe]
       return <CeldaCopia completo titulo={c.n} texto={v}>{url ? <a href={/^https?:\/\//i.test(url) ? url : `https://${url}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta">{v}</a> : null}</CeldaCopia>
+    }
+    if (c.tipo === 'estadoIG') {
+      const i = infoIG(f)
+      return i.estado ? <Etiqueta estado={i.estado} /> : <span style={{ color: 'var(--text-muted)', fontSize: 12 }} data-estado-ig-sin>{i.sin}</span>
+    }
+    if (c.notaBajaIG) {
+      const i = infoIG(f)
+      if (i.baja) {
+        const fe = i.baja.fecha ? String(i.baja.fecha).slice(0, 10).split('-').reverse().join('/') : 'sin fecha'
+        const nota = `⛔ @${claveIG(f.instagram)} dada de baja (${i.estado})${i.baja.fecha || i.baja.motivo ? ` el ${fe}` : ''} · Motivo: ${i.baja.motivo || 'sin indicar'}`
+        return <div data-nota-baja-ig style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>{!vacio(v) && <CeldaCopia completo={!c.w} titulo={c.n} texto={v} muted />}<span className="text-xs" style={{ color: '#f87171', whiteSpace: 'normal' }}>{nota}</span></div>
+      }
     }
     let cuerpo
     if (c.tipo === 'persona') cuerpo = canEdit && c.k === 'responsable' ? <PersonaEditable valor={v} personas={personas} extras={extras} onCambio={(n) => cambiarEstadoFila(f, c.k, n, 'el responsable')} /> : <CeldaCopia completo titulo={c.n} texto={conEtiqueta(v, extras)} />
