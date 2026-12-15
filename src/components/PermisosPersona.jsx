@@ -187,7 +187,8 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
                             {fila({ it, segun, final })}
                           </tr>
                           {abierto && hijos.map((h, i) => {
-                            const sg = puedeHijoPersona(ctxRol, it.to, h), fn = puedeHijoPersona(ctxFinal, it.to, h)
+                            // Un permiso de dentro solo cuenta si la persona puede entrar al apartado
+                            const sg = puedeHijoPersona(ctxRol, it.to, h) && segun, fn = puedeHijoPersona(ctxFinal, it.to, h) && final
                             const filaHijo = (
                               <tr key={h.to} style={{ borderBottom: '1px solid var(--border)', background: valor(h.to) !== 'rol' ? 'color-mix(in srgb, var(--accent-soft) 40%, transparent)' : 'color-mix(in srgb, var(--panel-alt) 55%, transparent)' }} data-hijo-persona={h.to}>
                                 <td className="py-2 pr-4" style={{ paddingLeft: h.grupo ? 76 : 44 }}>
@@ -202,7 +203,7 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
                             const primero = hijos[i - 1]?.grupo !== h.grupo
                             const delGrupo = hijos.filter((x) => x.grupo === h.grupo)
                             const nPropG = delGrupo.filter((x) => valor(x.to) !== 'rol').length
-                            const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? puedeHijoPersona(ctxFinal, it.to, x) : false }
+                            const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? puedeHijoPersona(ctxFinal, it.to, x) && final : false }
                             const nivel = nombreNivelIG({ ver: ef('pestana'), pass: ef('dato') || ef('accion'), gest: ef('accion') })
                             return (
                               <Fragment key={h.to}>

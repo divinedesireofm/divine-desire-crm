@@ -185,6 +185,8 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
         const fijo = item.to === '/'
         const hijos = HIJOS[item.to] || []
         const abierto = !!abiertos[item.to]
+        // Un permiso de dentro solo cuenta si el rol tiene el apartado: si no, se ve desmarcado (antes salían marcados, p. ej. las modelos, sin que nadie se lo hubiera dado)
+        const mostrado = (rolId, h) => efectivo(rolId, h) && efectivo(rolId, item)
         const nPers = hijos.reduce((a, h) => a + ROLES_EDITABLES.filter((r) => personalizado(r.id, h)).length, 0)
         return (
           <FilaApartado key={item.to}>
@@ -210,7 +212,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                   <td className="py-2 pr-4" style={{ paddingLeft: h.grupo ? 76 : 44 }}>
                     <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{ETIQUETA_TIPO[h.tipo] || 'Permiso'}</span>{h.label}
                   </td>
-                  {ROLES_EDITABLES.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={efectivo(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
+                  {ROLES_EDITABLES.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={mostrado(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
                 </tr>
               )
               if (!h.grupo) return filaHijo
@@ -230,7 +232,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                         </button>
                       </td>
                       {ROLES_EDITABLES.map((r) => {
-                        const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? efectivo(r.id, x) : false }
+                        const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? mostrado(r.id, x) : false }
                         const nivel = nombreNivelIG({ ver: ef('pestana'), pass: ef('dato') || ef('accion'), gest: ef('accion') })
                         return <td key={r.id} className="px-2 py-2 text-center text-xs" style={{ color: nivel === 'Sin acceso' ? 'var(--text-muted)' : 'var(--text)' }} data-resumen-grupo={`${claveG}:${r.id}`}>{nivel}</td>
                       })}
