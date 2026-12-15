@@ -20,7 +20,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
   const cuenta = (id) => cuentas.find((c) => c.id === id)
   const responsableDe = (id) => { const r = cuenta(id)?.assigned_to; return r ? nombreDe(r) : '' }
   // Solo cuentas operativas (estado ACTIVA y no dadas de baja): son las que se ofrecen para peticiones y para el público
-  const dadaDeBaja = (c) => !!c.archivada || !['ACTIVA', ''].includes(normalizaEstado(estadoDeCuenta(c)))
+  const dadaDeBaja = (c) => !!c.archivada || normalizaEstado(estadoDeCuenta(c)) !== 'ACTIVA'
   const vivas = cuentas.filter((c) => !dadaDeBaja(c))
   // Cuentas agrupadas por modelo (una columna por modelo, en orden alfabético; sin modelo al final)
   const columnasModelos = (() => {

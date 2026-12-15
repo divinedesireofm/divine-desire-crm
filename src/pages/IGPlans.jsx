@@ -298,7 +298,7 @@ export default function IGPlans() {
     return [...m.entries()].sort((a, b) => (a[0] === 'sin') - (b[0] === 'sin') || String(a[1]).localeCompare(String(b[1]), 'es')).map(([id, nombre]) => ({ id, nombre, n: n[id] || 0 }))
   }, [cuentas, planes, vista, esAsistente, hechosPlan, noRealPlan]) // eslint-disable-line
   // Solo cuentas OPERATIVAS (estado ACTIVA y no dadas de baja); las planificaciones antiguas de otras cuentas se siguen viendo
-  const esOperativa = (c) => !c.archivada && ['ACTIVA', ''].includes(normalizaEstado(estadoDeCuenta(c)))   // sin estado indicado = se considera operativa
+  const esOperativa = (c) => !c.archivada && normalizaEstado(estadoDeCuenta(c)) === 'ACTIVA'   // mismo estado que la columna «Estado» de Cuentas de Instagram
   const cuentasOp = cuentas.filter(esOperativa)
   const cuentasDelModelo = (filtroModelo === 'todas' ? cuentasOp : cuentasOp.filter((c) => (c.model_id || 'sin') === filtroModelo)).concat(filtro !== 'todas' && !cuentasOp.some((c) => c.id === filtro) && cuenta(filtro) ? [cuenta(filtro)] : [])
   // Cuentas operativas SIN planificación enviada desde hace más de 2 semanas (para avisar en las tarjetas de modelo)
