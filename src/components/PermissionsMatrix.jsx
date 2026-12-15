@@ -113,18 +113,39 @@ export default function PermissionsMatrix() {
             <thead>
               <tr>
                 <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-muted)', ...CABECERA_FIJA }} data-cabecera-fija>Apartado</th>
-                {ROLES_EDITABLES.map((r) => (
+                {ROLES_TABLA.map((r) => (
                   <th key={r.id} className="px-3 py-3 font-medium text-center" style={{ color: 'var(--text-muted)', minWidth: 90, ...CABECERA_FIJA }} data-cabecera-fija>{r.label}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {SECTIONS.map((sec) => (
+              {SECTIONS.map((sec) => ({ ...sec, items: sec.items.filter((it) => !it.soloModelo) })).filter((sec) => sec.items.length).map((sec) => (
                 <SeccionFilas key={sec.id} sec={sec} efectivo={efectivo} personalizado={personalizado} cambiar={cambiar} abiertos={abiertos} alternar={alternar} />
               ))}
             </tbody>
           </table>
         </div>
+      </Panel>
+
+      <Panel className="mt-4" data-bloque-modelos>
+        <div className="px-4 pt-4 pb-2">
+          <p className="text-sm"><strong>Permisos de las modelos</strong></p>
+          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>Las modelos no están en la tabla de arriba: lo que pueden ver se decide solo aquí. Salen sus apartados y cualquier otro al que ya se les hubiera dado acceso.</p>
+        </div>
+        <table className="w-full text-sm">
+          <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
+            <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-muted)' }}>Apartado</th>
+            <th className="px-3 py-2 font-medium text-center" style={{ color: 'var(--text-muted)', minWidth: 90 }}>{ROL_MODELO.label}</th>
+          </tr></thead>
+          <tbody>
+            {SECTIONS.flatMap((sec) => sec.items).filter((it) => it.roles.includes('modelo') || ('modelo|' + it.to) in perms).map((it) => (
+              <tr key={it.to} style={{ borderBottom: '1px solid var(--border)' }} data-apartado-modelo={it.to}>
+                <td className="px-4 py-2">{it.label}{it.soloModelo ? <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>(solo para modelos)</span> : null}</td>
+                <CasillaPermiso item={it} rol={ROL_MODELO} on={efectivo('modelo', it)} cambiar={cambiar} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </Panel>
 
       {nBorrador > 0 && (
@@ -142,6 +163,10 @@ export default function PermissionsMatrix() {
     </div>
   )
 }
+
+// La tabla general solo lleva los roles del equipo; los permisos de las modelos van en su propio bloque
+const ROLES_TABLA = ROLES_EDITABLES.filter((r) => r.id !== 'modelo')
+const ROL_MODELO = ROLES_EDITABLES.find((r) => r.id === 'modelo')
 
 // Apartado al que pertenece cada permiso interno (pestañas, datos y acciones)
 const PADRE = Object.fromEntries(SECTIONS.flatMap((sec) => sec.items).flatMap((it) => (HIJOS[it.to] || []).map((h) => [h.to, it])))
@@ -177,7 +202,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
   return (
     <>
       <tr style={{ background: 'var(--panel-alt)' }}>
-        <td colSpan={ROLES_EDITABLES.length + 1} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+        <td colSpan={ROLES_TABLA.length + 1} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
           {sec.label || 'General'}
         </td>
       </tr>
@@ -187,7 +212,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
         const abierto = !!abiertos[item.to]
         // Un permiso de dentro solo cuenta si el rol tiene el apartado: si no, se ve desmarcado (antes salían marcados, p. ej. las modelos, sin que nadie se lo hubiera dado)
         const mostrado = (rolId, h) => efectivo(rolId, h) && efectivo(rolId, item)
-        const nPers = hijos.reduce((a, h) => a + ROLES_EDITABLES.filter((r) => personalizado(r.id, h)).length, 0)
+        const nPers = hijos.reduce((a, h) => a + ROLES_TABLA.filter((r) => personalizado(r.id, h)).length, 0)
         return (
           <FilaApartado key={item.to}>
             <tr style={{ borderBottom: '1px solid var(--border)' }} data-apartado={item.to}>
@@ -200,10 +225,9 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                   </button>
                 ) : item.label}
               </td>
-              {ROLES_EDITABLES.map((r) => {
+              {ROLES_TABLA.map((r) => {
                 // El panel general lo ven todos los roles del equipo; las modelos no tienen panel general (entran directas a sus planificaciones)
-                const itemCasilla = fijo && r.id === 'modelo' ? { ...item, soloRoles: ROLES_EDITABLES.filter((x) => x.id !== 'modelo').map((x) => x.id) } : item
-                return <CasillaPermiso key={r.id} item={itemCasilla} rol={r} on={fijo && r.id !== 'modelo' ? true : efectivo(r.id, item)} fijo={fijo} cambiar={cambiar} />
+                return <CasillaPermiso key={r.id} item={item} rol={r} on={fijo ? true : efectivo(r.id, item)} fijo={fijo} cambiar={cambiar} />
               })}
             </tr>
             {abierto && hijos.map((h, i) => {
@@ -212,7 +236,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                   <td className="py-2 pr-4" style={{ paddingLeft: h.grupo ? 76 : 44 }}>
                     <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{ETIQUETA_TIPO[h.tipo] || 'Permiso'}</span>{h.label}
                   </td>
-                  {ROLES_EDITABLES.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={mostrado(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
+                  {ROLES_TABLA.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={mostrado(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
                 </tr>
               )
               if (!h.grupo) return filaHijo
@@ -231,7 +255,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                           <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--panel-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>{delGrupo.length} permisos</span>
                         </button>
                       </td>
-                      {ROLES_EDITABLES.map((r) => {
+                      {ROLES_TABLA.map((r) => {
                         const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? mostrado(r.id, x) : false }
                         const nivel = nombreNivelIG({ ver: ef('pestana'), pass: ef('dato') || ef('accion'), gest: ef('accion') })
                         return <td key={r.id} className="px-2 py-2 text-center text-xs" style={{ color: nivel === 'Sin acceso' ? 'var(--text-muted)' : 'var(--text)' }} data-resumen-grupo={`${claveG}:${r.id}`}>{nivel}</td>
