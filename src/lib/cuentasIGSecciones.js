@@ -3,6 +3,8 @@
 // w = ancho máximo (solo si queremos abreviar el texto largo con «ver más»).
 export const ESTADOS_CUENTA = ['ACTIVA', 'ELIMINADA', 'SUSPENDIDA', 'BLOQUEADA', 'RESTRINGIDA', 'EN REPOSO']
 // PERDIDA solo existe al dar de baja una cuenta (apartado Eliminadas); no se elige en General ni en el resto de apartados
+// Stock mails: los correos solo pueden estar en estos 4 estados
+export const ESTADOS_MAIL = ['ACTIVA', 'BLOQUEADA', 'ELIMINADA', 'PERDIDA']
 export const ESTADOS_ELIMINADAS = ['ELIMINADA', 'SUSPENDIDA INDEFINIDAMENTE', 'PERDIDA']   // los 3 estados de baja
 // Los mismos estados en General y en todos los apartados (ELIMINADA solo se pone con «Dar de baja»)
 export const ESTADOS_GENERAL = ESTADOS_CUENTA.filter((e) => e !== 'ELIMINADA')
@@ -57,7 +59,7 @@ export const SECCIONES = {
     titulo: 'Stock de mails',
     subtitulo: 'Correos que compramos: fecha, proveedor, credenciales, estado y la cuenta de Instagram a la que se han dado.',
     singular: 'mail', vacio: 'Todavía no hay mails en el stock.',
-    estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA', bloque: 'Stock' },
+    estados: ESTADOS_MAIL, nuevo: { estado: 'ACTIVA', bloque: 'Stock' },
     agrupar: ['fecha_compra', 'proveedor'],
     antiguedad: ['fecha_compra'],
     cols: [
