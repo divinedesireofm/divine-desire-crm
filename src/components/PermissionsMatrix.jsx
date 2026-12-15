@@ -127,26 +127,7 @@ export default function PermissionsMatrix() {
         </div>
       </Panel>
 
-      <Panel className="mt-4" data-bloque-modelos>
-        <div className="px-4 pt-4 pb-2">
-          <p className="text-sm"><strong>Permisos de las modelos</strong></p>
-          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>Las modelos no están en la tabla de arriba: lo que pueden ver se decide solo aquí. Salen sus apartados y cualquier otro al que ya se les hubiera dado acceso.</p>
-        </div>
-        <table className="w-full text-sm">
-          <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
-            <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-muted)' }}>Apartado</th>
-            <th className="px-3 py-2 font-medium text-center" style={{ color: 'var(--text-muted)', minWidth: 90 }}>{ROL_MODELO.label}</th>
-          </tr></thead>
-          <tbody>
-            {SECTIONS.flatMap((sec) => sec.items).filter((it) => it.roles.includes('modelo') || ('modelo|' + it.to) in perms).map((it) => (
-              <tr key={it.to} style={{ borderBottom: '1px solid var(--border)' }} data-apartado-modelo={it.to}>
-                <td className="px-4 py-2">{it.label}{it.soloModelo ? <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>(solo para modelos)</span> : null}</td>
-                <CasillaPermiso item={it} rol={ROL_MODELO} on={efectivo('modelo', it)} cambiar={cambiar} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
+      <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }} data-nota-modelos>Los permisos de las <strong>modelos</strong> no se tocan aquí: se gestionan desde <strong>Modelos</strong> (🔑 «Permisos de las modelos» para todas, y el botón «Permisos» de cada fila para una sola).</p>
 
       {nBorrador > 0 && (
         <div className="sticky bottom-3 z-20 mt-4 flex items-center gap-3 flex-wrap rounded-lg px-4 py-3" data-barra-guardar style={{ background: 'var(--panel)', border: '1px solid var(--accent)', boxShadow: '0 4px 16px rgba(0,0,0,.35)' }}>
@@ -166,7 +147,6 @@ export default function PermissionsMatrix() {
 
 // La tabla general solo lleva los roles del equipo; los permisos de las modelos van en su propio bloque
 const ROLES_TABLA = ROLES_EDITABLES.filter((r) => r.id !== 'modelo')
-const ROL_MODELO = ROLES_EDITABLES.find((r) => r.id === 'modelo')
 
 // Apartado al que pertenece cada permiso interno (pestañas, datos y acciones)
 const PADRE = Object.fromEntries(SECTIONS.flatMap((sec) => sec.items).flatMap((it) => (HIJOS[it.to] || []).map((h) => [h.to, it])))

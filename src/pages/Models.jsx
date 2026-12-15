@@ -2,6 +2,8 @@ import { Fragment, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../components/ui'
+import PermisosPersona from '../components/PermisosPersona'
+import PermisosRolModelo from '../components/PermisosRolModelo'
 import Desplegable from '../components/Desplegable'
 import FichaModelo from '../components/FichaModelo'
 import ProcesoModelo, { PlantillaProcesos } from '../components/ProcesoModelo'
@@ -63,6 +65,8 @@ export default function Models() {
   const [activos, setActivos] = useState({})      // { user_id: active } para saber si el acceso está suspendido
   const [yaEntro, setYaEntro] = useState({})      // { user_id: true } si ya ha entrado alguna vez (si no, aparece como pendiente)
   const [editAcc, setEditAcc] = useState(null)    // modelo cuyo acceso se está editando
+  const [permM, setPermM] = useState(null)        // modelo cuyos permisos (apartados a los que entra) se están editando
+  const [verPermRol, setVerPermRol] = useState(false)   // permisos de todas las modelos (rol Modelo)
   const [eaEmail, setEaEmail] = useState('')
   const [eaEmailOrig, setEaEmailOrig] = useState('')
   const [eaPass, setEaPass] = useState('')
@@ -372,6 +376,7 @@ export default function Models() {
         action={canEdit && !editingId && (
           <div className="flex gap-2 flex-wrap">
             <Button variant="ghost" onClick={() => setVerPlantilla((v) => !v)}>🧩 Pasos para todas las modelos</Button>
+            <Button variant="ghost" onClick={() => setVerPermRol((v) => !v)} data-abrir-permisos-modelos>🔑 Permisos de las modelos</Button>
             <Button onClick={showForm ? () => setShowForm(false) : startCreate}>
               {showForm ? 'Cancelar' : 'Añadir modelo'}
             </Button>
@@ -441,6 +446,9 @@ export default function Models() {
           </form>
         </Panel>
       )}
+
+      {canEdit && verPermRol && <PermisosRolModelo onClose={() => setVerPermRol(false)} />}
+      {canEdit && permM && <PermisosPersona key={permM.user_id} u={{ id: permM.user_id, full_name: permM.stage_name }} rolesU={['modelo']} onClose={() => setPermM(null)} />}
 
       {editAcc && (
         <Panel className="p-5 mb-4">
@@ -639,6 +647,7 @@ export default function Models() {
                                     ? <span data-pendiente title="Todavía no ha entrado por primera vez"><Punto color="#F97316">Pendiente</Punto></span>
                                     : <Punto color="var(--success)">Con acceso</Punto>}
                                 {canEdit && <button onClick={() => abrirEditarAcceso(m)} className="block text-[11px] mt-0.5 hover:underline" style={{ color: 'var(--accent)' }}>Editar acceso</button>}
+                                {canEdit && <button onClick={() => setPermM(m)} className="block text-[11px] mt-0.5 hover:underline" style={{ color: 'var(--accent)' }} data-permisos-modelo={m.id}>Permisos</button>}
                               </div>
                             ) : !canEdit
                               ? <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Sin acceso</span>
