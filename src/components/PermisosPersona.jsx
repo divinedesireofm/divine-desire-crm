@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { SECTIONS, HIJOS } from '../lib/navigation'
+import { SECTIONS, HIJOS, nombreNivelIG } from '../lib/navigation'
 import { puedeVerPersona, puedeHijoPersona } from '../lib/permisosPersona'
 import { Panel, Button } from './ui'
 
@@ -144,7 +144,7 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
             </p>
           )}
           <div className="flex gap-2 mb-3 flex-wrap">
-            <Button variant="ghost" onClick={() => setAbiertos(Object.fromEntries(conHijos.map((r) => [r, true])))}>Desplegar todo</Button>
+            <Button variant="ghost" onClick={() => setAbiertos({ ...Object.fromEntries(conHijos.map((r) => [r, true])), ...Object.fromEntries(conHijos.flatMap((r) => (HIJOS[r] || []).filter((h) => h.grupo).map((h) => [`g:${r}:${h.grupo}`, true]))) })}>Desplegar todo</Button>
             <Button variant="ghost" onClick={() => setAbiertos({})}>Plegar todo</Button>
             {Object.keys(guardados).length > 0 && <Button variant="ghost" onClick={quitarTodos} disabled={busy} data-quitar-todos-persona>Quitar todos los permisos individuales</Button>}
           </div>
@@ -181,15 +181,40 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
                             </td>
                             {fila({ it, segun, final })}
                           </tr>
-                          {abierto && hijos.map((h) => {
+                          {abierto && hijos.map((h, i) => {
                             const sg = puedeHijoPersona(ctxRol, it.to, h), fn = puedeHijoPersona(ctxFinal, it.to, h)
-                            return (
+                            const filaHijo = (
                               <tr key={h.to} style={{ borderBottom: '1px solid var(--border)', background: valor(h.to) !== 'rol' ? 'color-mix(in srgb, var(--accent-soft) 40%, transparent)' : 'color-mix(in srgb, var(--panel-alt) 55%, transparent)' }} data-hijo-persona={h.to}>
-                                <td className="py-2 pr-4" style={{ paddingLeft: 44 }}>
+                                <td className="py-2 pr-4" style={{ paddingLeft: h.grupo ? 76 : 44 }}>
                                   <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{ETIQUETA_TIPO[h.tipo] || 'Permiso'}</span>{h.label}
                                 </td>
                                 {fila({ it: h, segun: sg, final: fn, atenuado: !final })}
                               </tr>
+                            )
+                            if (!h.grupo) return filaHijo
+                            const claveG = `g:${it.to}:${h.grupo}`
+                            const abiertoG = !!abiertos[claveG]
+                            const primero = hijos[i - 1]?.grupo !== h.grupo
+                            const delGrupo = hijos.filter((x) => x.grupo === h.grupo)
+                            const nPropG = delGrupo.filter((x) => valor(x.to) !== 'rol').length
+                            const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? puedeHijoPersona(ctxFinal, it.to, x) : false }
+                            const nivel = nombreNivelIG({ ver: ef('pestana'), pass: ef('dato') || ef('accion'), gest: ef('accion') })
+                            return (
+                              <Fragment key={h.to}>
+                                {primero && (
+                                  <tr style={{ borderBottom: '1px solid var(--border)', background: nPropG ? 'color-mix(in srgb, var(--accent-soft) 40%, transparent)' : 'color-mix(in srgb, var(--panel-alt) 80%, transparent)' }} data-grupo-persona={claveG}>
+                                    <td className="py-2 pr-4" style={{ paddingLeft: 44 }}>
+                                      <button type="button" onClick={() => setAbiertos((a) => ({ ...a, [claveG]: !a[claveG] }))} className="inline-flex items-center gap-2 text-left" data-desplegar-grupo-persona={claveG} aria-expanded={abiertoG}>
+                                        <span style={{ color: 'var(--accent)', display: 'inline-block', width: 12 }}>{abiertoG ? '▾' : '▸'}</span>
+                                        <span className="font-medium">{h.grupoLabel}</span>
+                                        <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--panel-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>{delGrupo.length}{nPropG ? ` · ${nPropG} propio${nPropG === 1 ? '' : 's'}` : ''}</span>
+                                      </button>
+                                    </td>
+                                    <td colSpan={3} className="px-3 py-2 text-xs" style={{ color: nivel === 'Sin acceso' ? 'var(--text-muted)' : 'var(--text)' }} data-resumen-grupo-persona={claveG}>Nivel actual: <strong>{nivel}</strong></td>
+                                  </tr>
+                                )}
+                                {abiertoG && filaHijo}
+                              </Fragment>
                             )
                           })}
                         </Fragment>

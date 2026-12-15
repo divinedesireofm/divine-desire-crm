@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { SECTIONS, ROLES_EDITABLES, HIJOS } from '../lib/navigation'
+import { SECTIONS, ROLES_EDITABLES, HIJOS, nombreNivelIG } from '../lib/navigation'
 import { Panel, Button } from './ui'
 
 // Tabla de permisos: cada fila es un apartado del CRM y cada columna un rol.
@@ -194,14 +194,42 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                 return <CasillaPermiso key={r.id} item={itemCasilla} rol={r} on={fijo && r.id !== 'modelo' ? true : efectivo(r.id, item)} fijo={fijo} cambiar={cambiar} />
               })}
             </tr>
-            {abierto && hijos.map((h) => (
-              <tr key={h.to} style={{ borderBottom: '1px solid var(--border)', background: 'color-mix(in srgb, var(--panel-alt) 55%, transparent)' }} data-hijo={h.to}>
-                <td className="py-2 pr-4" style={{ paddingLeft: 44 }}>
-                  <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{ETIQUETA_TIPO[h.tipo] || 'Permiso'}</span>{h.label}
-                </td>
-                {ROLES_EDITABLES.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={efectivo(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
-              </tr>
-            ))}
+            {abierto && hijos.map((h, i) => {
+              const filaHijo = (
+                <tr key={h.to} style={{ borderBottom: '1px solid var(--border)', background: 'color-mix(in srgb, var(--panel-alt) 55%, transparent)' }} data-hijo={h.to}>
+                  <td className="py-2 pr-4" style={{ paddingLeft: h.grupo ? 76 : 44 }}>
+                    <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{ETIQUETA_TIPO[h.tipo] || 'Permiso'}</span>{h.label}
+                  </td>
+                  {ROLES_EDITABLES.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={efectivo(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
+                </tr>
+              )
+              if (!h.grupo) return filaHijo
+              const claveG = `g:${item.to}:${h.grupo}`
+              const abiertoG = !!abiertos[claveG]
+              const primero = hijos[i - 1]?.grupo !== h.grupo
+              const delGrupo = hijos.filter((x) => x.grupo === h.grupo)
+              return (
+                <Fragment key={h.to}>
+                  {primero && (
+                    <tr style={{ borderBottom: '1px solid var(--border)', background: 'color-mix(in srgb, var(--panel-alt) 80%, transparent)' }} data-grupo={claveG}>
+                      <td className="py-2 pr-4" style={{ paddingLeft: 44 }}>
+                        <button type="button" onClick={() => alternar(claveG)} className="inline-flex items-center gap-2 text-left" data-desplegar-grupo={claveG} aria-expanded={abiertoG}>
+                          <span style={{ color: 'var(--accent)', display: 'inline-block', width: 12 }}>{abiertoG ? '▾' : '▸'}</span>
+                          <span className="font-medium">{h.grupoLabel}</span>
+                          <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--panel-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>{delGrupo.length} permisos</span>
+                        </button>
+                      </td>
+                      {ROLES_EDITABLES.map((r) => {
+                        const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? efectivo(r.id, x) : false }
+                        const nivel = nombreNivelIG({ ver: ef('pestana'), pass: ef('dato') || ef('accion'), gest: ef('accion') })
+                        return <td key={r.id} className="px-2 py-2 text-center text-xs" style={{ color: nivel === 'Sin acceso' ? 'var(--text-muted)' : 'var(--text)' }} data-resumen-grupo={`${claveG}:${r.id}`}>{nivel}</td>
+                      })}
+                    </tr>
+                  )}
+                  {abiertoG && filaHijo}
+                </Fragment>
+              )
+            })}
           </FilaApartado>
         )
       })}

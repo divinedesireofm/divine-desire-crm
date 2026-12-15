@@ -197,10 +197,10 @@ export const HIJOS = (() => {
   const nivelesIG = SUBAPARTADOS_IG.flatMap(([id, label]) => {
     const ver = claveVerIG(id), pass = permisoPassIG(id), gest = permisoGestIG(id)
     const base = id === 'general' ? ['admin', 'ig_manager', 'ig_assistant'] : ['admin', 'ig_manager']
-    const filas = [{ to: ver, label: `${label}: solo ver (sin contraseñas)`, tipo: 'pestana', roles: id === 'general' ? (tIG('general')?.roles || [...rolesDe('/instagram'), 'modelo']) : ['admin', 'ig_manager'], dependen: id === 'general' ? [gest] : [pass, gest] }]
+    const filas = [{ to: ver, grupo: id, grupoLabel: label, label: 'Solo ver (sin contraseñas)', tipo: 'pestana', roles: id === 'general' ? (tIG('general')?.roles || [...rolesDe('/instagram'), 'modelo']) : ['admin', 'ig_manager'], dependen: id === 'general' ? [gest] : [pass, gest] }]
     // El General no muestra contraseñas, así que ahí solo hay «solo ver» y «gestión total»
-    if (id !== 'general') filas.push({ to: pass, label: `${label}: ver con contraseñas`, tipo: 'dato', roles: ['admin', 'ig_manager'], alt: PERMISO_IG_CONTRASENAS, requiere: [ver], dependen: [gest] })
-    filas.push({ to: gest, label: id === 'general' ? `${label}: gestión total (editar, cambiar estado/responsable, dar de baja y reordenar)` : `${label}: gestión total (añadir, editar y eliminar; incluye ver contraseñas)`, tipo: 'accion', roles: base, alt: id === 'general' ? PERMISO_IG_EDITAR : undefined, requiere: id === 'general' ? [ver] : [ver, pass] })
+    if (id !== 'general') filas.push({ to: pass, grupo: id, grupoLabel: label, label: 'Ver con contraseñas', tipo: 'dato', roles: ['admin', 'ig_manager'], alt: PERMISO_IG_CONTRASENAS, requiere: [ver], dependen: [gest] })
+    filas.push({ to: gest, grupo: id, grupoLabel: label, label: id === 'general' ? 'Gestión total (editar, cambiar estado/responsable, dar de baja y reordenar)' : 'Gestión total (añadir, editar y eliminar; incluye ver contraseñas)', tipo: 'accion', roles: base, alt: id === 'general' ? PERMISO_IG_EDITAR : undefined, requiere: id === 'general' ? [ver] : [ver, pass] })
     return filas
   })
   h['/instagram'] = [...nivelesIG, tIG('metricas'), tIG('cero'), tIG('enlaces'),
@@ -260,3 +260,6 @@ export function buscarItem(pathname) {
   for (const s of SECTIONS) for (const it of s.items) if (it.to === pathname) return it
   return null
 }
+
+// Resumen del nivel de un subapartado a partir de lo que tiene marcado (para la fila que se despliega)
+export const nombreNivelIG = ({ ver, pass, gest }) => (!ver ? 'Sin acceso' : gest ? 'Gestión total' : pass ? 'Ver con contraseñas' : 'Solo ver')
