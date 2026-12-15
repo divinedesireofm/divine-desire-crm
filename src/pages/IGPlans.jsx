@@ -324,7 +324,8 @@ export default function IGPlans() {
       return { c, nunca: !u, ultimaEnvio: u, desde, dias: desde ? Math.floor((ahora - desde) / DIA) : null, mid: c.model_id || 'sin' }
     })
   }, [cuentas, planes, esAsistente]) // eslint-disable-line
-  const atrasadas = useMemo(() => infoCuentas.filter((x) => x.dias != null && x.dias > DIAS_SIN_ENVIAR).sort((a, b) => b.dias - a.dias), [infoCuentas])
+  // Caja roja: cuentas que NUNCA han recibido planificación (aunque sean nuevas) + las que llevan más de 2 semanas sin recibirla
+  const atrasadas = useMemo(() => infoCuentas.filter((x) => x.nunca || (x.dias != null && x.dias > DIAS_SIN_ENVIAR)).sort((a, b) => (a.nunca - b.nunca) || (b.dias ?? 0) - (a.dias ?? 0)), [infoCuentas])
   const atrasoPorModelo = useMemo(() => { const m = {}; atrasadas.forEach((x) => { (m[x.mid] ||= []).push(x) }); return m }, [atrasadas])
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
@@ -1147,7 +1148,7 @@ export default function IGPlans() {
                 >
                   {avatar}
                   {(id === 'todas' ? atrasadas.length : (atrasoPorModelo[id] || []).length) > 0 && (
-                    <span data-atraso-badge={id} title={`${id === 'todas' ? atrasadas.length : atrasoPorModelo[id].length} cuenta(s) sin planificación enviada desde hace más de 2 semanas`}
+                    <span data-atraso-badge={id} title={`${id === 'todas' ? atrasadas.length : atrasoPorModelo[id].length} cuenta(s) que necesitan planificación (sin recibir ninguna o más de 2 semanas sin recibirla)`}
                       style={{ position: 'absolute', top: -7, right: -7, background: '#dc2626', color: '#fff', borderRadius: 999, minWidth: 22, height: 22, padding: '0 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, boxShadow: '0 0 0 2px var(--bg, #0b0b0b)' }}>⚠ {id === 'todas' ? atrasadas.length : atrasoPorModelo[id].length}</span>
                   )}
                   <span className="leading-tight">
@@ -1177,7 +1178,7 @@ export default function IGPlans() {
           return (
             <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(220,38,38,0.10)', border: '1px solid #dc2626' }} data-atraso-panel role="alert">
               <div className="flex items-start justify-between gap-3 mb-2">
-                <p className="text-sm font-semibold" style={{ color: '#f87171' }}>⚠ {lista.length} {lista.length === 1 ? 'cuenta lleva' : 'cuentas llevan'} más de 2 semanas sin que se le envíe una planificación · {nombreModelo}</p>
+                <p className="text-sm font-semibold" style={{ color: '#f87171' }}>⚠ {lista.length} {lista.length === 1 ? 'cuenta necesita' : 'cuentas necesitan'} planificación · {nombreModelo}</p>
                 <button type="button" onClick={() => setAvisoCerrado((v) => ({ ...v, [filtroModelo]: true }))} aria-label="Cerrar aviso" data-atraso-cerrar className="text-sm px-1" style={{ color: 'var(--text-muted)' }}>✕</button>
               </div>
               <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
@@ -1187,7 +1188,7 @@ export default function IGPlans() {
                     <span className="min-w-0 text-sm leading-tight">
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
-                      <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? `Nunca se le ha enviado · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})` : `Última enviada el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
+                      <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? (x.dias == null ? 'Nunca ha recibido planificación' : x.dias <= DIAS_SIN_ENVIAR ? `🆕 Cuenta nueva: aún no ha recibido ninguna planificación (creada ${hace(x.dias)})` : `Nunca ha recibido planificación · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})`) : `Sin planificación desde el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
                     </span>
                   </div>
                 ))}
@@ -1197,15 +1198,15 @@ export default function IGPlans() {
         })()}
         {(() => {
           if (filtroModelo === 'todas' || esAsistente) return null
-          const fichas = infoCuentas.filter((x) => x.mid === filtroModelo).sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1) || String(a.c.username).localeCompare(String(b.c.username)))
+          const fichas = infoCuentas.filter((x) => x.mid === filtroModelo && !x.nunca && x.dias <= DIAS_SIN_ENVIAR).sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1) || String(a.c.username).localeCompare(String(b.c.username)))
           if (!fichas.length) return null
           const nombreModelo = etiquetaModelo(modelosOpc.find((m) => m.id === filtroModelo)?.nombre || '')
           const fmtDia = (t) => new Date(t).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
           const hace = (d) => (d === 0 ? 'hoy' : d === 1 ? 'hace 1 día' : d < 60 ? `hace ${d} días` : `hace ${Math.floor(d / 30)} meses`)
-          const color = (x) => (x.nunca ? '#f87171' : x.dias > DIAS_SIN_ENVIAR ? '#f87171' : x.dias > 7 ? '#fbbf24' : '#34d399')
+          const color = () => '#34d399'   // aquí solo hay cuentas al día
           return (
             <div className="rounded-xl p-3 mb-4" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-cuentas-modelo={filtroModelo}>
-              <p className="text-sm font-semibold mb-2">Cuentas de {nombreModelo} <span className="font-normal text-xs" style={{ color: 'var(--text-muted)' }}>· {fichas.length} {fichas.length === 1 ? 'operativa' : 'operativas'} · última planificación enviada a cada una</span></p>
+              <p className="text-sm font-semibold mb-2">✅ Cuentas de {nombreModelo} al día <span className="font-normal text-xs" style={{ color: 'var(--text-muted)' }}>· {fichas.length} · última planificación enviada a cada una</span></p>
               <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
                 {fichas.map((x) => (
                   <div key={x.c.id} className="flex items-center gap-3 rounded-lg p-2" style={{ background: 'var(--panel)', border: '1px solid var(--border)', borderLeft: `5px solid ${color(x)}` }} data-cuenta-ficha={x.c.username}>
@@ -1213,7 +1214,7 @@ export default function IGPlans() {
                     <span className="min-w-0 text-sm leading-tight">
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
-                      <span className="block text-xs" style={{ color: color(x) }} data-ficha-envio>{x.nunca ? `📤 Nunca se le ha enviado · cuenta creada ${hace(x.dias)}` : `📤 Última enviada el ${fmtDia(x.ultimaEnvio)} (${hace(x.dias)})`}</span>
+                      <span className="block text-xs" style={{ color: color(x) }} data-ficha-envio>📤 Última enviada el {fmtDia(x.ultimaEnvio)} ({hace(x.dias)})</span>
                     </span>
                   </div>
                 ))}
