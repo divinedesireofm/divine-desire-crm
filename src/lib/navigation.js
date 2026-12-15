@@ -109,8 +109,10 @@ export const permisoSeccionIG = (id) => `permiso:ig_seccion_${id}`
 //   ver = «solo ver, sin contraseñas» (la clave de siempre de la pestaña) · pass = «ver con contraseñas» · gest = «gestión total»
 export const permisoPassIG = (id) => `permiso:ig_pass:${id}`
 export const permisoGestIG = (id) => `permiso:ig_gest:${id}`
-export const SUBAPARTADOS_IG = [['general', 'General'], ['stock_mails', 'Stock mails'], ['propias', 'Cuentas propias'], ['modelos', 'Cuentas de modelos'], ['stock_ig', 'Stock Instagram'], ['eliminadas', 'Eliminadas']]
-export const claveVerIG = (id) => (id === 'general' ? permisoTab('/instagram', 'general') : permisoSeccionIG(id))
+export const SUBAPARTADOS_IG = [['general', 'General'], ['stock_mails', 'Stock mails'], ['propias', 'Cuentas propias'], ['modelos', 'Cuentas de modelos'], ['stock_ig', 'Stock Instagram'], ['eliminadas', 'Eliminadas'], ['enlaces', 'Enlaces de SLT']]
+// Subapartados que son pestañas de siempre (su permiso de ver es el de la pestaña) y no muestran contraseñas
+export const IG_SIN_CONTRASENAS = ['general', 'enlaces']
+export const claveVerIG = (id) => (IG_SIN_CONTRASENAS.includes(id) ? permisoTab('/instagram', id) : permisoSeccionIG(id))
 // Quién puede borrar planificaciones (botón «Borrar» de cada una y «Limpiar antiguas»)
 export const PERMISO_PLANES_BORRAR = 'permiso:planes_borrar'
 // Acciones del apartado General de Cuentas de Instagram
@@ -197,13 +199,14 @@ export const HIJOS = (() => {
   const nivelesIG = SUBAPARTADOS_IG.flatMap(([id, label]) => {
     const ver = claveVerIG(id), pass = permisoPassIG(id), gest = permisoGestIG(id)
     const base = id === 'general' ? ['admin', 'ig_manager', 'ig_assistant'] : ['admin', 'ig_manager']
-    const filas = [{ to: ver, grupo: id, grupoLabel: label, label: 'Solo ver (sin contraseñas)', tipo: 'pestana', roles: id === 'general' ? (tIG('general')?.roles || [...rolesDe('/instagram'), 'modelo']) : ['admin', 'ig_manager'], dependen: id === 'general' ? [gest] : [pass, gest] }]
-    // El General no muestra contraseñas, así que ahí solo hay «solo ver» y «gestión total»
-    if (id !== 'general') filas.push({ to: pass, grupo: id, grupoLabel: label, label: 'Ver con contraseñas', tipo: 'dato', roles: ['admin', 'ig_manager'], alt: PERMISO_IG_CONTRASENAS, requiere: [ver], dependen: [gest] })
-    filas.push({ to: gest, grupo: id, grupoLabel: label, label: id === 'general' ? 'Gestión total (editar, cambiar estado/responsable, dar de baja y reordenar)' : 'Gestión total (añadir, editar y eliminar; incluye ver contraseñas)', tipo: 'accion', roles: base, alt: id === 'general' ? PERMISO_IG_EDITAR : undefined, requiere: id === 'general' ? [ver] : [ver, pass] })
+    const sinPass = IG_SIN_CONTRASENAS.includes(id)
+    const filas = [{ to: ver, grupo: id, grupoLabel: label, label: 'Solo ver (sin contraseñas)', tipo: 'pestana', roles: sinPass ? (tIG(id)?.roles || [...rolesDe('/instagram'), 'modelo']) : ['admin', 'ig_manager'], dependen: sinPass ? [gest] : [pass, gest] }]
+    // El General y Enlaces de SLT no muestran contraseñas, así que ahí solo hay «solo ver» y «gestión total»
+    if (!sinPass) filas.push({ to: pass, grupo: id, grupoLabel: label, label: 'Ver con contraseñas', tipo: 'dato', roles: ['admin', 'ig_manager'], alt: PERMISO_IG_CONTRASENAS, requiere: [ver], dependen: [gest] })
+    filas.push({ to: gest, grupo: id, grupoLabel: label, label: id === 'general' ? 'Gestión total (editar, cambiar estado/responsable, dar de baja y reordenar)' : id === 'enlaces' ? 'Gestión total (asignar cuentas a las páginas y editar los enlaces)' : 'Gestión total (añadir, editar y eliminar; incluye ver contraseñas)', tipo: 'accion', roles: base, alt: id === 'general' ? PERMISO_IG_EDITAR : undefined, requiere: sinPass ? [ver] : [ver, pass] })
     return filas
   })
-  h['/instagram'] = [...nivelesIG, tIG('metricas'), tIG('cero'), tIG('enlaces'),
+  h['/instagram'] = [...nivelesIG, tIG('metricas'), tIG('cero'),
     { to: PERMISO_IG_EDITAR, label: 'General: editar cuentas y cambiar estado o responsable desde la tabla (solo cuenta si no has marcado «gestión total» del General)', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] },
     { to: PERMISO_IG_BAJA, label: 'General: dar de baja (pasar a Eliminadas)', tipo: 'accion', roles: ['admin', 'ig_manager'] },
     { to: PERMISO_IG_ORDENAR, label: 'General: reordenar las cuentas arrastrando', tipo: 'accion', roles: ['admin', 'ig_manager'] },

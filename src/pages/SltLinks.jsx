@@ -18,8 +18,8 @@ const RANGOS = [['hoy', 'Hoy'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 d
 const desdeDe = (r) => (r === 'hoy' ? hoyISO() : sumarDias(hoyISO(), -(Number(r) - 1)))
 
 export default function SltLinks({ embebido = false }) {
-  const { hasAnyRole } = useAuth()
-  const puedeAsignar = hasAnyRole(['admin', 'ig_manager'])
+  const { hasAnyRole, nivelIG } = useAuth()
+  const puedeAsignar = nivelIG('enlaces').gestion   // Equipo → Permisos → Cuentas de Instagram → Enlaces de SLT → Gestión total (por defecto, admin y Manager de Instagram)
   const esAdmin = hasAnyRole(['admin'])
   const [obsoletas, setObsoletas] = useState(0)   // páginas/enlaces guardados que SLT ya no devuelve (se ocultan)
   const [crudo, setCrudo] = useState(null)       // diagnóstico: lo que SLT manda tal cual

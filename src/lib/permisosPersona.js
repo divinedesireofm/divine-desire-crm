@@ -1,4 +1,4 @@
-import { permisoTab, rolesDefectoTab, pestanaNormal, permisoSeccionIG, permisoPassIG, permisoGestIG, PERMISO_IG_CONTRASENAS, PERMISO_IG_EDITAR } from './navigation'
+import { permisoTab, rolesDefectoTab, pestanaNormal, permisoSeccionIG, permisoPassIG, permisoGestIG, PERMISO_IG_CONTRASENAS, PERMISO_IG_EDITAR, IG_SIN_CONTRASENAS } from './navigation'
 
 // Reglas de permisos con la capa INDIVIDUAL. ctx = { roles: ['chatter'], perms: {'rol|ruta': bool}, userPerms: {ruta: bool} }
 // Orden: el admin lo ve todo → lo que se le haya puesto a esa persona → lo que diga cada uno de sus roles → el valor por defecto.
@@ -30,7 +30,7 @@ export function definidoPersona(ctx, clave) {
 export function nivelIGPersona(ctx, id) {
   const { roles = [] } = ctx
   if (roles.includes('admin')) return { ver: true, pass: true, gestion: true, gestMarcada: true }
-  const ver = id === 'general' ? puedeTabPersona(ctx, '/instagram', 'general') : puedeVerPersona(ctx, permisoSeccionIG(id), ['admin', 'ig_manager'])
+  const ver = IG_SIN_CONTRASENAS.includes(id) ? puedeTabPersona(ctx, '/instagram', id) : puedeVerPersona(ctx, permisoSeccionIG(id), ['admin', 'ig_manager'])
   const gestMarcada = definidoPersona(ctx, permisoGestIG(id))
   const gestionAntigua = id === 'general' ? puedeVerPersona(ctx, PERMISO_IG_EDITAR, ['admin', 'ig_manager', 'ig_assistant']) : roles.includes('ig_manager')
   const gestion = ver && (gestMarcada ?? gestionAntigua)
