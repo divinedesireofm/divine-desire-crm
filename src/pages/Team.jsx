@@ -181,7 +181,7 @@ export default function Team() {
 
       {aviso && (
         <div data-aviso-alta className="mb-4 rounded-lg px-4 py-2.5 text-sm flex items-start justify-between gap-3" style={{ background: 'color-mix(in srgb, var(--success) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--success) 35%, transparent)', color: 'var(--success)' }}>
-          <span>{aviso}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2"><span>{aviso.texto}</span>{aviso.password && <BotonCopiar texto={aviso.password} />}</span>
           <button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso" className="text-xs underline whitespace-nowrap">Cerrar</button>
         </div>
       )}
@@ -189,7 +189,7 @@ export default function Team() {
       {nuevo && (
         <NuevoUsuarioModal
           form={nuevo} setForm={setNuevo} asignables={asignables}
-          onClose={() => setNuevo(null)} onSaved={(m) => { setNuevo(null); if (m) setAviso(m); load() }}
+          onClose={() => setNuevo(null)} onSaved={(m, pass) => { setNuevo(null); if (typeof m === 'string' && m) setAviso({ texto: m, password: pass || null }); load() }}
         />
       )}
       {editar && (
@@ -402,7 +402,7 @@ function NuevoUsuarioModal({ form: f, setForm: setF, asignables, onClose, onSave
     // sin ventana intermedia: se cierra el formulario y el nuevo miembro sale directamente en la tabla; el aviso queda arriba
     onSaved(data.modo === 'invitacion'
       ? `Cuenta creada ✓ para ${f.full_name.trim()}. Le hemos enviado un email a ${f.email.trim()} para que cree su contraseña y entre.`
-      : `Cuenta creada ✓ para ${f.full_name.trim()}. Su email es ${f.email.trim()} y su contraseña: ${data.tempPassword}`)
+      : `Cuenta creada ✓ para ${f.full_name.trim()}. Su email es ${f.email.trim()} y su contraseña: ${data.tempPassword}`, data.tempPassword)
   }
 
   return (
