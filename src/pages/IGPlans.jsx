@@ -1191,6 +1191,7 @@ export default function IGPlans() {
                     <span className="min-w-0 text-sm leading-tight">
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
+                      <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-publico>🎯 Público: {publico[x.c.id] ? <Banderas valor={publico[x.c.id]} /> : 'sin indicar'}</span>
                       <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? (x.dias == null ? 'Nunca ha recibido planificación' : x.dias <= DIAS_SIN_ENVIAR ? `🆕 Cuenta nueva: aún no ha recibido ninguna planificación (creada ${hace(x.dias)})` : `Nunca ha recibido planificación · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})`) : `Sin planificación desde el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
                     </span>
                   </div>
@@ -1217,6 +1218,7 @@ export default function IGPlans() {
                     <span className="min-w-0 text-sm leading-tight">
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
+                      <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-publico>🎯 Público: {publico[x.c.id] ? <Banderas valor={publico[x.c.id]} /> : 'sin indicar'}</span>
                       <span className="block text-xs" style={{ color: color(x) }} data-ficha-envio>📤 Última enviada el {fmtDia(x.ultimaEnvio)} ({hace(x.dias)})</span>
                     </span>
                   </div>
