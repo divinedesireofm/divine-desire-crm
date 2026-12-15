@@ -6,7 +6,9 @@ import { Panel, Button } from './ui'
 
 // Tabla de permisos: cada fila es un apartado del CRM y cada columna un rol.
 // Solo la ve el admin. Los cambios se acumulan y se aplican al pulsar «Guardar cambios».
-export default function PermissionsMatrix() {
+export default function PermissionsMatrix({ modoModelo = false, onClose }) {
+  // modoModelo: la misma tabla, pero solo con la columna «Modelo» (se abre desde Modelos). Sin él: los roles del equipo (Equipo → Permisos)
+  const roles = modoModelo ? [ROL_MODELO] : ROLES_TABLA
   const { perms, refreshPermissions } = useAuth()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -87,16 +89,25 @@ export default function PermissionsMatrix() {
 
   return (
     <div>
-      <Panel className="p-4 mb-4">
+      {modoModelo ? (
+        <Panel className="p-4 mb-4" data-permisos-rol-modelo>
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <p className="text-sm"><strong>🔑 Permisos de todas las modelos.</strong> Marca los apartados (y, dentro de cada uno, sus subapartados, datos y acciones) a los que entran <strong>todas</strong> las modelos y pulsa «Guardar cambios». Para una sola, usa el botón «Permisos» de su fila.</p>
+            {onClose && <button type="button" onClick={onClose} className="text-xs underline" style={{ color: 'var(--text-muted)' }}>Cerrar</button>}
+          </div>
+          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>Por defecto una modelo solo ve «Planificaciones» y «Mi perfil». Los datos siguen protegidos por la base de datos: si abres un apartado cuyos datos no puede leer una modelo, lo verá vacío.</p>
+        </Panel>
+      ) : (
+        <>
+        <Panel className="p-4 mb-4">
         <p className="text-sm mb-1"><strong>Qué apartados ve cada rol.</strong> Marca o desmarca y pulsa «Guardar cambios» para aplicarlo. El admin siempre lo ve todo.</p>
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
           Esto decide qué aparece en el menú y a qué apartados se puede entrar. Los datos de cada apartado siguen protegidos por la base de datos: si das acceso a un apartado cuyos datos ese rol no puede leer, lo verá vacío.
         </p>
-      </Panel>
+        </Panel>
 
-      <Panel className="p-4 mb-4" data-aviso-modelos>
-        <p className="text-sm"><strong>Modelos.</strong> Por defecto una modelo solo ve «Planificaciones» y «Mi perfil». Marca la columna <strong>Modelo</strong> en los apartados que quieras darle (por ejemplo Anuncios, Fechas importantes o Recursos). Entrará en el apartado, pero si la base de datos no le permite leer esos datos lo verá vacío: dímelo y se lo abro apartado por apartado.</p>
-      </Panel>
+        </>
+      )}
 
       <Panel className="p-4 mb-4">
         <p className="text-sm"><strong>Dentro de cada apartado</strong> hay un desplegable <span style={{ color: 'var(--accent)' }}>▸</span> con sus pestañas, datos y acciones (por ejemplo, en Cuentas de Instagram: Métricas de perfil, Stock mails, ver contraseñas, 2FA…). Despliégalo para dar o quitar cada cosa por separado. Si un rol no tiene el apartado, sus permisos de dentro no le sirven de nada (salen atenuados).</p>
@@ -113,21 +124,21 @@ export default function PermissionsMatrix() {
             <thead>
               <tr>
                 <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-muted)', ...CABECERA_FIJA }} data-cabecera-fija>Apartado</th>
-                {ROLES_TABLA.map((r) => (
+                {roles.map((r) => (
                   <th key={r.id} className="px-3 py-3 font-medium text-center" style={{ color: 'var(--text-muted)', minWidth: 90, ...CABECERA_FIJA }} data-cabecera-fija>{r.label}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {SECTIONS.map((sec) => ({ ...sec, items: sec.items.filter((it) => !it.soloModelo) })).filter((sec) => sec.items.length).map((sec) => (
-                <SeccionFilas key={sec.id} sec={sec} efectivo={efectivo} personalizado={personalizado} cambiar={cambiar} abiertos={abiertos} alternar={alternar} />
+              {SECTIONS.map((sec) => ({ ...sec, items: sec.items.filter((it) => (modoModelo ? it.to !== '/' : !it.soloModelo)) })).filter((sec) => sec.items.length).map((sec) => (
+                <SeccionFilas key={sec.id} roles={roles} sec={sec} efectivo={efectivo} personalizado={personalizado} cambiar={cambiar} abiertos={abiertos} alternar={alternar} />
               ))}
             </tbody>
           </table>
         </div>
       </Panel>
 
-      <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }} data-nota-modelos>Los permisos de las <strong>modelos</strong> no se tocan aquí: se gestionan desde <strong>Modelos</strong> (🔑 «Permisos de las modelos» para todas, y el botón «Permisos» de cada fila para una sola).</p>
+      {!modoModelo && <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }} data-nota-modelos>Los permisos de las <strong>modelos</strong> no se tocan aquí: se gestionan desde <strong>Modelos</strong> (🔑 «Permisos de las modelos» para todas, y el botón «Permisos» de cada fila para una sola).</p>}
 
       {nBorrador > 0 && (
         <div className="sticky bottom-3 z-20 mt-4 flex items-center gap-3 flex-wrap rounded-lg px-4 py-3" data-barra-guardar style={{ background: 'var(--panel)', border: '1px solid var(--accent)', boxShadow: '0 4px 16px rgba(0,0,0,.35)' }}>
@@ -138,7 +149,7 @@ export default function PermissionsMatrix() {
       )}
 
       <div className="flex items-center gap-3 mt-4">
-        {hayCambios && <Button variant="ghost" onClick={restablecer} disabled={busy}>Restablecer valores por defecto</Button>}
+        {!modoModelo && hayCambios && <Button variant="ghost" onClick={restablecer} disabled={busy}>Restablecer valores por defecto</Button>}
         {msg && <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{msg}</span>}
       </div>
     </div>
@@ -147,6 +158,7 @@ export default function PermissionsMatrix() {
 
 // La tabla general solo lleva los roles del equipo; los permisos de las modelos van en su propio bloque
 const ROLES_TABLA = ROLES_EDITABLES.filter((r) => r.id !== 'modelo')
+const ROL_MODELO = ROLES_EDITABLES.find((r) => r.id === 'modelo')
 
 // Apartado al que pertenece cada permiso interno (pestañas, datos y acciones)
 const PADRE = Object.fromEntries(SECTIONS.flatMap((sec) => sec.items).flatMap((it) => (HIJOS[it.to] || []).map((h) => [h.to, it])))
@@ -178,11 +190,11 @@ function CasillaPermiso({ item, rol, on, fijo: fijoProp, cambiar, atenuado }) {
   )
 }
 
-function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alternar }) {
+function SeccionFilas({ roles, sec, efectivo, personalizado, cambiar, abiertos, alternar }) {
   return (
     <>
       <tr style={{ background: 'var(--panel-alt)' }}>
-        <td colSpan={ROLES_TABLA.length + 1} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+        <td colSpan={roles.length + 1} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
           {sec.label || 'General'}
         </td>
       </tr>
@@ -192,7 +204,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
         const abierto = !!abiertos[item.to]
         // Un permiso de dentro solo cuenta si el rol tiene el apartado: si no, se ve desmarcado (antes salían marcados, p. ej. las modelos, sin que nadie se lo hubiera dado)
         const mostrado = (rolId, h) => efectivo(rolId, h) && efectivo(rolId, item)
-        const nPers = hijos.reduce((a, h) => a + ROLES_TABLA.filter((r) => personalizado(r.id, h)).length, 0)
+        const nPers = hijos.reduce((a, h) => a + roles.filter((r) => personalizado(r.id, h)).length, 0)
         return (
           <FilaApartado key={item.to}>
             <tr style={{ borderBottom: '1px solid var(--border)' }} data-apartado={item.to}>
@@ -205,7 +217,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                   </button>
                 ) : item.label}
               </td>
-              {ROLES_TABLA.map((r) => {
+              {roles.map((r) => {
                 // El panel general lo ven todos los roles del equipo; las modelos no tienen panel general (entran directas a sus planificaciones)
                 return <CasillaPermiso key={r.id} item={item} rol={r} on={fijo ? true : efectivo(r.id, item)} fijo={fijo} cambiar={cambiar} />
               })}
@@ -216,7 +228,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                   <td className="py-2 pr-4" style={{ paddingLeft: h.grupo ? 76 : 44 }}>
                     <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{ETIQUETA_TIPO[h.tipo] || 'Permiso'}</span>{h.label}
                   </td>
-                  {ROLES_TABLA.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={mostrado(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
+                  {roles.map((r) => <CasillaPermiso key={r.id} item={h} rol={r} on={mostrado(r.id, h)} cambiar={cambiar} atenuado={!efectivo(r.id, item)} />)}
                 </tr>
               )
               if (!h.grupo) return filaHijo
@@ -235,7 +247,7 @@ function SeccionFilas({ sec, efectivo, personalizado, cambiar, abiertos, alterna
                           <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--panel-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>{delGrupo.length} permisos</span>
                         </button>
                       </td>
-                      {ROLES_TABLA.map((r) => {
+                      {roles.map((r) => {
                         const ef = (t) => { const x = delGrupo.find((d) => d.tipo === t); return x ? mostrado(r.id, x) : false }
                         const nivel = nombreNivelIG({ ver: ef('pestana'), pass: ef('dato') || ef('accion'), gest: ef('accion') })
                         return <td key={r.id} className="px-2 py-2 text-center text-xs" style={{ color: nivel === 'Sin acceso' ? 'var(--text-muted)' : 'var(--text)' }} data-resumen-grupo={`${claveG}:${r.id}`}>{nivel}</td>
