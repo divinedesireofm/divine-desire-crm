@@ -304,7 +304,8 @@ export default function IGPlans() {
   // Cuentas operativas SIN planificación enviada desde hace más de 2 semanas (para avisar en las tarjetas de modelo)
   const DIAS_SIN_ENVIAR = 14
   const [avisoCerrado, setAvisoCerrado] = useState({})
-  const atrasadas = useMemo(() => {
+  // Una ficha por cuenta operativa con la fecha de su última planificación enviada
+  const infoCuentas = useMemo(() => {
     if (esAsistente) return []
     const ahora = Date.now(), DIA = 86400000
     const ultima = {}
@@ -313,10 +314,10 @@ export default function IGPlans() {
       const u = ultima[c.id] || null
       const creada = c.created_at ? new Date(c.created_at).getTime() : null
       const desde = u || creada
-      const dias = desde ? Math.floor((ahora - desde) / DIA) : null
-      return { c, nunca: !u, desde, dias, mid: c.model_id || 'sin' }
-    }).filter((x) => x.dias != null && x.dias > DIAS_SIN_ENVIAR).sort((a, b) => b.dias - a.dias)
+      return { c, nunca: !u, ultimaEnvio: u, desde, dias: desde ? Math.floor((ahora - desde) / DIA) : null, mid: c.model_id || 'sin' }
+    })
   }, [cuentas, planes, esAsistente]) // eslint-disable-line
+  const atrasadas = useMemo(() => infoCuentas.filter((x) => x.dias != null && x.dias > DIAS_SIN_ENVIAR).sort((a, b) => b.dias - a.dias), [infoCuentas])
   const atrasoPorModelo = useMemo(() => { const m = {}; atrasadas.forEach((x) => { (m[x.mid] ||= []).push(x) }); return m }, [atrasadas])
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
@@ -1179,6 +1180,32 @@ export default function IGPlans() {
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
                       <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? `Nunca se le ha enviado · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})` : `Última enviada el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
+        {(() => {
+          if (filtroModelo === 'todas' || esAsistente) return null
+          const fichas = infoCuentas.filter((x) => x.mid === filtroModelo).sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1) || String(a.c.username).localeCompare(String(b.c.username)))
+          if (!fichas.length) return null
+          const nombreModelo = etiquetaModelo(modelosOpc.find((m) => m.id === filtroModelo)?.nombre || '')
+          const fmtDia = (t) => new Date(t).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          const hace = (d) => (d === 0 ? 'hoy' : d === 1 ? 'hace 1 día' : d < 60 ? `hace ${d} días` : `hace ${Math.floor(d / 30)} meses`)
+          const color = (x) => (x.nunca ? '#f87171' : x.dias > DIAS_SIN_ENVIAR ? '#f87171' : x.dias > 7 ? '#fbbf24' : '#34d399')
+          return (
+            <div className="rounded-xl p-3 mb-4" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-cuentas-modelo={filtroModelo}>
+              <p className="text-sm font-semibold mb-2">Cuentas de {nombreModelo} <span className="font-normal text-xs" style={{ color: 'var(--text-muted)' }}>· {fichas.length} {fichas.length === 1 ? 'operativa' : 'operativas'} · última planificación enviada a cada una</span></p>
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+                {fichas.map((x) => (
+                  <div key={x.c.id} className="flex items-center gap-3 rounded-lg p-2" style={{ background: 'var(--panel)', border: '1px solid var(--border)', borderLeft: `5px solid ${color(x)}` }} data-cuenta-ficha={x.c.username}>
+                    <span className="shrink-0"><FotoIG url={x.c.foto_url} url2={fotosIG[x.c.id]} nombre={x.c.username || '?'} size={44} /></span>
+                    <span className="min-w-0 text-sm leading-tight">
+                      <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
+                      <span className="block text-xs" style={{ color: color(x) }} data-ficha-envio>{x.nunca ? `📤 Nunca se le ha enviado · cuenta creada ${hace(x.dias)}` : `📤 Última enviada el ${fmtDia(x.ultimaEnvio)} (${hace(x.dias)})`}</span>
                     </span>
                   </div>
                 ))}
