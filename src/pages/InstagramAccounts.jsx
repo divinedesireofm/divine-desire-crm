@@ -76,6 +76,35 @@ function diasTranscurridos(fecha) {
   return dias >= 0 ? dias : '—'
 }
 
+// Texto que se edita en la propia celda (Observaciones / Restricciones): pulsa ✎, escribe y Enter (o sal de la casilla) para guardar; Esc cancela
+function TextoEditable({ valor, titulo, canEdit, onGuardar }) {
+  const [editando, setEditando] = useState(false)
+  const [borrador, setBorrador] = useState('')
+  const hecho = useRef(false)
+  if (!canEdit) return <CeldaCopia titulo={titulo} texto={valor} muted />
+  const abrir = () => { hecho.current = false; setBorrador(valor || ''); setEditando(true) }
+  const cerrar = (guardar) => {
+    if (hecho.current) return
+    hecho.current = true; setEditando(false)
+    if (guardar && borrador.trim() !== String(valor || '').trim()) onGuardar(borrador.trim())
+  }
+  if (editando) {
+    return (
+      <input autoFocus value={borrador} onChange={(e) => setBorrador(e.target.value)} data-texto-inline={titulo} placeholder={titulo}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cerrar(true) } else if (e.key === 'Escape') { e.preventDefault(); cerrar(false) } }}
+        onBlur={() => cerrar(true)}
+        className="text-sm rounded-md px-2 py-1 outline-none" style={{ background: 'var(--panel-alt)', color: 'var(--text)', border: '1px solid var(--accent)', width: 230, maxWidth: '100%' }} />
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+      {valor ? <span className="min-w-0 flex-1"><CeldaCopia titulo={titulo} texto={valor} muted /></span> : null}
+      <button type="button" onClick={abrir} data-editar-texto={titulo} title={valor ? `Editar ${titulo.toLowerCase()}` : `Añadir ${titulo.toLowerCase()}`} aria-label={`Editar ${titulo}`}
+        className="shrink-0 text-xs rounded px-1.5 py-0.5" style={{ color: 'var(--accent)', border: '1px dashed var(--border)' }}>{valor ? '✎' : '+ Añadir'}</button>
+    </span>
+  )
+}
+
 // Público de la cuenta: solo banderas (el nombre sale al pasar el ratón). Lo que no sea un país de la lista se muestra como texto.
 function CeldaPublico({ lista }) {
   const { codigos, otros } = analizarPublico(lista)
@@ -506,6 +535,23 @@ export default function InstagramAccounts() {
     if (err) { setError('No se pudo cambiar el estado: ' + err.message); load() }
   }
 
+  // Modelo, observaciones y restricciones cambiados desde la tabla General, sin abrir la edición
+  async function cambiarModelo(a, nuevoId) {
+    if ((nuevoId || '') === (a.model_id || '')) return
+    const m = models.find((x) => x.id === nuevoId)
+    setError(null)
+    setAccounts((prev) => prev.map((x) => (x.id === a.id ? { ...x, model_id: nuevoId || null, models: m ? { ...(x.models || {}), stage_name: m.stage_name } : null } : x)))
+    const { error: err } = await supabase.from('instagram_accounts').update({ model_id: nuevoId || null }).eq('id', a.id)
+    if (err) { setError('No se pudo cambiar la modelo: ' + err.message); load() }
+  }
+  async function guardarTexto(a, campo, texto) {
+    const valor = texto || null
+    setError(null)
+    setAccounts((prev) => prev.map((x) => (x.id === a.id ? { ...x, [campo]: valor } : x)))
+    const { error: err } = await supabase.from('instagram_accounts').update({ [campo]: valor }).eq('id', a.id)
+    if (err) { setError(`No se pudo guardar ${campo === 'observations' ? 'las observaciones' : 'las restricciones'}: ` + err.message); load() }
+  }
+
   // Responsable cambiado desde la tabla General, sin abrir la edición
   async function cambiarResponsable(a, nuevoId) {
     const actual = a.assigned_to || ''
@@ -764,7 +810,13 @@ export default function InstagramAccounts() {
                         </CeldaCopia>
                         </div>
                       </td>
-                      <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Modelo" texto={etiquetaModelo(a.models?.stage_name)} /></td>
+                      <td className="px-4 align-middle" style={fila}>{canEdit ? (
+                        <select data-modelo-inline value={a.model_id || ''} onChange={(e) => cambiarModelo(a, e.target.value)} title="Pulsa para cambiar la modelo" className="text-sm rounded-md px-2 py-1 outline-none cursor-pointer" style={{ background: 'var(--panel-alt)', color: a.model_id ? 'var(--text)' : 'var(--text-muted)', border: '1px solid var(--border)', maxWidth: 170 }}>
+                          <option value="" style={{ color: 'var(--text)', background: 'var(--panel)' }}>Sin modelo</option>
+                          {a.model_id && !models.some((x) => x.id === a.model_id) && <option value={a.model_id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{etiquetaModelo(a.models?.stage_name) || 'Modelo actual'}</option>}
+                          {models.map((x) => <option key={x.id} value={x.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{etiquetaModelo(x.stage_name)}</option>)}
+                        </select>
+                      ) : <CeldaCopia completo titulo="Modelo" texto={etiquetaModelo(a.models?.stage_name)} />}</td>
                       <td className="px-4 align-middle" style={fila}>{canEdit ? <EstadoEditable valor={estadoDeCuenta(a)} opciones={ESTADOS_GENERAL} onCambio={(n) => cambiarEstadoCuenta(a, n)} /> : <CeldaCopia completo titulo="Estado" texto={estadoDeCuenta(a)}><Etiqueta estado={estadoDeCuenta(a)} /></CeldaCopia>}</td>
                       <td className="px-4 align-middle" style={fila}>{canEdit ? (
                         <select data-responsable-inline value={a.assigned_to || ''} onChange={(e) => cambiarResponsable(a, e.target.value)} title="Pulsa para cambiar el responsable" className="text-sm rounded-md px-2 py-1 outline-none cursor-pointer" style={{ background: 'var(--panel-alt)', color: a.assigned_to ? 'var(--text)' : 'var(--text-muted)', border: '1px solid var(--border)', maxWidth: 200 }}>
@@ -784,8 +836,8 @@ export default function InstagramAccounts() {
                       <td className="px-4 align-middle" style={fila}><CeldaPublico lista={a.target_audience} /></td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Asignación" texto={a.assigned_at} /></td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Días" texto={a.assigned_at ? String(diasTranscurridos(a.assigned_at)) : ''} /></td>
-                      <td className="px-4 align-middle" style={corta(COLS[11])}><CeldaCopia titulo="Observaciones" texto={a.observations} muted /></td>
-                      <td className="px-4 align-middle" style={corta(COLS[12])}><CeldaCopia titulo="Restricciones" texto={a.restrictions} muted /></td>
+                      <td className="px-4 align-middle" style={corta(COLS[11])}><TextoEditable titulo="Observaciones" valor={a.observations} canEdit={canEdit} onGuardar={(t) => guardarTexto(a, 'observations', t)} /></td>
+                      <td className="px-4 align-middle" style={corta(COLS[12])}><TextoEditable titulo="Restricciones" valor={a.restrictions} canEdit={canEdit} onGuardar={(t) => guardarTexto(a, 'restrictions', t)} /></td>
                       <td className="px-4 align-middle" style={{ position: 'sticky', right: 0, zIndex: 5, background: 'var(--panel)', borderLeft: '1px solid var(--border)' }}>
                         <div className="flex gap-3 whitespace-nowrap">
                           {canEdit && (
