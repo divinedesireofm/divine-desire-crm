@@ -300,6 +300,13 @@ export default function IGPlans() {
   // Solo cuentas OPERATIVAS (estado ACTIVA y no dadas de baja); las planificaciones antiguas de otras cuentas se siguen viendo
   const esOperativa = (c) => !c.archivada && normalizaEstado(estadoDeCuenta(c)) === 'ACTIVA'   // mismo estado que la columna «Estado» de Cuentas de Instagram
   const cuentasOp = cuentas.filter(esOperativa)
+  // Cuenta suspendida (temporal o indefinidamente): se avisa en sus planificaciones
+  const estadoSusp = (id) => { const e = normalizaEstado(estadoDeCuenta(cuenta(id))); return e === 'SUSPENDIDA' || e === 'SUSPENDIDA INDEFINIDAMENTE' ? e : '' }
+  const AvisoSuspendida = ({ id }) => {
+    const e = estadoSusp(id)
+    if (!e) return null
+    return <div className="rounded-lg px-3 py-2 text-sm mb-3" style={{ background: 'rgba(220,38,38,0.12)', border: '1px solid #dc2626', color: '#f87171' }} role="alert" data-aviso-suspendida={id}>⛔ <strong>@{sinArroba(usuarioDe(id))}</strong> {e === 'SUSPENDIDA' ? 'fue suspendida' : 'fue suspendida indefinidamente'}. Esta planificación es de una cuenta que ahora mismo no se puede usar: revisa su estado antes de enviarla o seguir con ella.</div>
+  }
   const cuentasDelModelo = (filtroModelo === 'todas' ? cuentasOp : cuentasOp.filter((c) => (c.model_id || 'sin') === filtroModelo)).concat(filtro !== 'todas' && !cuentasOp.some((c) => c.id === filtro) && cuenta(filtro) ? [cuenta(filtro)] : [])
   // Cuentas operativas SIN planificación enviada desde hace más de 2 semanas (para avisar en las tarjetas de modelo)
   const DIAS_SIN_ENVIAR = 14
@@ -873,6 +880,7 @@ export default function IGPlans() {
         <div className="grid grid-cols-1 xl:grid-cols-[1.3fr_1fr] gap-6 mb-8 items-start">
           <div>
             <Panel className="p-5 mb-4" style={{ borderTop: `4px solid ${colorDeCuenta(ed.account_id)}` }} data-editor-color={colorDeCuenta(ed.account_id)}>
+              <AvisoSuspendida id={ed.account_id} />
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <p className="text-sm font-medium">{ed.id ? 'Editar planificación' : 'Nueva planificación'}</p>
                 <span className="text-xs flex items-center gap-1" style={{ color: 'var(--text-muted)' }} data-vista-editor>
@@ -1251,7 +1259,7 @@ export default function IGPlans() {
                       onClick={() => { if (window.getSelection && String(window.getSelection()).length) return; alternar(p.id) }}
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = abiertos.has(p.id) ? 'var(--panel-alt)' : '' }}>
-                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{!esAsistente && p.pais && <span className="ml-1.5" title={`Público: ${nombrePais(p.pais)}`} data-plan-bandera><Banderas valor={p.pais} /></span>}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{estadoSusp(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title="Esta cuenta fue suspendida" data-badge-suspendida>⛔ Suspendida</span>}{!esAsistente && p.pais && <span className="ml-1.5" title={`Público: ${nombrePais(p.pais)}`} data-plan-bandera><Banderas valor={p.pais} /></span>}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
                       {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>
@@ -1304,6 +1312,7 @@ export default function IGPlans() {
                     {abiertos.has(p.id) && (
                       <tr style={{ borderBottom: '1px solid var(--border)' }}>
                         <td colSpan={nCols} className="px-3 pb-4 pt-1" style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}>
+                          <AvisoSuspendida id={p.account_id} />
                           <PlanContenido plan={p} usuario={usuarioDe(p.account_id)} linkPlan={linkDe(p.id)} paraAsistente={esAsistente} />
                         </td>
                       </tr>
