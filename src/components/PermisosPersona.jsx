@@ -52,6 +52,11 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
     setMsg('')
     cambiarUno(ruta, v)
     if (v === 'rol') return
+    // Si se le da algo de dentro de un apartado, se le permite también el apartado (si no podría gestionarlo sin poder entrar)
+    if (v === 'permitir') {
+      const padre = SECTIONS.flatMap((sec) => sec.items).find((it) => (HIJOS[it.to] || []).some((h) => h.to === ruta))
+      if (padre && !puedeVerPersona(ctxFinal, padre.to, padre.roles)) cambiarUno(padre.to, 'permitir')
+    }
     const hermanos = HIJOS['/instagram'] || []
     const it = hermanos.find((x) => x.to === ruta)
     const otros = (v === 'permitir' ? it?.requiere : it?.dependen) || []

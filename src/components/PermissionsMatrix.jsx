@@ -45,6 +45,9 @@ export default function PermissionsMatrix() {
   function cambiar(rol, item, valor) {
     setMsg('')
     cambiarUno(rol, item, valor)
+    // Si se da cualquier permiso de dentro de un apartado, el apartado se abre solo (no tiene sentido poder gestionarlo sin poder entrar)
+    const padre = valor ? PADRE[item.to] : null
+    if (padre && !efectivo(rol, padre)) cambiarUno(rol, padre, true)
     const hermanos = HIJOS['/instagram'] || []
     const otros = (valor ? item.requiere : item.dependen) || []
     otros.forEach((to) => { const o = hermanos.find((x) => x.to === to); if (o && efectivo(rol, o) !== valor) cambiarUno(rol, o, valor) })
@@ -139,6 +142,9 @@ export default function PermissionsMatrix() {
     </div>
   )
 }
+
+// Apartado al que pertenece cada permiso interno (pestañas, datos y acciones)
+const PADRE = Object.fromEntries(SECTIONS.flatMap((sec) => sec.items).flatMap((it) => (HIJOS[it.to] || []).map((h) => [h.to, it])))
 
 // Cabecera de la tabla: se queda pegada arriba al bajar, con fondo opaco para que no se transparenten las filas
 const CABECERA_FIJA = { position: 'sticky', top: 0, zIndex: 20, background: 'var(--panel)', boxShadow: 'inset 0 -1px 0 var(--border)' }
