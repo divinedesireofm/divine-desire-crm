@@ -104,13 +104,14 @@ export default function PermissionsMatrix() {
       </Panel>
 
       <Panel>
-        <div className="overflow-x-auto">
+        {/* En pantallas anchas no se recorta en vertical (overflow-x: clip) para que la cabecera con los roles se quede fija al bajar; en móvil se desliza de lado */}
+        <div className="overflow-x-auto md:overflow-x-clip" data-tabla-permisos>
           <table className="w-full text-sm">
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-muted)' }}>Apartado</th>
+              <tr>
+                <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-muted)', ...CABECERA_FIJA }} data-cabecera-fija>Apartado</th>
                 {ROLES_EDITABLES.map((r) => (
-                  <th key={r.id} className="px-3 py-3 font-medium text-center" style={{ color: 'var(--text-muted)', minWidth: 90 }}>{r.label}</th>
+                  <th key={r.id} className="px-3 py-3 font-medium text-center" style={{ color: 'var(--text-muted)', minWidth: 90, ...CABECERA_FIJA }} data-cabecera-fija>{r.label}</th>
                 ))}
               </tr>
             </thead>
@@ -138,6 +139,9 @@ export default function PermissionsMatrix() {
     </div>
   )
 }
+
+// Cabecera de la tabla: se queda pegada arriba al bajar, con fondo opaco para que no se transparenten las filas
+const CABECERA_FIJA = { position: 'sticky', top: 0, zIndex: 20, background: 'var(--panel)', boxShadow: 'inset 0 -1px 0 var(--border)' }
 
 const ETIQUETA_TIPO = { pestana: 'Pestaña', dato: 'Dato', accion: 'Acción' }
 
