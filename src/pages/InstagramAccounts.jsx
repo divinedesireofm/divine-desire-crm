@@ -26,6 +26,7 @@ import { useVerificadasIG, esVerificadaIG } from '../lib/verificadasIG'
 import HistorialIG from '../components/HistorialIG'
 import ExportarCuentasIG from '../components/ExportarCuentasIG'
 import FotoIG from '../components/FotoIG'
+import ConNew from '../components/ConNew'
 import { moverFila, guardarOrden } from '../lib/ordenManual'
 import { compararAuto } from '../lib/ordenAutomatico'
 import { leerOrden, guardarOrden as recordarOrden } from '../lib/ordenGuardado'
@@ -60,6 +61,15 @@ const EMPTY_FORM = {
   restrictions: '',
 }
 
+// Cuenta NUEVA: lleva menos de un mes (desde la fecha de asignación/creación; si no hay, desde que se añadió al CRM)
+function esCuentaNueva(a) {
+  const f = a?.assigned_at || a?.created_at
+  if (!f) return false
+  const ini = new Date(String(f).length <= 10 ? `${f}T00:00:00` : f)
+  if (Number.isNaN(ini.getTime())) return false
+  const limite = new Date(ini); limite.setMonth(limite.getMonth() + 1)
+  return limite.getTime() > Date.now() && ini.getTime() <= Date.now() + 86400000
+}
 function diasTranscurridos(fecha) {
   if (!fecha) return '—'
   const dias = Math.floor((Date.now() - new Date(fecha).getTime()) / 86400000)
@@ -748,7 +758,7 @@ export default function InstagramAccounts() {
                         )}
                         <CeldaCopia completo titulo="Cuenta actual" texto={`@${a.username}`}>
                           <span className="inline-flex items-center gap-2.5 align-middle font-medium">
-                            <FotoIG url={a.foto_url} url2={fotos[a.id]} nombre={a.username} size={38} />
+                            <ConNew show={esCuentaNueva(a)}><FotoIG url={a.foto_url} url2={fotos[a.id]} nombre={a.username} size={38} /></ConNew>
                             <a href={urlInstagram(a.username)} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta de Instagram">@{a.username}</a>{(a.verificada || esVerificadaIG(verificadas, a.username)) && <InsigniaVerificada size={16} />}
                           </span>
                         </CeldaCopia>
