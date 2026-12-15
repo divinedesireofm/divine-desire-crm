@@ -118,16 +118,18 @@ function CeldaPublico({ lista }) {
 }
 
 export default function InstagramAccounts() {
-  const { hasAnyRole, puedeVer, puedeTab } = useAuth()
+  const { hasAnyRole, puedeVer, puedeTab, nivelIG } = useAuth()
   const verificadas = useVerificadasIG()
   const ver2fa = puedeVer(PERMISO_IG_2FA, ['admin', 'ig_manager', 'ig_assistant'])
   const canDelete = hasAnyRole(['admin', 'ig_manager'])
   // Acciones del apartado General: se ajustan desde Equipo → Permisos → Cuentas de Instagram
-  const canEdit = puedeVer(PERMISO_IG_EDITAR, ['admin', 'ig_manager', 'ig_assistant'])
-  const canBaja = puedeVer(PERMISO_IG_BAJA, ['admin', 'ig_manager'])
-  const canOrdenar = puedeVer(PERMISO_IG_ORDENAR, ['admin', 'ig_manager'])
+  // Si en Equipo → Permisos se ha marcado el nivel «gestión total» (o se ha quitado) del General, manda sobre las tres acciones; si no, valen las de siempre
+  const nivelGeneral = nivelIG('general')
+  const gestionGeneral = nivelGeneral.gestMarcada != null
+  const canEdit = gestionGeneral ? nivelGeneral.gestion : puedeVer(PERMISO_IG_EDITAR, ['admin', 'ig_manager', 'ig_assistant'])
+  const canBaja = gestionGeneral ? nivelGeneral.gestion : puedeVer(PERMISO_IG_BAJA, ['admin', 'ig_manager'])
+  const canOrdenar = gestionGeneral ? nivelGeneral.gestion : puedeVer(PERMISO_IG_ORDENAR, ['admin', 'ig_manager'])
   const verExportar = puedeVer(PERMISO_IG_EXPORTAR, ['admin', 'ig_manager', 'ig_assistant'])
-  const canEditSecciones = canDelete
   const [params, setParams] = useSearchParams()
   // Eliminadas, Stock mails, Cuentas propias y Stock Instagram llevan credenciales: solo admin y manager de Instagram
   const verSecciones = hasAnyRole(['admin', 'ig_manager'])
@@ -583,7 +585,7 @@ export default function InstagramAccounts() {
         </button>
       ))}
       <div className="ml-auto flex flex-wrap items-start gap-2">
-        {verExportar && <ExportarCuentasIG accounts={accounts} seguidores={seguidores} models={models} verPass={puedeVer(PERMISO_IG_CONTRASENAS, ['admin', 'ig_manager'])} ver2fa={ver2fa} incluirSecciones={seccionesVisibles} origenDe={origenDe} personas={creadores} />}
+        {verExportar && <ExportarCuentasIG accounts={accounts} seguidores={seguidores} models={models} verPass={Object.fromEntries(ORDEN_SECCIONES.map((id) => [id, nivelIG(id).pass]))} ver2fa={ver2fa} incluirSecciones={seccionesVisibles} origenDe={origenDe} personas={creadores} />}
         {puedeVer(PERMISO_IG_HISTORIAL, ['admin', 'ig_manager']) && <HistorialIG onRestaurado={() => { setVersionElim((v) => v + 1); load() }} />}
       </div>
     </div>
@@ -594,7 +596,7 @@ export default function InstagramAccounts() {
       <div>
         <PageHeader title="Cuentas de Instagram" subtitle={SECCIONES[tab].subtitulo} />
         {pestanas}
-        <TablaRegistros cfg={SECCIONES[tab]} canEdit={canEditSecciones} modelos={models.map((m) => m.stage_name).filter(Boolean)} personas={creadores} modelosLista={models} onGuardado={SECCIONES[tab].sincroniza ? (f) => sincronizarPropia(f, tab === 'modelos') : undefined} version={versionElim} onDarDeBaja={(f) => { setModalErr(null); setBajaFila({ f, esModelos: tab === 'modelos' }) }} onRehabilitar={(f) => { setModalErr(null); setRehabDe(f) }} />
+        <TablaRegistros cfg={SECCIONES[tab]} idSeccion={tab} canEdit={nivelIG(tab).gestion} modelos={models.map((m) => m.stage_name).filter(Boolean)} personas={creadores} modelosLista={models} onGuardado={SECCIONES[tab].sincroniza ? (f) => sincronizarPropia(f, tab === 'modelos') : undefined} version={versionElim} onDarDeBaja={(f) => { setModalErr(null); setBajaFila({ f, esModelos: tab === 'modelos' }) }} onRehabilitar={(f) => { setModalErr(null); setRehabDe(f) }} />
         {bajaFila && (
           <ModalMotivo titulo={`Dar de baja @${usuarioIG(bajaFila.f.usuario)}`} descripcion="La cuenta pasa al apartado «Eliminadas» con el motivo y la fecha, y se quita del cuadro General. No se borra nada: se puede rehabilitar desde Eliminadas."
             tipos={[{ v: 'ELIMINADA', n: 'Eliminada' }, { v: 'SUSPENDIDA INDEFINIDAMENTE', n: 'Suspendida indefinidamente' }, { v: 'PERDIDA', n: 'Perdida' }]} etiquetaTipo="¿Eliminada, suspendida indefinidamente o perdida?" etiquetaMotivo="Motivo" etiquetaFecha="Fecha" textoBoton="Pasar a Eliminadas"

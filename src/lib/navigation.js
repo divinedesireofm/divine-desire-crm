@@ -105,6 +105,12 @@ export const PERMISO_IG_2FA = 'permiso:ig_2fa'
 export const PERMISO_IG_HISTORIAL = 'permiso:ig_historial'
 export const PERMISO_QUITAR_AVISOS = 'permiso:quitar_avisos_turno'
 export const permisoSeccionIG = (id) => `permiso:ig_seccion_${id}`
+// Niveles de acceso por subapartado de Cuentas de Instagram (se guardan como permisos normales, sin tablas nuevas):
+//   ver = «solo ver, sin contraseñas» (la clave de siempre de la pestaña) · pass = «ver con contraseñas» · gest = «gestión total»
+export const permisoPassIG = (id) => `permiso:ig_pass:${id}`
+export const permisoGestIG = (id) => `permiso:ig_gest:${id}`
+export const SUBAPARTADOS_IG = [['general', 'General'], ['stock_mails', 'Stock mails'], ['propias', 'Cuentas propias'], ['modelos', 'Cuentas de modelos'], ['stock_ig', 'Stock Instagram'], ['eliminadas', 'Eliminadas']]
+export const claveVerIG = (id) => (id === 'general' ? permisoTab('/instagram', 'general') : permisoSeccionIG(id))
 // Quién puede borrar planificaciones (botón «Borrar» de cada una y «Limpiar antiguas»)
 export const PERMISO_PLANES_BORRAR = 'permiso:planes_borrar'
 // Acciones del apartado General de Cuentas de Instagram
@@ -185,17 +191,24 @@ export const PERMISO_PAGOS_IG_CONTROL = 'permiso:pagos_ig_control_total'
 export const HIJOS = (() => {
   const h = {}
   Object.keys(PESTANAS).forEach((ruta) => { h[ruta] = PESTANAS[ruta].map((t) => ({ to: permisoTab(ruta, t.id), label: t.label, tipo: 'pestana', roles: t.roles || [...rolesDe(ruta), 'modelo'], soloRoles: t.soloRoles })) })
-  // Cuentas de Instagram: las pestañas con credenciales ya tenían su permiso propio (se conserva la clave)
-  const ig = [['stock_mails', 'Stock mails'], ['propias', 'Cuentas propias'], ['modelos', 'Cuentas de modelos'], ['stock_ig', 'Stock Instagram'], ['eliminadas', 'Eliminadas']]
-    .map(([id, label]) => ({ to: permisoSeccionIG(id), label, tipo: 'pestana', roles: ['admin', 'ig_manager'] }))
+  // Cuentas de Instagram: cada subapartado tiene 3 niveles (solo ver · ver con contraseñas · gestión total); se marcan en cascada
   const tabsIG = h['/instagram'] || []
   const tIG = (id) => tabsIG.find((t) => t.to === permisoTab('/instagram', id))
-  h['/instagram'] = [tIG('general'), ...ig, tIG('metricas'), tIG('cero'), tIG('enlaces'),
-    { to: PERMISO_IG_EDITAR, label: 'General: editar cuentas y cambiar estado o responsable desde la tabla', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] },
+  const nivelesIG = SUBAPARTADOS_IG.flatMap(([id, label]) => {
+    const ver = claveVerIG(id), pass = permisoPassIG(id), gest = permisoGestIG(id)
+    const base = id === 'general' ? ['admin', 'ig_manager', 'ig_assistant'] : ['admin', 'ig_manager']
+    const filas = [{ to: ver, label: `${label}: solo ver (sin contraseñas)`, tipo: 'pestana', roles: id === 'general' ? (tIG('general')?.roles || [...rolesDe('/instagram'), 'modelo']) : ['admin', 'ig_manager'], dependen: id === 'general' ? [gest] : [pass, gest] }]
+    // El General no muestra contraseñas, así que ahí solo hay «solo ver» y «gestión total»
+    if (id !== 'general') filas.push({ to: pass, label: `${label}: ver con contraseñas`, tipo: 'dato', roles: ['admin', 'ig_manager'], alt: PERMISO_IG_CONTRASENAS, requiere: [ver], dependen: [gest] })
+    filas.push({ to: gest, label: id === 'general' ? `${label}: gestión total (editar, cambiar estado/responsable, dar de baja y reordenar)` : `${label}: gestión total (añadir, editar y eliminar; incluye ver contraseñas)`, tipo: 'accion', roles: base, alt: id === 'general' ? PERMISO_IG_EDITAR : undefined, requiere: id === 'general' ? [ver] : [ver, pass] })
+    return filas
+  })
+  h['/instagram'] = [...nivelesIG, tIG('metricas'), tIG('cero'), tIG('enlaces'),
+    { to: PERMISO_IG_EDITAR, label: 'General: editar cuentas y cambiar estado o responsable desde la tabla (solo cuenta si no has marcado «gestión total» del General)', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] },
     { to: PERMISO_IG_BAJA, label: 'General: dar de baja (pasar a Eliminadas)', tipo: 'accion', roles: ['admin', 'ig_manager'] },
     { to: PERMISO_IG_ORDENAR, label: 'General: reordenar las cuentas arrastrando', tipo: 'accion', roles: ['admin', 'ig_manager'] },
     { to: PERMISO_IG_EXPORTAR, label: 'Exportar las cuentas (todas las pestañas)', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] },
-    { to: PERMISO_IG_CONTRASENAS, label: 'Ver contraseñas', tipo: 'dato', roles: ['admin', 'ig_manager'] },
+    { to: PERMISO_IG_CONTRASENAS, label: 'Ver contraseñas (ajuste general: vale en los subapartados donde no hayas marcado nada)', tipo: 'dato', roles: ['admin', 'ig_manager'] },
     { to: PERMISO_IG_2FA, label: 'Ver 2FA (código y QR)', tipo: 'dato', roles: ['admin', 'ig_manager', 'ig_assistant'] },
     { to: PERMISO_IG_HISTORIAL, label: 'Ver el historial y restaurar cambios', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] }]
   h['/modelos'] = DATOS_MODELOS.map((d) => ({ to: permisoModelos(d.k), label: `Ver «${d.label}»`, tipo: 'dato', roles: d.roles }))

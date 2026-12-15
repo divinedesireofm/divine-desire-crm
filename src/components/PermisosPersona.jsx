@@ -40,12 +40,24 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
   const nBorrador = Object.keys(borrador).filter((r) => borrador[r] !== valorGuardado(r)).length
   const nPropios = Object.keys(mapaFinal).length
 
-  function cambiar(ruta, v) {
-    setMsg('')
+  function cambiarUno(ruta, v) {
     setBorrador((b) => {
       const n = { ...b }
       if (v === valorGuardado(ruta)) delete n[ruta]; else n[ruta] = v
       return n
+    })
+  }
+  // Niveles de Cuentas de Instagram: «Permitir» gestión total abre también «ver con contraseñas» y «solo ver»; «Denegar» solo ver cierra los de arriba
+  function cambiar(ruta, v) {
+    setMsg('')
+    cambiarUno(ruta, v)
+    if (v === 'rol') return
+    const hermanos = HIJOS['/instagram'] || []
+    const it = hermanos.find((x) => x.to === ruta)
+    const otros = (v === 'permitir' ? it?.requiere : it?.dependen) || []
+    otros.forEach((to) => {
+      const o = hermanos.find((x) => x.to === to)
+      if (o && puedeHijoPersona(ctxFinal, '/instagram', o) !== (v === 'permitir')) cambiarUno(to, v)
     })
   }
 

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { puedeVerPersona, puedeTabPersona } from '../lib/permisosPersona'
+import { puedeVerPersona, puedeTabPersona, nivelIGPersona } from '../lib/permisosPersona'
 
 const AuthContext = createContext(null)
 
@@ -147,6 +147,11 @@ export function AuthProvider({ children }) {
     return puedeTabPersona({ roles, perms, userPerms }, ruta, id)
   }
 
+  // Nivel de acceso a un subapartado de Cuentas de Instagram: { ver, pass, gestion, gestMarcada }
+  function nivelIG(id) {
+    return nivelIGPersona({ roles, perms, userPerms }, id)
+  }
+
   const value = {
     session,
     profile,
@@ -156,6 +161,7 @@ export function AuthProvider({ children }) {
     hasAnyRole,
     puedeVer,
     puedeTab,
+    nivelIG,
     perms,
     userPerms,
     refreshPermissions: loadPerms,

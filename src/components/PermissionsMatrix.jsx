@@ -15,34 +15,46 @@ export default function PermissionsMatrix() {
   const alternar = (ruta) => setAbiertos((a) => ({ ...a, [ruta]: !a[ruta] }))
   const conHijos = Object.keys(HIJOS).filter((r) => HIJOS[r].length)
 
+  // Valor por defecto de un permiso para un rol: el de siempre, o el de la clave antigua (`alt`) si el admin ya la había tocado
+  const defecto = (rol, item) => {
+    if (item.alt && (rol + '|' + item.alt) in perms) return perms[rol + '|' + item.alt]
+    return item.roles.includes(rol)
+  }
   const efectivo = (rol, item) => {
     const k = rol + '|' + item.to
     if (k in borrador) return borrador[k].valor
-    return k in perms ? perms[k] : item.roles.includes(rol)
+    return k in perms ? perms[k] : defecto(rol, item)
   }
   const personalizado = (rol, item) => {
     const k = rol + '|' + item.to
-    if (k in borrador) return borrador[k].valor !== item.roles.includes(rol)
-    return k in perms && perms[k] !== item.roles.includes(rol)
+    if (k in borrador) return borrador[k].valor !== defecto(rol, item)
+    return k in perms && perms[k] !== defecto(rol, item)
   }
 
   // Marca el cambio en el borrador; si vuelve a coincidir con lo ya guardado, se quita del borrador
-  function cambiar(rol, item, valor) {
-    setMsg('')
+  function cambiarUno(rol, item, valor) {
     const k = rol + '|' + item.to
-    const guardado = k in perms ? perms[k] : item.roles.includes(rol)
+    const guardado = k in perms ? perms[k] : defecto(rol, item)
     setBorrador((b) => {
       const n = { ...b }
       if (valor === guardado) delete n[k]; else n[k] = { rol, item, valor }
       return n
     })
   }
+  // Niveles de Cuentas de Instagram: al marcar «gestión total» se marcan también «ver con contraseñas» y «solo ver»; al quitar «solo ver» se quitan los de arriba
+  function cambiar(rol, item, valor) {
+    setMsg('')
+    cambiarUno(rol, item, valor)
+    const hermanos = HIJOS['/instagram'] || []
+    const otros = (valor ? item.requiere : item.dependen) || []
+    otros.forEach((to) => { const o = hermanos.find((x) => x.to === to); if (o && efectivo(rol, o) !== valor) cambiarUno(rol, o, valor) })
+  }
 
   async function guardar() {
     setBusy(true); setMsg('')
     const cambios = Object.values(borrador)
-    const subir = cambios.filter((c) => c.valor !== c.item.roles.includes(c.rol)).map((c) => ({ role: c.rol, ruta: c.item.to, permitido: c.valor }))
-    const borrar = cambios.filter((c) => c.valor === c.item.roles.includes(c.rol)) // vuelven al valor por defecto: se borra la excepción
+    const subir = cambios.filter((c) => c.valor !== defecto(c.rol, c.item)).map((c) => ({ role: c.rol, ruta: c.item.to, permitido: c.valor }))
+    const borrar = cambios.filter((c) => c.valor === defecto(c.rol, c.item)) // vuelven al valor por defecto: se borra la excepción
     let error = null
     if (subir.length) ({ error } = await supabase.from('role_permissions').upsert(subir, { onConflict: 'role,ruta' }))
     for (const c of borrar) {

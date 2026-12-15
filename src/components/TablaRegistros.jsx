@@ -169,10 +169,10 @@ function CeldaSecreto({ valor }) {
   )
 }
 
-export default function TablaRegistros({ cfg, canEdit = true, modelos = [], modelosLista = [], personas = [], onRehabilitar, onDarDeBaja, onGuardado, version = 0 }) {
-  const { puedeVer } = useAuth()
+export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos = [], modelosLista = [], personas = [], onRehabilitar, onDarDeBaja, onGuardado, version = 0 }) {
+  const { puedeVer, nivelIG } = useAuth()
   const verificadas = useVerificadasIG()
-  const verPass = puedeVer(PERMISO_IG_CONTRASENAS, ['admin', 'ig_manager'])   // permiso adicional «Ver contraseñas»
+  const verPass = idSeccion ? nivelIG(idSeccion).pass : puedeVer(PERMISO_IG_CONTRASENAS, ['admin', 'ig_manager'])   // nivel «ver con contraseñas» de este subapartado (Equipo → Permisos)
   const ver2fa = puedeVer(PERMISO_IG_2FA, ['admin', 'ig_manager', 'ig_assistant'])   // permiso adicional «Ver 2FA»
   const es2faBloq = (c) => c.k === 'dos_fa' && !ver2fa
   const [filas, setFilas] = useState([])

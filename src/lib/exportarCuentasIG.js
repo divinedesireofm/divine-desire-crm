@@ -46,7 +46,7 @@ export async function reunirHojas({ accounts = [], seguidores = {}, models = [],
         filas: (data || []).map((f) => cols.map((c) => {
           const v = f[c.k]
           if (v === null || v === undefined || v === '') return { t: '' }
-          if (c.tipo === 'secreto') return { t: verPass ? String(v) : SIN_PERMISO }
+          if (c.tipo === 'secreto') return { t: (typeof verPass === 'object' ? verPass[id] : verPass) ? String(v) : SIN_PERMISO }
           if (c.k === 'dos_fa') return { t: ver2fa ? String(v) : SIN_PERMISO }
           if (c.tipo === 'modeloSel') return { t: nombreModelo(v) }
           if (c.tipo === 'persona') return { t: conEtiqueta(v, extras) }
