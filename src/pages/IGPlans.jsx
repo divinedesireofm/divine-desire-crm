@@ -19,6 +19,7 @@ import { ModelAvatar } from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import PeticionesPlanes from '../components/PeticionesPlanes'
 import FotoIG from '../components/FotoIG'
+import ConNew from '../components/ConNew'
 import SelectorPaises from '../components/SelectorPaises'
 import { Banderas } from '../components/Banderas'
 import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
@@ -326,6 +327,8 @@ export default function IGPlans() {
   }, [cuentas, planes, esAsistente]) // eslint-disable-line
   // Caja roja: cuentas que NUNCA han recibido planificación (aunque sean nuevas) + las que llevan más de 2 semanas sin recibirla
   const atrasadas = useMemo(() => infoCuentas.filter((x) => x.nunca || (x.dias != null && x.dias > DIAS_SIN_ENVIAR)).sort((a, b) => (a.nunca - b.nunca) || (b.dias ?? 0) - (a.dias ?? 0)), [infoCuentas])
+  // Cuentas NUEVAS: operativas, de menos de 2 semanas y sin ninguna planificación enviada → etiqueta NEW en su foto
+  const nuevasIds = useMemo(() => new Set(infoCuentas.filter((x) => x.nunca && x.dias != null && x.dias <= DIAS_SIN_ENVIAR).map((x) => x.c.id)), [infoCuentas])
   const atrasoPorModelo = useMemo(() => { const m = {}; atrasadas.forEach((x) => { (m[x.mid] ||= []).push(x) }); return m }, [atrasadas])
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
@@ -784,7 +787,7 @@ export default function IGPlans() {
       />
 
       {!ed && panelPet && !esAsistente && (
-        <PeticionesPlanes cuentas={cuentas} planes={planes} peticiones={peticiones} publico={publico} fotos={fotosIG} onCambioCuentas={() => cargar(true)} tablasOk={tablasPetOk} puedeEditar={puedeGestionarPet}
+        <PeticionesPlanes nuevas={nuevasIds} cuentas={cuentas} planes={planes} peticiones={peticiones} publico={publico} fotos={fotosIG} onCambioCuentas={() => cargar(true)} tablasOk={tablasPetOk} puedeEditar={puedeGestionarPet}
           nombreDe={nombreDe} sinArroba={sinArroba} onCrearPlan={crearDesdePeticion} onAbrirPlan={(pl) => { setPanelPet(false); abrir(pl) }} onCambio={cargarPeticiones} onCerrar={() => setPanelPet(false)} />
       )}
 
@@ -1184,7 +1187,7 @@ export default function IGPlans() {
               <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
                 {lista.map((x) => (
                   <div key={x.c.id} className="flex items-center gap-3 rounded-lg p-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-atraso-fila={x.c.username}>
-                    <span className="shrink-0" data-atraso-foto><FotoIG url={x.c.foto_url} url2={fotosIG[x.c.id]} nombre={x.c.username || '?'} size={40} /></span>
+                    <span className="shrink-0" data-atraso-foto><ConNew show={nuevasIds.has(x.c.id)}><FotoIG url={x.c.foto_url} url2={fotosIG[x.c.id]} nombre={x.c.username || '?'} size={40} /></ConNew></span>
                     <span className="min-w-0 text-sm leading-tight">
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>

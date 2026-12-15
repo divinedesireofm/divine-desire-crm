@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
 import FotoIG from './FotoIG'
 import SelectorPaises from './SelectorPaises'
+import ConNew from './ConNew'
 import { Banderas } from './Banderas'
 import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico, aListaPublico } from '../lib/paisesPublico'
@@ -13,7 +14,7 @@ const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString('es-ES', { day: '2-
 
 // Panel «Peticiones de planificación»: lo que el admin / manager de IG pide a la planificadora (qué cuentas necesitan planificación, cuántos
 // reels de cada tipo, a qué público va y una nota). La planificadora la ve como pendiente y crea la planificación desde la propia petición.
-export default function PeticionesPlanes({ cuentas, planes, peticiones, publico, fotos = {}, tablasOk, puedeEditar, nombreDe, sinArroba, onCrearPlan, onAbrirPlan, onCambio, onCambioCuentas, onCerrar }) {
+export default function PeticionesPlanes({ nuevas = new Set(), cuentas, planes, peticiones, publico, fotos = {}, tablasOk, puedeEditar, nombreDe, sinArroba, onCrearPlan, onAbrirPlan, onCambio, onCambioCuentas, onCerrar }) {
   const [form, setForm] = useState(null)
   const [msg, setMsg] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -29,7 +30,7 @@ export default function PeticionesPlanes({ cuentas, planes, peticiones, publico,
     m.forEach((l) => l.sort((a, b) => sinArroba(a.username).toLowerCase().localeCompare(sinArroba(b.username).toLowerCase())))
     return [...m.entries()].sort((a, b) => (a[0] === 'Sin modelo') - (b[0] === 'Sin modelo') || a[0].localeCompare(b[0]))
   })()
-  const Foto = ({ id, size = 44 }) => <FotoIG url={cuenta(id)?.foto_url} url2={fotos[id]} nombre={cuenta(id)?.username || '?'} size={size} />
+  const Foto = ({ id, size = 44 }) => <ConNew show={nuevas.has(id)}><FotoIG url={cuenta(id)?.foto_url} url2={fotos[id]} nombre={cuenta(id)?.username || '?'} size={size} /></ConNew>
   const planDe = (pet) => planes.find((p) => p.id === pet.plan_id)
   const pendientes = useMemo(() => peticiones.filter((p) => !p.plan_id), [peticiones])
   const enCurso = useMemo(() => peticiones.filter((p) => p.plan_id), [peticiones])
