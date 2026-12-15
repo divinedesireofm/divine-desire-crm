@@ -35,9 +35,9 @@ import { etiquetaModelo } from '../lib/modelPhotos'
 
 // Columnas: k = clave de orden, n = cabecera. Todo se ve completo salvo 2FA, Observaciones y Restricciones, que se abrevian (con «ver más») si son largas: `w` es su ancho máximo.
 const COLS = [
-  { k: 'cuenta', n: 'Cuenta actual' }, { k: 'modelo', n: 'Modelo' }, { k: 'estado', n: 'Estado' },
-  { k: 'responsable', n: 'Responsable' }, { k: 'seguidores', n: 'Seguidores' }, { k: 'original', n: 'IG original' },
-  { k: 'correo', n: 'Correo' }, { k: 'dosfa', n: '2FA', w: 200 }, { k: 'publico', n: 'Público' },
+  { k: 'cuenta', n: 'Cuenta actual' }, { k: 'seguidores', n: 'Seguidores' }, { k: 'modelo', n: 'Modelo' }, { k: 'estado', n: 'Estado' },
+  { k: 'responsable', n: 'Responsable' }, { k: 'publico', n: 'Público' }, { k: 'original', n: 'IG original' },
+  { k: 'correo', n: 'Correo' }, { k: 'dosfa', n: '2FA', w: 200 },
   { k: 'asignacion', n: 'Asignación' }, { k: 'dias', n: 'Días' }, { k: 'obs', n: 'Observaciones', w: 260 },
   { k: 'restr', n: 'Restricciones', w: 260 }, { k: 'acc', n: '' },
 ]
@@ -810,6 +810,7 @@ export default function InstagramAccounts() {
                         </CeldaCopia>
                         </div>
                       </td>
+                      <td className="px-4 align-middle tabular-nums" style={fila}><CeldaCopia completo titulo="Seguidores" texto={seguidores[a.id] != null ? Number(seguidores[a.id]).toLocaleString('es-ES') : ''} /></td>
                       <td className="px-4 align-middle" style={fila}>{canEdit ? (
                         <select data-modelo-inline value={a.model_id || ''} onChange={(e) => cambiarModelo(a, e.target.value)} title="Pulsa para cambiar la modelo" className="text-sm rounded-md px-2 py-1 outline-none cursor-pointer" style={{ background: 'var(--panel-alt)', color: a.model_id ? 'var(--text)' : 'var(--text-muted)', border: '1px solid var(--border)', maxWidth: 170 }}>
                           <option value="" style={{ color: 'var(--text)', background: 'var(--panel)' }}>Sin modelo</option>
@@ -825,15 +826,14 @@ export default function InstagramAccounts() {
                           {assistants.map((x) => <option key={x.id} value={x.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{x.full_name}</option>)}
                         </select>
                       ) : <CeldaCopia completo titulo="Responsable" texto={a.profiles?.full_name} />}</td>
-                      <td className="px-4 align-middle tabular-nums" style={fila}><CeldaCopia completo titulo="Seguidores" texto={seguidores[a.id] != null ? Number(seguidores[a.id]).toLocaleString('es-ES') : ''} /></td>
+                      <td className="px-4 align-middle" style={fila}><CeldaPublico lista={a.target_audience} /></td>
                       <td className="px-4 align-middle" style={fila}>
                         {esTextoFijo(a)
                           ? <span data-origen={origenes[a.id].tipo} className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap" style={{ background: origenes[a.id].tipo === 'propia' ? 'color-mix(in srgb, var(--success) 16%, transparent)' : 'color-mix(in srgb, var(--gold) 16%, transparent)', color: origenes[a.id].tipo === 'propia' ? 'var(--success)' : 'var(--gold)' }} title={origenes[a.id].tipo === 'propia' ? 'Cuenta creada por nosotros desde cero' : 'Cuenta que trae la modelo'}>{origenes[a.id].origen}</span>
                           : <CeldaCopia completo titulo="IG original" texto={origenDe(a)}>{origenDe(a) && /^[\w.@]+$/.test(origenDe(a)) ? <a href={urlInstagram(origenDe(a))} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir el Instagram original">{origenDe(a)}</a> : null}</CeldaCopia>}
                       </td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Correo" texto={a.email} muted /></td>
-                      <td className="px-4 align-middle" style={corta(COLS[7])}>{!ver2fa ? <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }} data-candado title="El admin no te ha dado permiso para ver el 2FA">🔒 No tienes permiso</span> : <div className="flex items-center gap-2" style={{ minWidth: 0 }}><div style={{ minWidth: 0, flex: '1 1 auto' }}><CeldaCopia titulo="2FA" texto={a.two_fa_code} muted><span className="font-mono tracking-wide">{a.two_fa_code}</span></CeldaCopia></div><QrCelda usuario={a.username} canEdit={canEdit} /></div>}</td>
-                      <td className="px-4 align-middle" style={fila}><CeldaPublico lista={a.target_audience} /></td>
+                      <td className="px-4 align-middle" style={corta(COLS[8])}>{!ver2fa ? <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }} data-candado title="El admin no te ha dado permiso para ver el 2FA">🔒 No tienes permiso</span> : <div className="flex items-center gap-2" style={{ minWidth: 0 }}><div style={{ minWidth: 0, flex: '1 1 auto' }}><CeldaCopia titulo="2FA" texto={a.two_fa_code} muted><span className="font-mono tracking-wide">{a.two_fa_code}</span></CeldaCopia></div><QrCelda usuario={a.username} canEdit={canEdit} /></div>}</td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Asignación" texto={a.assigned_at} /></td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Días" texto={a.assigned_at ? String(diasTranscurridos(a.assigned_at)) : ''} /></td>
                       <td className="px-4 align-middle" style={corta(COLS[11])}><TextoEditable titulo="Observaciones" valor={a.observations} canEdit={canEdit} onGuardar={(t) => guardarTexto(a, 'observations', t)} /></td>
