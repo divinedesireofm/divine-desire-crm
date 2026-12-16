@@ -14,6 +14,10 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 
 function isoDate(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 function fechaHoyISO() { return isoDate(new Date()) }
+const lunesDe = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x }
+const sumaDias = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x }
+// Semana que enseña el contador al abrir un mes: la de hoy si hoy está en ese mes; si no, la primera
+function semanaInicial(hoy, primeroDeMes) { return lunesDe(hoy.getFullYear() === primeroDeMes.getFullYear() && hoy.getMonth() === primeroDeMes.getMonth() ? hoy : primeroDeMes) }
 
 export default function Massives() {
   const [tabSel, setTab] = useState('cal')
@@ -63,6 +67,7 @@ function MasivosCal() {
   const { profile, hasAnyRole } = useAuth()
   const esMgr = hasAnyRole(['admin', 'manager', 'masivos'])
   const [ref, setRef] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  const [semIni, setSemIni] = useState(() => semanaInicial(new Date(), new Date(new Date().getFullYear(), new Date().getMonth(), 1)))   // lunes de la semana del contador
   const [rows, setRows] = useState([])
   const [modelos, setModelos] = useState([])
   const [chatters, setChatters] = useState([])
@@ -77,7 +82,8 @@ function MasivosCal() {
   const first = new Date(y, mo, 1), last = new Date(y, mo + 1, 0)
 
   async function load() {
-    const desde = isoDate(first), hasta = isoDate(last)
+    // Se cargan semanas completas (lunes a domingo) para que el contador semanal cuente bien una semana a caballo entre dos meses
+    const desde = isoDate(lunesDe(first)), hasta = isoDate(sumaDias(lunesDe(last), 6))
     const [r, { data: m }, u, ex, { data: f }] = await Promise.all([
       supabase.from('massive_calendar').select('*').gte('fecha', desde).lte('fecha', hasta),
       supabase.from('models').select('id, stage_name').eq('status', 'activa').order('stage_name'),
@@ -117,7 +123,30 @@ function MasivosCal() {
     return g
   }, [rows])
 
-  const formatosEnMes = useMemo(() => Array.from(new Set(rows.map((r) => r.formato || 'Masivo'))), [rows])
+  const formatosEnMes = useMemo(() => Array.from(new Set(rows.filter((r) => r.fecha >= isoDate(first) && r.fecha <= isoDate(last)).map((r) => r.formato || 'Masivo'))), [rows, y, mo])
+  // Contador semanal: cuántos masivos hay de cada tipo (formato) en la semana elegida, por día y en total
+  const diasSemana = useMemo(() => Array.from({ length: 7 }, (_, i) => sumaDias(semIni, i)), [semIni])
+  const contador = useMemo(() => {
+    const isos = diasSemana.map(isoDate)
+    const porTipo = new Map()
+    for (const r of rows) {
+      const k = isos.indexOf(r.fecha)
+      if (k < 0) continue
+      const t = r.formato || 'Masivo'
+      if (!porTipo.has(t)) porTipo.set(t, { tipo: t, dias: [0, 0, 0, 0, 0, 0, 0], total: 0 })
+      const e = porTipo.get(t); e.dias[k]++; e.total++
+    }
+    const filas = Array.from(porTipo.values()).sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo))
+    return { filas, total: filas.reduce((a, f) => a + f.total, 0), porDia: isos.map((_, k) => filas.reduce((a, f) => a + f.dias[k], 0)) }
+  }, [rows, diasSemana])
+  const semIsos = useMemo(() => new Set(diasSemana.map(isoDate)), [diasSemana])
+  const irMes = (nuevoRef) => { setRef(nuevoRef); setSemIni(semanaInicial(new Date(), nuevoRef)) }
+  const moverSemana = (delta) => {
+    const n = sumaDias(semIni, 7 * delta)
+    setSemIni(n)
+    if (n < lunesDe(first) || n > lunesDe(last)) setRef(new Date(n.getFullYear(), n.getMonth(), 1))   // la semana cae en otro mes: se enseña ese mes
+  }
+  const etiquetaSemana = () => { const f = (d) => `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3).toLowerCase()}`; return `${f(diasSemana[0])} – ${f(diasSemana[6])}` }
   const startPad = (first.getDay() + 6) % 7
   const cells = []
   for (let i = 0; i < startPad; i++) cells.push(null)
@@ -130,9 +159,9 @@ function MasivosCal() {
       <Panel className="p-4 mb-4">
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div className="flex items-center gap-2">
-            <button onClick={() => setRef(new Date(y, mo - 1, 1))} className="px-2 py-1 rounded" style={{ border: '1px solid var(--border)' }}>‹</button>
+            <button onClick={() => irMes(new Date(y, mo - 1, 1))} className="px-2 py-1 rounded" style={{ border: '1px solid var(--border)' }}>‹</button>
             <strong className="min-w-[150px] text-center">{MESES[mo]} {y}</strong>
-            <button onClick={() => setRef(new Date(y, mo + 1, 1))} className="px-2 py-1 rounded" style={{ border: '1px solid var(--border)' }}>›</button>
+            <button onClick={() => irMes(new Date(y, mo + 1, 1))} className="px-2 py-1 rounded" style={{ border: '1px solid var(--border)' }}>›</button>
           </div>
           {esMgr && <Button onClick={() => nuevo(hoy)}>+ Asignar masivo</Button>}
         </div>
@@ -142,6 +171,46 @@ function MasivosCal() {
           {formatosEnMes.map((f) => <span key={f} className="inline-flex items-center gap-1"><span style={{ width: 10, height: 10, borderRadius: 2, background: colorFormato(f), display: 'inline-block' }} />{f}</span>)}
         </div>
         {errCarga && <p className="text-sm mb-3" style={{ color: 'var(--danger)' }}>{errCarga}</p>}
+        <div className="rounded-md p-3 mb-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-contador-semanal>
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
+            <p className="text-sm font-medium">📊 Masivos de la semana por tipo</p>
+            <div className="flex items-center gap-2">
+              <button onClick={() => moverSemana(-1)} className="px-2 py-0.5 rounded" style={{ border: '1px solid var(--border)' }} aria-label="Semana anterior" data-semana-ant>‹</button>
+              <strong className="min-w-[130px] text-center text-sm" data-semana-label>{etiquetaSemana()}</strong>
+              <button onClick={() => moverSemana(1)} className="px-2 py-0.5 rounded" style={{ border: '1px solid var(--border)' }} aria-label="Semana siguiente" data-semana-sig>›</button>
+              {!semIsos.has(hoy) && <button onClick={() => { const d = new Date(); setSemIni(lunesDe(d)); if (d.getFullYear() !== y || d.getMonth() !== mo) setRef(new Date(d.getFullYear(), d.getMonth(), 1)) }} className="text-xs underline" style={{ color: 'var(--accent)' }}>Ir a esta semana</button>}
+            </div>
+          </div>
+          {contador.filas.length === 0 ? (
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }} data-contador-vacio>No hay masivos programados esta semana.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="w-full text-sm" style={{ minWidth: 520 }}>
+                <thead>
+                  <tr style={{ color: 'var(--text-muted)' }} className="text-xs">
+                    <th className="text-left py-1 pr-3 font-medium">Tipo de masivo</th>
+                    {diasSemana.map((d, k) => <th key={k} className="px-2 py-1 font-medium text-center" style={semIsos.has(hoy) && isoDate(d) === hoy ? { color: 'var(--accent)' } : undefined}>{DIAS[k].slice(0, 3)} {d.getDate()}</th>)}
+                    <th className="px-2 py-1 font-medium text-center">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contador.filas.map((f) => (
+                    <tr key={f.tipo} style={{ borderTop: '1px solid var(--border)' }} data-cont-tipo={f.tipo}>
+                      <td className="py-1.5 pr-3"><span className="inline-flex items-center gap-2"><span style={{ width: 10, height: 10, borderRadius: 2, background: colorFormato(f.tipo), display: 'inline-block' }} />{f.tipo}</span></td>
+                      {f.dias.map((n, k) => <td key={k} className="px-2 py-1.5 text-center" style={{ color: n ? 'var(--text)' : 'var(--text-muted)', opacity: n ? 1 : 0.5 }}>{n || '·'}</td>)}
+                      <td className="px-2 py-1.5 text-center font-semibold" data-cont-total-tipo>{f.total}</td>
+                    </tr>
+                  ))}
+                  <tr style={{ borderTop: '2px solid var(--border)' }} className="font-semibold">
+                    <td className="py-1.5 pr-3">Total de la semana</td>
+                    {contador.porDia.map((n, k) => <td key={k} className="px-2 py-1.5 text-center">{n || '·'}</td>)}
+                    <td className="px-2 py-1.5 text-center" data-cont-total>{contador.total}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
         <div style={{ overflowX: 'auto' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(140px, 1fr))', gap: 4, minWidth: 7 * 140 }}>
             {DIAS.map((d) => <div key={d} className="text-xs text-center py-1" style={{ color: 'var(--text-muted)' }}>{d.slice(0, 3)}</div>)}
@@ -150,7 +219,7 @@ function MasivosCal() {
               const iso = isoDate(new Date(y, mo, d))
               const evs = byDay[iso] || []
               return (
-                <div key={iso} className="rounded-md p-1.5 flex flex-col" style={{ height: 204, background: iso === hoy ? 'var(--accent-soft)' : 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+                <div key={iso} className="rounded-md p-1.5 flex flex-col" style={{ height: 204, background: iso === hoy ? 'var(--accent-soft)' : 'var(--panel-alt)', border: semIsos.has(iso) ? '1px solid var(--accent)' : '1px solid var(--border)' }}>
                   <div className="flex justify-between text-xs mb-1" style={{ height: 18 }}>
                     <span>{d}</span>
                     {esMgr && <span onClick={() => nuevo(iso)} className="cursor-pointer leading-none select-none hover:opacity-80" style={{ color: 'var(--text-muted)', fontSize: 18, fontWeight: 300, padding: '0 4px' }} title="Añadir masivo">+</span>}
