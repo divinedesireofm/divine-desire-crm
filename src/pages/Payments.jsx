@@ -198,6 +198,7 @@ function PagosAdmin({ area = 'chatting' }) {
   const [editId, setEditId] = useState(null)
   const [cform, setCform] = useState(null)     // formulario de cuenta
   const [msg, setMsg] = useState('')
+  const [edModal, setEdModal] = useState(null) // ventana para editar un pago solo de manager o solo de tareas: { tipo:'mgr', mgId, orig } | { tipo:'tar', ids }
   const [notaAbierta, setNotaAbierta] = useState(null) // notas completas de un pago (modal «Ver más»)
   const [verComoChatter, setVerComoChatter] = useState(null) // pago cuya vista de chatter se previsualiza
   const [tareasPrev, setTareasPrev] = useState(null) // mismos datos de tareas que lee el chatter
@@ -1099,8 +1100,8 @@ function PagosAdmin({ area = 'chatting' }) {
                             : <button onClick={() => marcarTareasPagadas(fila)} title="Marcar como pagado" data-marcar-tareas-pagadas className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Pendiente ✓</button>}
                           <span className="block text-[11px] mt-0.5" style={lbl}>Solo tareas</span>
                         </td>
-                        <td className="px-3 py-2.5 text-xs" style={lbl}>Se gestiona en «Pago por tareas»</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => abrirVistaChatter(null, null, fila)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>
+                        <td className="px-3 py-2.5 text-xs" style={lbl}>—</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => setEdModal({ tipo: 'tar', ids: fila.lista.map((t) => t.id) })} data-editar-solo-tareas className="hover:underline mr-3" style={{ color: 'var(--accent)' }}>Editar</button><button onClick={() => abrirVistaChatter(null, null, fila)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>
                       </tr>
                     )
                   }
@@ -1115,8 +1116,8 @@ function PagosAdmin({ area = 'chatting' }) {
                         <td className="px-3 py-2.5" style={lbl}>—</td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap">{money(f.total)}</td>
                         <td className="px-3 py-2.5 text-xs" style={lbl}>Solo manager</td>
-                        <td className="px-3 py-2.5 text-xs" style={lbl}>Se gestiona en «Pago de managers»</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => abrirVistaChatter(null, f)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>
+                        <td className="px-3 py-2.5 text-xs" style={lbl}>—</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => setEdModal({ tipo: 'mgr', mgId: f.mg.id, orig: f.orig })} data-editar-solo-manager className="hover:underline mr-3" style={{ color: 'var(--accent)' }}>Editar</button><button onClick={() => abrirVistaChatter(null, f)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>
                       </tr>
                     )
                   }
@@ -1270,6 +1271,8 @@ function PagosAdmin({ area = 'chatting' }) {
           </div>
         )
       })()}
+      {edModal?.tipo === 'mgr' && <ManagerPayments roles={rolesManager} area={area} onCambio={refrescarMgr} modal={edModal} onCerrar={() => { setEdModal(null); cargar() }} />}
+      {edModal?.tipo === 'tar' && <TareasPagos area={area} onCambio={cargar} modal={edModal} onCerrar={() => { setEdModal(null); cargar() }} />}
       {notaAbierta && (
         <div onClick={() => setNotaAbierta(null)} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }} data-notas-modal>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-xl p-5" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>

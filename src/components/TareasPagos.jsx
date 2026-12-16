@@ -20,7 +20,8 @@ const fmtC = (s) => s.slice(8, 10) + '/' + s.slice(5, 7)
 const textoRangos = (r) => (r.length ? r.map(([a, b]) => (a === b ? fmtC(a) : `${fmtC(a)} → ${fmtC(b)}`)).join(' · ') : 'ningún día')
 const cuando = (t) => t.tipo === 'puntual' ? `Una vez · ${fmtF(t.fecha_pago)}` : t.tipo === 'mensual' ? `Mensual · día ${t.dia_pago}` : t.tipo === 'quincenal' ? `Quincenal · días ${diasPagoDe(t).join(' y ')}` : `Días ${diasPagoDe(t).join(', ')} de cada mes`
 
-export default function TareasPagos({ onCambio, area = 'chatting' }) {
+export default function TareasPagos({ onCambio, area = 'chatting', modal = null, onCerrar }) {
+  const modalIds = modal?.ids || null // modo ventana: solo los cobros indicados (se abre desde la tabla de Pagos)
   const [tasks, setTasks] = useState([])
   const [items, setItems] = useState([])
   const [personas, setPersonas] = useState([])
@@ -214,16 +215,18 @@ export default function TareasPagos({ onCambio, area = 'chatting' }) {
     cambio()
   }
 
-  const visibles = useMemo(() => items.filter((i) => (fResp === 'todos' || i.responsable_id === fResp) && (filtro === 'todos' || (filtro === 'pendientes' ? estadoItem(i) === 'pendiente' : estadoItem(i) !== 'pendiente'))).sort((a, b) => a.fecha_pago.localeCompare(b.fecha_pago)), [items, filtro, fResp]) // eslint-disable-line
+  const visiblesNorm = useMemo(() => items.filter((i) => (fResp === 'todos' || i.responsable_id === fResp) && (filtro === 'todos' || (filtro === 'pendientes' ? estadoItem(i) === 'pendiente' : estadoItem(i) !== 'pendiente'))).sort((a, b) => a.fecha_pago.localeCompare(b.fecha_pago)), [items, filtro, fResp]) // eslint-disable-line
+  const visibles = modalIds ? items.filter((i) => modalIds.includes(i.id)) : visiblesNorm
   const pendientes = items.filter((i) => estadoItem(i) === 'pendiente')
   const totalPend = r2(pendientes.reduce((a, i) => a + num(i.monto), 0))
   const vencidas = r2(pendientes.filter((i) => i.fecha_pago <= hoyISO()).reduce((a, i) => a + num(i.monto), 0))
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
 
   if (cargando) return <p className="text-sm" style={lbl}>Cargando…</p>
-  return (
+  const cuerpo = (
     <div className="space-y-5">
       {msg && <p className="text-sm" style={{ color: 'var(--danger)' }}>{msg}</p>}
+      {!modalIds && (<>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[['Pendiente de cobrar (todas las fechas)', money(totalPend)], ['Ya vencido (toca pagar ya)', money(vencidas)], ['Tareas activas', String(tasks.filter((t) => t.activa).length)]].map(([t, v]) => (
           <Panel key={t} className="p-4"><p className="text-xs mb-1" style={lbl}>{t}</p><p className="font-display text-lg font-semibold tabular-nums">{v}</p></Panel>
@@ -311,14 +314,20 @@ export default function TareasPagos({ onCambio, area = 'chatting' }) {
         )}
       </Panel>
 
+      </>)}
+
       <Panel>
+        {modalIds ? (
+          <div className="px-4 py-3 flex items-center gap-3" style={{ borderBottom: '1px solid var(--border)' }}><p className="font-medium">Editar pagos de tareas</p><div className="ml-auto"><Button variant="ghost" onClick={onCerrar} data-cerrar-edicion-tareas>Cerrar</Button></div></div>
+        ) : (
         <div className="px-4 py-3 flex items-center gap-3 flex-wrap" style={{ borderBottom: '1px solid var(--border)' }}>
           <p className="font-medium mr-2">Cobros de tareas</p>
           {[['pendientes', 'Pendientes'], ['pagados', 'Pagados'], ['eliminados', `Eliminados${papelera.length ? ` (${papelera.length})` : ''}`], ['todos', 'Todos']].map(([k, t]) => (
             <button key={k} onClick={() => setFiltro(k)} className="px-3 py-1 rounded-md text-xs" style={{ background: filtro === k ? 'var(--accent)' : 'var(--panel-alt)', color: filtro === k ? '#000' : 'var(--text)', border: '1px solid ' + (filtro === k ? 'var(--accent)' : 'var(--border)') }}>{t}</button>))}
           <div className="ml-auto w-48"><Select value={fResp} onChange={(e) => setFResp(e.target.value)}><option value="todos">Todos los responsables</option>{personas.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</Select></div>
         </div>
-        {filtro === 'eliminados' ? (
+        )}
+        {!modalIds && filtro === 'eliminados' ? (
         papelera.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>No hay nada eliminado.</p> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr style={{ borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>{['Eliminado', 'Qué era', 'Detalle', ''].map((c) => <th key={c} className="text-left px-3 py-2.5 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}</tr></thead>
@@ -418,6 +427,12 @@ export default function TareasPagos({ onCambio, area = 'chatting' }) {
           </table></div>
         )}
       </Panel>
+    </div>
+  )
+  if (!modalIds) return cuerpo
+  return (
+    <div className="fixed inset-0 z-50 overflow-auto p-4" style={{ background: 'rgba(0,0,0,0.6)' }} data-edicion-tareas-modal>
+      <div className="mx-auto max-w-6xl rounded-xl p-3" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>{cuerpo}</div>
     </div>
   )
 }

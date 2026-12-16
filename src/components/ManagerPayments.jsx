@@ -17,7 +17,7 @@ const inp = { background: 'var(--panel)', border: '1px solid var(--border)', col
 
 const textoRangos = (r) => (r.length ? r.map(([a, b]) => (a === b ? fmtC(a) : `${fmtC(a)} → ${fmtC(b)}`)).join(' · ') : 'ningún día')
 
-export default function ManagerPayments({ roles = ['manager'], area = 'chatting', onCambio }) {
+export default function ManagerPayments({ roles = ['manager'], area = 'chatting', onCambio, modal = null, onCerrar }) {
   const hoy = hoyISO()
   const [y, setY] = useState(Number(hoy.slice(0, 4)))
   const [m, setM] = useState(Number(hoy.slice(5, 7)))
@@ -204,7 +204,16 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
 
   const nombreDia = (s) => DIAS_SEMANA[aDate(s).getUTCDay()]
 
-  if (cargando) return <p className="text-sm" style={lbl}>Cargando…</p>
+  // Modo ventana (se abre desde la tabla de Pagos): abre el editor de ese pago y se cierra al terminar
+  const abiertoModal = useRef(false)
+  const filaModal = modal ? (filasUnicas.find((x) => x.mg.id === modal.mgId && x.orig === modal.orig) || filas.find((x) => x.mg.id === modal.mgId && x.orig === modal.orig)) : null
+  useEffect(() => {
+    if (!modal || cargando || abiertoModal.current) return
+    if (filaModal) { abrirEdicion(filaModal); abiertoModal.current = true } else setMsg('No se encontró ese pago de manager.')
+  }, [modal, cargando, filaModal]) // eslint-disable-line
+  useEffect(() => { if (modal && abiertoModal.current && !editando) onCerrar?.() }, [editando]) // eslint-disable-line
+
+  if (cargando) return modal ? null : <p className="text-sm" style={lbl}>Cargando…</p>
 
   const Fila = ({ f, resaltar }) => {
     const pagado = !!f.p?.pagado
@@ -290,6 +299,16 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
     )
   }
   const Cab = () => <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Fecha de pago', 'Manager', 'Periodo que paga', 'Días trabajados', 'Descuento', 'Tareas', 'Importe exacto', 'Estado', ''].map((c) => <th key={c} className="text-left px-3 py-3 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}</tr></thead>
+
+  if (modal) return (
+    <div className="fixed inset-0 z-50 overflow-auto p-4" style={{ background: 'rgba(0,0,0,0.6)' }} data-edicion-manager-modal>
+      <div className="mx-auto max-w-6xl rounded-xl p-3" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+        <div className="flex items-center gap-3 mb-2 px-1"><p className="font-medium">Editar pago de manager</p><div className="ml-auto"><Button variant="ghost" onClick={onCerrar} data-cerrar-edicion-manager>Cerrar</Button></div></div>
+        {msg && <p className="text-sm mb-2" style={{ color: 'var(--danger)' }}>{msg}</p>}
+        {filaModal && <Panel><div className="overflow-x-auto"><table className="w-full text-sm"><Cab /><tbody><Fila f={filaModal} /></tbody></table></div></Panel>}
+      </div>
+    </div>
+  )
 
   return (
     <div className="space-y-5">
