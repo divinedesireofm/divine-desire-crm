@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Select, Table, Td, PageHeader } from '../components/ui'
+import { Nombre } from '../components/NuevoEquipo'
 
 function fmtTS(ts) {
   if (!ts) return ''
@@ -58,7 +59,7 @@ export default function Activity() {
               <>
                 <Td><span style={{ color: 'var(--text-muted)' }}>{fmtTS(r.created_at)}</span></Td>
                 <Td>
-                  <strong>{names[r.usuario_id]?.full_name || '—'}</strong>
+                  <strong>{names[r.usuario_id]?.full_name ? <Nombre id={r.usuario_id} n={names[r.usuario_id].full_name} /> : '—'}</strong>
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{names[r.usuario_id]?.role || ''}</div>
                 </Td>
                 <Td>

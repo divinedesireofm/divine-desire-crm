@@ -7,6 +7,7 @@ import { exportCSV } from '../lib/csv'
 import { horarioTurno } from '../lib/horasTurno'
 import AsistenciaFaltante from '../components/AsistenciaFaltante'
 import ReportesFaltantes from '../components/ReportesFaltantes'
+import { Nombre } from '../components/NuevoEquipo'
 
 const TIPOS = {
   entrada: { n: 'Entró', color: 'var(--success)' },
@@ -205,7 +206,7 @@ export default function Attendance() {
               return (
                 <div key={f.id} className="flex items-center gap-3 text-sm py-1.5">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: TIPOS[f.tipo]?.color }} />
-                  <strong className="w-32 truncate">{f.profiles?.full_name}</strong>
+                  <strong className="w-32 truncate"><Nombre n={f.profiles?.full_name} /></strong>
                   <span
                     className="px-2 py-0.5 rounded-full text-xs"
                     style={{ background: `${TIPOS[f.tipo]?.color}22`, color: TIPOS[f.tipo]?.color }}

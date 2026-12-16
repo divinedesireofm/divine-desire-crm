@@ -24,6 +24,7 @@ import SelectorPaises from '../components/SelectorPaises'
 import { Banderas } from '../components/Banderas'
 import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
+import { Nombre } from '../components/NuevoEquipo'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -1190,7 +1191,7 @@ export default function IGPlans() {
                     <span className="shrink-0" data-atraso-foto><ConNew show={nuevasIds.has(x.c.id)}><FotoIG url={x.c.foto_url} url2={fotosIG[x.c.id]} nombre={x.c.username || '?'} size={40} /></ConNew></span>
                     <span className="min-w-0 text-sm leading-tight">
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
-                      <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? <Nombre id={x.c.assigned_to}>{nombreDe(x.c.assigned_to)}</Nombre> : 'sin asignar'}</span>
                       <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-publico>🎯 Público: {publico[x.c.id] ? <Banderas valor={publico[x.c.id]} /> : 'sin indicar'}</span>
                       <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? (x.dias == null ? 'Nunca ha recibido planificación' : x.dias <= DIAS_SIN_ENVIAR ? `🆕 Cuenta nueva: aún no ha recibido ninguna planificación (creada ${hace(x.dias)})` : `Nunca ha recibido planificación · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})`) : `Sin planificación desde el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
                     </span>
@@ -1217,7 +1218,7 @@ export default function IGPlans() {
                     <span className="shrink-0"><FotoIG url={x.c.foto_url} url2={fotosIG[x.c.id]} nombre={x.c.username || '?'} size={44} /></span>
                     <span className="min-w-0 text-sm leading-tight">
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
-                      <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-resp>👤 Responsable: {x.c.assigned_to ? nombreDe(x.c.assigned_to) : 'sin asignar'}</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-resp>👤 Responsable: {x.c.assigned_to ? <Nombre id={x.c.assigned_to}>{nombreDe(x.c.assigned_to)}</Nombre> : 'sin asignar'}</span>
                       <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-publico>🎯 Público: {publico[x.c.id] ? <Banderas valor={publico[x.c.id]} /> : 'sin indicar'}</span>
                       <span className="block text-xs" style={{ color: color(x) }} data-ficha-envio>📤 Última enviada el {fmtDia(x.ultimaEnvio)} ({hace(x.dias)})</span>
                     </span>
@@ -1270,7 +1271,7 @@ export default function IGPlans() {
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{textoPeriodo(p) || <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{nombreDe(p.responsable_id || p.created_by)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap"><Nombre id={p.responsable_id || p.created_by}>{nombreDe(p.responsable_id || p.created_by)}</Nombre></td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span style={{ color: est[1] }}>{est[0]}</span>
                         {p.estado !== 'borrador' && p.enviado_at && <span className="text-xs block" style={{ color: 'var(--success)' }}>✓ Enviada · {fmtExacta(p.enviado_at)}</span>}

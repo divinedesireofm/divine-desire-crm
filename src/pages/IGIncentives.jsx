@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
+import { Nombre } from '../components/NuevoEquipo'
 
 const METRICA_LABEL = { seguidores_reel: 'Seguidores ganados por reels (suma)', seguidores_cuenta: 'Seguidores ganados en cuentas de cero (suma)' }
 const EMPTY = { nombre: '', metrica: 'seguidores_reel', umbral: '', bono: '' }
@@ -146,7 +147,7 @@ export default function IGIncentives() {
               return (
                 <div key={a.id} className="p-4">
                   <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
-                    <strong className="text-sm">{a.full_name}</strong>
+                    <strong className="text-sm"><Nombre id={a.id} n={a.full_name} /></strong>
                     <span className="text-sm" style={{ color: totalBono > 0 ? 'var(--success)' : 'var(--text-muted)' }}>
                       Bono acumulado: ${totalBono.toFixed(2)}
                     </span>

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { iaCall, iaJson, getVoiceGuide, withVoiceGuide } from '../lib/ai'
+import { Nombre } from '../components/NuevoEquipo'
 
 function fechaHoyISO() {
   const d = new Date()
@@ -215,7 +216,7 @@ export default function Training() {
                     const r = mapResp[u.id]
                     return (
                       <tr key={u.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                        <td className="px-2 py-2">{u.full_name}</td>
+                        <td className="px-2 py-2"><Nombre id={u.id} n={u.full_name} /></td>
                         <td className="px-2 py-2">{u.role === 'admin' ? 'Admin' : u.role === 'manager' ? 'Manager de Chatting' : 'Chatter'}</td>
                         <td className="px-2 py-2">
                           {!r ? (

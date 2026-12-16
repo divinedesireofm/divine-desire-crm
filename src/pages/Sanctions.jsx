@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { fmtMoney } from '../lib/pagos'
+import { Nombre } from '../components/NuevoEquipo'
 
 function fmtFecha(iso) {
   if (!iso) return ''
@@ -137,7 +138,7 @@ export default function Sanctions() {
                 {vis.map((s) => (
                   <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
                     <td className="px-3 py-2 whitespace-nowrap">{fmtTS(s.created_at)}</td>
-                    <td className="px-3 py-2"><strong>{s.profiles?.full_name}</strong></td>
+                    <td className="px-3 py-2"><strong><Nombre n={s.profiles?.full_name} /></strong></td>
                     <td className="px-3 py-2 whitespace-nowrap">{s.monto ? fmtMoney(s.monto) : '—'}</td>
                     <td className="px-3 py-2" style={{ maxWidth: 340, whiteSpace: 'pre-wrap', color: 'var(--text-muted)' }}>{s.motivo}</td>
                     <td className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>{nameMap[s.creado_por] || '—'}</td>

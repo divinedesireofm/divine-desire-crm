@@ -4,6 +4,7 @@ import { Panel, Button, Input } from './ui'
 import MoneyInput from './MoneyInput'
 import { hoyISO } from '../lib/payTasks'
 import { r2, num, aDate, aISO, sumarDias, difDias, periodosPago, calcularPeriodo, rangosTrabajados, cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
+import { Nombre } from './NuevoEquipo'
 
 // ---- utilidades ----
 const money = (n) => '$' + Math.abs(num(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -215,7 +216,7 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
       <>
       <tr style={{ borderBottom: abierto ? 'none' : '1px solid var(--border)', background: resaltar ? 'var(--accent-soft)' : undefined }}>
         <td className="px-3 py-3 whitespace-nowrap"><strong>{fmtF(f.pr.pago)}</strong><span className="block text-xs" style={lbl}>{f.pr.pago === hoy ? 'HOY' : nombreDia(f.pr.pago)}</span></td>
-        <td className="px-3 py-3 font-medium whitespace-nowrap">{f.mg.full_name}</td>
+        <td className="px-3 py-3 font-medium whitespace-nowrap"><Nombre id={f.mg.id} n={f.mg.full_name} /></td>
         <td className="px-3 py-3 whitespace-nowrap">{fmtC(f.pr.desde)} → {fmtC(f.pr.hasta)}<span className="block text-xs" style={lbl}>{f.c.dias} días{(f.aj && !pagado) || f.p?.editado ? ' · editado' : ''}</span></td>
         <td className="px-3 py-3 tabular-nums"><span className="whitespace-nowrap">{f.c.trabajados} de {f.c.dias}</span><span className="block text-xs" style={lbl}>{f.manualDias ? 'Días fijados a mano' : <>Trabajó: {textoRangos(f.trabajado)}</>}</span></td>
         <td className="px-3 py-3 tabular-nums" style={{ color: f.c.descuento > 0 ? 'var(--danger)' : undefined }}>{f.c.descuento > 0 ? '−' + money(f.c.descuento) : '—'}</td>
@@ -347,7 +348,7 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
               return (
                 <div key={mg.id} className="rounded-md p-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="flex-1 text-sm font-medium">{mg.full_name}</span>
+                    <span className="flex-1 text-sm font-medium"><Nombre id={mg.id} n={mg.full_name} /></span>
                     <div className="w-32"><MoneyInput placeholder="Sueldo/mes" value={e.sueldo ?? ''} onChange={(ev) => set({ sueldo: ev.target.value })} /></div>
                     <Button onClick={() => guardarConfig(mg.id)} disabled={!sinGuardar(mg.id)}>Guardar</Button>
                   </div>

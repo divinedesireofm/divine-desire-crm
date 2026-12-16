@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, PageHeader } from '../components/ui'
+import { Nombre } from '../components/NuevoEquipo'
 
 function hoyISO() { return new Date().toISOString().slice(0, 10) }
 function hace14diasISO() { return new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10) }
@@ -128,7 +129,7 @@ export default function Chat360() {
                   const cumpleTodo = cumpleHoras && cumpleVentas
                   return (
                     <tr key={c.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td className="px-3 py-2"><strong>{c.full_name}</strong></td>
+                      <td className="px-3 py-2"><strong><Nombre id={c.id} n={c.full_name} /></strong></td>
                       <td className="px-3 py-2" style={{ color: cumpleHoras ? 'var(--text)' : 'var(--danger)' }}>{d.horas.toFixed(1)} h</td>
                       <td className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>{min?.minimo_horas ? `${min.minimo_horas} h` : '—'}</td>
                       <td className="px-3 py-2" style={{ color: cumpleVentas ? 'var(--text)' : 'var(--danger)' }}>${d.ventas.toFixed(2)}</td>

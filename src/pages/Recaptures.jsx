@@ -9,6 +9,7 @@ import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import ImportarInflow from '../components/ImportarInflow'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import { Nombre } from '../components/NuevoEquipo'
 
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const hoy = () => iso(new Date())
@@ -611,7 +612,7 @@ export default function Recaptures() {
                 return (
                   <button key={c.id} type="button" onClick={() => toggleChatter(c.id)} className="px-3 py-1.5 rounded-full text-sm"
                     style={{ background: on ? 'var(--accent-soft)' : 'var(--panel)', border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, color: on ? 'var(--accent)' : 'var(--text)' }}>
-                    {c.full_name}
+                    <Nombre id={c.id} n={c.full_name} />
                   </button>
                 )
               })}

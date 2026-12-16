@@ -7,6 +7,7 @@ import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { ModelAvatar } from '../components/ModelAvatar'
 import { horarioTurno } from '../lib/horasTurno'
 import { conNombres } from '../lib/nombresHorario'
+import { Nombre } from '../components/NuevoEquipo'
 
 const TURNOS = [
   { id: 'noche', n: 'Mañana', h: horarioTurno('noche') },
@@ -328,7 +329,7 @@ function HorarioSemana({ esMgr }) {
                         return (
                           <div key={h.id} data-turno-chatter className="rounded-md mb-1.5 px-2 py-1.5 text-xs" style={{ background: `color-mix(in srgb, ${col} 17%, var(--panel))`, borderLeft: `4px solid ${col}`, border: `1px solid color-mix(in srgb, ${col} 35%, transparent)`, borderLeftWidth: 4, borderLeftColor: col }}>
                             <div className="flex justify-between items-start gap-1">
-                              <strong className="leading-tight" style={{ color: 'var(--text)' }}>{h.profiles?.full_name || '—'}</strong>
+                              <strong className="leading-tight" style={{ color: 'var(--text)' }}>{h.profiles?.full_name ? <Nombre n={h.profiles.full_name} /> : '—'}</strong>
                               {esMgr && (
                                 <span className="flex items-center gap-1.5 leading-none">
                                   <span onClick={() => editar(h)} className="cursor-pointer" title="Editar este turno" data-editar-turno style={{ color: 'var(--accent)' }}>✎</span>

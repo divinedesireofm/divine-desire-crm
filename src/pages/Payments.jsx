@@ -17,6 +17,7 @@ import { sumarBonoAPago, restarBonoDePago } from '../lib/bonosCalculo'
 import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
 import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
 import { cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
+import { Nombre } from '../components/NuevoEquipo'
 
 // ---------- utilidades ----------
 const r2 = (n) => Math.round(n * 100) / 100
@@ -1070,7 +1071,7 @@ function PagosAdmin({ area = 'chatting' }) {
                     return (
                       <tr key={'t' + fila.pid + fila.fecha} style={{ borderBottom: bordeFila, background: 'color-mix(in srgb, var(--gold) 5%, transparent)' }}>
                         <td className="px-3 py-2.5 whitespace-nowrap">{fmtF(fila.fecha)}</td>
-                        {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap">{perfiles.find((x) => x.id === fila.pid)?.full_name || '—'}</td>}
+                        {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap">{perfiles.find((x) => x.id === fila.pid)?.full_name ? <Nombre id={fila.pid} n={perfiles.find((x) => x.id === fila.pid).full_name} /> : '—'}</td>}
                         {Array.from({ length: 8 }, (_, i) => <td key={i} className="px-3 py-2.5" style={lbl}>—</td>)}
                         <td className="px-3 py-2.5" style={lbl}>—</td>
                         <td className="px-3 py-2.5">
@@ -1088,7 +1089,7 @@ function PagosAdmin({ area = 'chatting' }) {
                     return (
                       <tr key={'m' + f.mg.id + f.pr.pago} style={{ borderBottom: bordeFila, background: 'color-mix(in srgb, var(--accent) 5%, transparent)' }}>
                         <td className="px-3 py-2.5 whitespace-nowrap">{fmtF(f.pr.pago)}</td>
-                        {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap">{f.mg.full_name}</td>}
+                        {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap"><Nombre id={f.mg.id} n={f.mg.full_name} /></td>}
                         {Array.from({ length: 8 }, (_, i) => <td key={i} className="px-3 py-2.5" style={lbl}>—</td>)}
                         <td className="px-3 py-2.5">{celdaMgr(f, true)}</td>
                         <td className="px-3 py-2.5" style={lbl}>—</td>

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { getProfilesByRoles, getExtrabajadorIds } from '../lib/roles'
 import { Panel, Button, Table, Td, PageHeader } from '../components/ui'
 import { ModelAvatar } from '../components/ModelAvatar'
+import { Nombre } from '../components/NuevoEquipo'
 
 const TURNOS = [
   { id: 'noche', n: 'Mañana' },
@@ -135,7 +136,7 @@ export default function Chatters() {
               return (
                 <>
                   <Td>
-                    {c.profiles?.full_name}
+                    <Nombre n={c.profiles?.full_name} />
                     {esManager && (
                       <span className="ml-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--gold)22', color: 'var(--gold)' }}>
                         ★ Manager
@@ -188,7 +189,7 @@ export default function Chatters() {
           <div className="space-y-3">
             {unlinkedProfiles.map((p) => (
               <div key={p.id} className="flex items-center gap-3">
-                <span className="flex-1 text-sm">{p.full_name}</span>
+                <span className="flex-1 text-sm"><Nombre id={p.id} n={p.full_name} /></span>
                 <TurnoChips
                   selected={shiftDrafts[p.id] || []}
                   onChange={(v) => setShiftDrafts({ ...shiftDrafts, [p.id]: v })}

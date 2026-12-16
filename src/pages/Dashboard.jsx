@@ -9,6 +9,7 @@ import { getProfilesByRoles } from '../lib/roles'
 import { Panel, PageHeader } from '../components/ui'
 import Icon from '../components/Icon'
 import ModelName from '../components/ModelAvatar'
+import { Nombre } from '../components/NuevoEquipo'
 
 // Los ids guardados no cambian (noche = 4–12 h VE, mañana = 12–20, tarde = 20–4); lo que se muestra es el nombre actual de cada turno
 const TURNOS = { noche: 'Mañana', madrugada: 'Mañana', 'mañana': 'Tarde', tarde: 'Noche' }
@@ -71,7 +72,7 @@ function BarraTurno({ enTurno }) {
             return (
               <span key={e.chatter_id} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm" style={{ background: `${color}1a`, color, border: `1px solid ${color}55` }}>
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
-                <span className="font-medium">{e.profiles?.full_name}</span>
+                <span className="font-medium"><Nombre n={e.profiles?.full_name} /></span>
                 <span className="text-xs opacity-80">{brk ? `☕ en break${mins !== null ? ` · ${mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min'}` : ''}` : 'trabajando'}</span>
               </span>
             )
@@ -272,7 +273,7 @@ export default function Dashboard() {
                   <div key={s.id} className="flex items-center gap-3 text-sm p-3 rounded-lg" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
                     <span className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0" style={{ background: 'var(--danger)22', color: 'var(--danger)' }}>{inicial(s.profiles?.full_name)}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium truncate">{s.profiles?.full_name}</p>
+                      <p className="font-medium truncate"><Nombre n={s.profiles?.full_name} /></p>
                       <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{s.motivo}</p>
                     </div>
                     {s.monto > 0 && <span className="tabular-nums font-medium" style={{ color: 'var(--danger)' }}>{fmt$(s.monto)}</span>}

@@ -6,6 +6,7 @@ import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../compon
 import PermissionsMatrix from '../components/PermissionsMatrix'
 import PermisosPersona from '../components/PermisosPersona'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import { Nombre } from '../components/NuevoEquipo'
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager de Chatting', chatter: 'Chatter', ig_manager: 'Manager de Instagram', ig_assistant: 'Asistente IG', reddit_manager: 'Manager de Reddit', reddit_assistant: 'Asistente de Reddit', planner: 'Planner', masivos: 'Masivos', modelo: 'Modelo' }
 // El rol «modelo» ya no se gestiona desde aquí: las modelos se enlazan desde la sección Modelos («Dar acceso»)
@@ -219,7 +220,7 @@ export default function Team() {
                     const rs = rolesPorUsuario[u.id] || [u.role]
                     return (
                       <tr key={u.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                        <td className="px-4 py-3"><strong>{u.full_name}</strong></td>
+                        <td className="px-4 py-3"><strong><Nombre id={u.id} n={u.full_name} /></strong></td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-1">
                             {rs.map((r) => <span key={r} className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{ROLE_LABEL[r] || r}</span>)}
@@ -269,7 +270,7 @@ export default function Team() {
                   <tr key={u.id} style={{ borderBottom: '1px solid var(--border)' }}>
                     <td className="px-4 py-3"><span className="inline-flex items-center gap-2">
                       {u.foto_url ? <img src={u.foto_url} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} /> : <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--accent-soft)', color: 'var(--accent)', fontSize: 12, fontWeight: 600 }}>{(u.full_name || '?').trim().charAt(0).toUpperCase()}</span>}
-                      <strong>{u.full_name}</strong>{conPermisos.has(u.id) && <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }} title="Tiene permisos propios distintos de los de su rol" data-con-permisos={u.id}>🔧 permisos propios</span>}</span></td>
+                      <strong><Nombre id={u.id} n={u.full_name} /></strong>{conPermisos.has(u.id) && <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }} title="Tiene permisos propios distintos de los de su rol" data-con-permisos={u.id}>🔧 permisos propios</span>}</span></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
                         {rs.map((r) => (
@@ -331,7 +332,7 @@ function FichaPersona({ u, rs, onClose }) {
           <div className="flex items-center gap-3">
             {u.foto_url ? <img src={u.foto_url} alt="" style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border)' }} /> : <span aria-hidden="true" style={{ width: 72, height: 72, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--accent-soft)', color: 'var(--accent)', fontSize: 28, fontWeight: 600 }}>{(u.full_name || '?').trim().charAt(0).toUpperCase()}</span>}
             <div>
-              <p className="text-lg font-medium">{u.full_name}</p>
+              <p className="text-lg font-medium"><Nombre id={u.id} n={u.full_name} /></p>
               <p className="text-xs" style={lbl}>{rs.map((r) => ROLE_LABEL[r] || r).join(' · ')}</p>
             </div>
           </div>

@@ -32,6 +32,7 @@ import { compararAuto } from '../lib/ordenAutomatico'
 import { leerOrden, guardarOrden as recordarOrden } from '../lib/ordenGuardado'
 import { copiarFotosIG, releerFotosIG } from '../lib/fotosIG'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import { useEsNuevoEquipo, EtiquetaNew } from '../components/NuevoEquipo'
 
 // Columnas: k = clave de orden, n = cabecera. Todo se ve completo salvo 2FA, Observaciones y Restricciones, que se abrevian (con «ver más») si son largas: `w` es su ancho máximo.
 const COLS = [
@@ -119,6 +120,7 @@ function CeldaPublico({ lista }) {
 
 export default function InstagramAccounts() {
   const { hasAnyRole, puedeVer, puedeTab, nivelIG } = useAuth()
+  const esNuevoEq = useEsNuevoEquipo()   // responsable con menos de un mes en el CRM → etiqueta NEW
   const verificadas = useVerificadasIG()
   const ver2fa = puedeVer(PERMISO_IG_2FA, ['admin', 'ig_manager', 'ig_assistant'])
   const canDelete = hasAnyRole(['admin', 'ig_manager'])
@@ -827,7 +829,7 @@ export default function InstagramAccounts() {
                           {a.assigned_to && !assistants.some((x) => x.id === a.assigned_to) && <option value={a.assigned_to} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{a.profiles?.full_name || 'Responsable actual'}</option>}
                           {assistants.map((x) => <option key={x.id} value={x.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{x.full_name}</option>)}
                         </select>
-                      ) : <CeldaCopia completo titulo="Responsable" texto={a.profiles?.full_name} />}</td>
+                      ) : <CeldaCopia completo titulo="Responsable" texto={a.profiles?.full_name} />}{a.assigned_to && esNuevoEq(a.assigned_to, a.profiles?.full_name) && <EtiquetaNew />}</td>
                       <td className="px-4 align-middle" style={fila}><CeldaPublico lista={a.target_audience} /></td>
                       <td className="px-4 align-middle" style={fila}>
                         {esTextoFijo(a)

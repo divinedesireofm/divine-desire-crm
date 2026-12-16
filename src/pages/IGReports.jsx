@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
+import { Nombre } from '../components/NuevoEquipo'
 
 function fmtTS(ts) {
   const d = new Date(ts)
@@ -88,7 +89,7 @@ export default function IGReports() {
             {reportes.map((r) => (
               <div key={r.id} className="p-4">
                 <div className="flex items-center gap-2 mb-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  <strong style={{ color: 'var(--text)' }}>{r.profiles?.full_name}</strong>
+                  <strong style={{ color: 'var(--text)' }}><Nombre n={r.profiles?.full_name} /></strong>
                   <span>· {r.instagram_accounts?.username}</span>
                   <span>· {fmtTS(r.created_at)}</span>
                   {(r.posts_publicados || r.historias_publicadas) && (

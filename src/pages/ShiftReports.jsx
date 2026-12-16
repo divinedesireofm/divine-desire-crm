@@ -8,6 +8,7 @@ import ModelName from '../components/ModelAvatar'
 import { reducirImagen, leerVentasDeCapturas } from '../lib/leerCapturas'
 import { horarioTurno, fechaHoraDoble } from '../lib/horasTurno'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import { Nombre } from '../components/NuevoEquipo'
 
 const TURNOS = [
   { id: 'noche', n: 'Mañana', h: horarioTurno('noche') },
@@ -718,7 +719,7 @@ export default function ShiftReports() {
                           {T_NAME(r.turno)}
                         </span>
                       </td>
-                      <td className="px-3 py-2"><strong>{r.profiles?.full_name}</strong></td>
+                      <td className="px-3 py-2"><strong><Nombre n={r.profiles?.full_name} /></strong></td>
                       <td className="px-3 py-2 tabular-nums font-medium">{totRep[r.id] ? fmt$(totRep[r.id].ppv + totRep[r.id].tips) : '—'}</td>
                       <td className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>{fmtTS(r.created_at)}</td>
                       <td className="px-3 py-2 text-right" style={{ color: 'var(--text-muted)' }}>

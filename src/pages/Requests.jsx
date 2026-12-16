@@ -5,6 +5,7 @@ import { useTabsPermitidas } from '../lib/tabsPermitidas'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import { ModelAvatar } from '../components/ModelAvatar'
+import { Nombre } from '../components/NuevoEquipo'
 
 const TIPO_META = {
   personalizado: { n: 'Personalizado', cat: 'custom' },
@@ -252,7 +253,7 @@ export default function Requests() {
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
           <span style={{ color: vencida ? 'var(--danger)' : undefined }}>📅 {r.fecha_entrega ? fmtFechaISO(r.fecha_entrega) + (vencida ? ' · vencida' : '') : 'Sin fecha de entrega'}</span>
-          <span>👤 {r.profiles?.full_name || '—'} · {fmtTS(r.created_at)}</span>
+          <span>👤 {r.profiles?.full_name ? <Nombre n={r.profiles.full_name} /> : '—'} · {fmtTS(r.created_at)}</span>
         </div>
         <div className="mt-auto pt-3 flex flex-wrap items-center gap-3" style={{ borderTop: '1px solid var(--border)' }}>
           <select value={eo.id} onChange={(e) => cambiarEstado(r, e.target.value)} className="text-xs px-2 py-1 rounded-md"
