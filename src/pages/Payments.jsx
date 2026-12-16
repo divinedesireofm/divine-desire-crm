@@ -463,6 +463,14 @@ function PagosAdmin({ area = 'chatting' }) {
     await supabase.from('chatter_payouts').update({ estado: 'Pagado' }).eq('id', p.id)
     await pagarElResto(p); cargar()
   }
+  // Pago de solo tareas (sin pago de chatter ese día): lo marca como pagado y pasa de «Pendiente» a «Pagado»
+  async function marcarTareasPagadas(fila) {
+    const ids = fila.lista.filter((t) => !t.pagado_at).map((t) => t.id)
+    if (!ids.length) return
+    const r = await supabase.from('pay_task_items').update({ pagado_at: new Date().toISOString() }).in('id', ids)
+    if (r.error) { setMsg('No se pudieron marcar las tareas como pagadas: ' + r.error.message); return }
+    setMsg(''); cargar(); refrescarMgr()
+  }
   // Si pagas el Total, también queda pagado lo que lo compone ese día: el pago de manager y las tareas pendientes que colgaban de esta fila
   async function pagarElResto(p) {
     try {
@@ -657,6 +665,13 @@ function PagosAdmin({ area = 'chatting' }) {
   }
   // ¿esta fila ya está cobrada? (pago marcado como Pagado, pago de manager registrado o tareas ya cobradas)
   const filaPagada = (fila) => (fila.tipo === 'tar' ? fila.lista.every((t) => t.pagado_at) : fila.tipo === 'mgr' ? !!fila.f.p : fila.p.estado === 'Pagado')
+  // Pagos de solo tareas: cuentan en las tarjetas de arriba (pendiente de pago, total pagado y pagado este mes)
+  const resumenTar = (() => {
+    const mes = hoyISO().slice(0, 7)
+    let pend = 0, pag = 0, delMes = 0
+    filasBase.filter((f) => f.tipo === 'tar').forEach((f) => { const v = sumaT(f.lista); if (filaPagada(f)) { pag += v; if (f.fecha.startsWith(mes)) delMes += v } else pend += v })
+    return { pend: r2(pend), pag: r2(pag), mes: r2(delMes) }
+  })()
   // Más reciente primero; dentro de una misma fecha, el pago de mayor importe arriba (a igualdad, se respeta el orden anterior)
   const filasTabla = (() => {
     const tot = new Map(filasBase.map((f) => [f, totalFila(f)]))
@@ -791,9 +806,9 @@ function PagosAdmin({ area = 'chatting' }) {
       {/* Resumen */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {[
-          ['Total pagado', money(resumen.total), true],
-          ['Pagado este mes', money(resumen.mes)],
-          ['Pendiente de pago', money(resumen.pendiente)],
+          ['Total pagado', money(r2(resumen.total + resumenTar.pag)), true],
+          ['Pagado este mes', money(r2(resumen.mes + resumenTar.mes))],
+          ['Pendiente de pago', money(r2(resumen.pendiente + resumenTar.pend))],
           ['Facturación neta registrada', money(resumen.neta)],
         ].map(([t, v, g]) => (
           <Panel key={t} className="p-4">
@@ -1075,10 +1090,15 @@ function PagosAdmin({ area = 'chatting' }) {
                         {Array.from({ length: 8 }, (_, i) => <td key={i} className="px-3 py-2.5" style={lbl}>—</td>)}
                         <td className="px-3 py-2.5" style={lbl}>—</td>
                         <td className="px-3 py-2.5">
-                          <div className="leading-tight min-w-[150px]">{fila.lista.map((t) => <span key={t.id} className="block text-[11px]"><span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>{money(t.monto)}</span> {t.titulo} <span style={{ color: 'var(--success)' }}>· {t.pagado_at ? '✓ pagada' : '✓ incluido en el Total'}</span></span>)}</div>
+                          <div className="leading-tight min-w-[150px]">{fila.lista.map((t) => <span key={t.id} className="block text-[11px]"><span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>{money(t.monto)}</span> {t.titulo} <span style={{ color: t.pagado_at ? 'var(--success)' : 'var(--gold)' }}>· {t.pagado_at ? '✓ pagada' : 'pendiente de pago'}</span></span>)}</div>
                         </td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap">{money(sumaT(fila.lista))}</td>
-                        <td className="px-3 py-2.5 text-xs" style={lbl}>Solo tareas</td>
+                        <td className="px-3 py-2.5" data-estado-tareas={pagadas ? 'pagado' : 'pendiente'}>
+                          {pagadas
+                            ? <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--success) 15%, transparent)', color: 'var(--success)' }}>Pagado</span>
+                            : <button onClick={() => marcarTareasPagadas(fila)} title="Marcar como pagado" data-marcar-tareas-pagadas className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Pendiente ✓</button>}
+                          <span className="block text-[11px] mt-0.5" style={lbl}>Solo tareas</span>
+                        </td>
                         <td className="px-3 py-2.5 text-xs" style={lbl}>Se gestiona en «Pago por tareas»</td>
                         <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => abrirVistaChatter(null, null, fila)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>
                       </tr>
