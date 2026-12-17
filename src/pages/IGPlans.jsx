@@ -1320,7 +1320,7 @@ export default function IGPlans() {
                       <tr style={{ borderBottom: '1px solid var(--border)' }}>
                         <td colSpan={nCols} className="px-3 pb-4 pt-1" style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}>
                           <AvisoSuspendida id={p.account_id} />
-                          <PlanContenido plan={p} usuario={usuarioDe(p.account_id)} linkPlan={linkDe(p.id)} paraAsistente={esAsistente} />
+                          <PlanContenido plan={p} usuario={usuarioDe(p.account_id)} linkPlan={linkDe(p.id)} paraAsistente={esAsistente} onHechos={() => cargarHechos()} onNoRealizado={() => cargarHechos()} />
                         </td>
                       </tr>
                     )}

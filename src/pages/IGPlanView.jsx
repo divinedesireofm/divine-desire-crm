@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
 import { Panel } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import { textoPlan, textoDia, textoPeriodo } from './IGPlans'
@@ -17,6 +18,8 @@ const esUrl = (t) => /^https?:\/\//i.test(String(t || '').trim())
 // paraModelo: la modelo marca «hecho» y no ve «subido». paraAsistente: el asistente marca «subido» y no ve «hecho». Sin ninguno (admin, manager, planner): ve los dos, sin poder marcar.
 export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = false, paraAsistente = false, onHechos = null, onNoRealizado = null, soloAireLibre = false }) {
   const texto = useMemo(() => textoPlan(plan, usuario || 'cuenta'), [plan, usuario])
+  const { hasAnyRole } = useAuth()
+  const puedeMarcarManual = !paraModelo && !paraAsistente && hasAnyRole(['admin', 'planner']) // admin y planificador pueden marcar «hecho» uno a uno, como la modelo
   const lbl = { color: 'var(--text-muted)' }
   // Reels marcados como hechos por la modelo: ella los marca; el equipo los ve
   const [hechos, setHechos] = useState({}) // { 'dia:reel': fecha }
@@ -92,6 +95,23 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
     const { error } = await supabase.rpc('marcar_reel_hecho', { p_plan: plan.id, p_dia: di, p_reel: ri, p_hecho: !ya })
     if (error) { setErrHecho('No se pudo guardar el cambio. Inténtalo de nuevo.'); setHechos((h) => { const n = { ...h }; if (ya) n[k] = new Date().toISOString(); else delete n[k]; return n }) }
     else if (onHechos) onHechos(plan.id, di + ':' + ri, !ya)
+  }
+  // Marcado manual del equipo (admin y planificador): hace lo mismo que cuando lo marca la modelo
+  async function marcarManual(di, ri) {
+    const k = di + ':' + ri; const ya = !!hechos[k]
+    setErrHecho('')
+    const quitabaNoReal = !ya && !!noReal[k]
+    if (quitabaNoReal) setNoReal((n0) => { const n = { ...n0 }; delete n[k]; return n })
+    setHechos((h) => { const n = { ...h }; if (ya) delete n[k]; else n[k] = new Date().toISOString(); return n })
+    const { error } = await supabase.rpc('marcar_reel_hecho_equipo', { p_plan: String(plan.id), p_dia: di, p_reel: ri, p_hecho: !ya })
+    if (error) {
+      setErrHecho(/marcar_reel_hecho_equipo|function|schema cache/i.test(error.message || '') ? 'Falta ejecutar el SQL del lote 364 en Supabase (marcar hechos a mano).' : 'No se pudo guardar el cambio: ' + (error.message || 'inténtalo de nuevo.'))
+      setHechos((h) => { const n = { ...h }; if (ya) n[k] = new Date().toISOString(); else delete n[k]; return n })
+      if (quitabaNoReal) cargarNoReal()
+      return
+    }
+    if (onHechos) onHechos(plan.id, k, !ya)
+    if (quitabaNoReal && onNoRealizado) onNoRealizado(plan.id, k, false)
   }
   function abrirMotivo(k) { setErrHecho(''); setMotivoTexto(noReal[k]?.motivo || ''); setMotivoAbierto(k) }
   async function guardarNoReal(di, ri) {
@@ -205,6 +225,15 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                     <div className="rounded-md p-3 mt-2 whitespace-pre-wrap" data-motivo-no-realizado={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
                       <p className="text-xs font-semibold mb-1" style={{ color: 'var(--warning, #d97706)' }}>🚫 Motivo de la modelo por el que no se hizo</p>
                       {noReal[di + ':' + ri].motivo}
+                    </div>
+                  )}
+                  {puedeMarcarManual && (
+                    <div className="mt-3 flex items-center gap-2 flex-wrap">
+                      <button type="button" onClick={() => marcarManual(di, ri)} data-hecho-manual={di + ':' + ri} className="text-xs font-medium px-3 py-1.5 rounded-full"
+                        style={{ background: hechos[di + ':' + ri] ? 'var(--success, #30a46c)' : 'transparent', color: hechos[di + ':' + ri] ? '#fff' : 'var(--text)', border: '1px solid var(--success, #30a46c)' }}
+                        title={hechos[di + ':' + ri] ? 'Pulsa para desmarcarlo' : 'Márcalo como hecho en nombre de la modelo'}>
+                        {hechos[di + ':' + ri] ? `✓ Hecho (manual) · ${fmtH(hechos[di + ':' + ri])} · desmarcar` : '✋ Marcar como hecho (manual)'}
+                      </button>
                     </div>
                   )}
                   {paraModelo && <div className="mt-3"><button type="button" onClick={() => marcar(di, ri)} data-hecho={di + ':' + ri} className="text-base font-medium px-4 py-3 rounded-full w-full"
