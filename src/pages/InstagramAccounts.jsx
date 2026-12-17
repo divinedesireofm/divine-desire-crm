@@ -744,7 +744,7 @@ export default function InstagramAccounts() {
           </div>
         )
       })()}
-      <Panel ref={panelRef} className="overflow-hidden" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
+      <Panel ref={panelRef} className="overflow-clip" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
         {/* Filtros y orden, integrados en la propia tabla para que esta quede arriba */}
         <div className="px-4 py-3" style={{ background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}>
           <div className="flex flex-wrap items-end gap-2">

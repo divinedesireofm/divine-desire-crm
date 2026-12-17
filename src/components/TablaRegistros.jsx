@@ -567,7 +567,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
             opciones={[{ v: 'todos', n: 'Todos', count: opsResp.total }, ...opsResp.lista.map((o) => ({ v: o.v, n: o.v, count: o.count })), ...(opsResp.haySin ? [{ v: SIN, n: 'Sin asignar', count: opsResp.sin }] : [])]} />
         )}
       </div>
-      <Panel ref={panelRef} className="overflow-hidden" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
+      <Panel ref={panelRef} className="overflow-clip" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
         <div className="px-4 py-3" style={{ background: 'var(--panel-alt)', borderBottom: '1px solid var(--border)' }}>
           <div className="flex flex-wrap items-end gap-2">
             <div className="grow basis-52"><Input placeholder="🔎 Buscar en esta tabla…" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>

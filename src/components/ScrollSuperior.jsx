@@ -11,6 +11,17 @@ export default function ScrollSuperior({ children, altoMax }) {
   const [ancho, setAncho] = useState(0)
   const [hayScroll, setHayScroll] = useState(false)
   const [vert, setVert] = useState({ visible: 0, total: 0 })
+  const [topFijo, setTopFijo] = useState(0)
+  // El contenedor que se desplaza (p. ej. <main>) tiene padding: la barra fija se compensa para quedar pegada al borde superior
+  useEffect(() => {
+    let e = abajo.current?.parentElement
+    while (e && e !== document.body) {
+      const c = getComputedStyle(e)
+      if (/(auto|scroll)/.test(c.overflowY)) { setTopFijo(-(parseFloat(c.paddingTop) || 0)); return undefined }
+      e = e.parentElement
+    }
+    return undefined
+  }, [])
 
   useEffect(() => {
     const el = abajo.current
@@ -42,8 +53,9 @@ export default function ScrollSuperior({ children, altoMax }) {
 
   return (
     <div>
-      <div ref={arriba} onScroll={sync(arriba, abajo)} aria-label="Desplazamiento horizontal de la tabla"
-        style={{ overflowX: 'auto', overflowY: 'hidden', height: hayScroll ? 16 : 0, marginLeft: lateral ? 16 : 0, borderBottom: hayScroll ? '1px solid var(--border)' : 'none' }}>
+      {/* La barra horizontal se queda FIJA arriba mientras te desplazas hacia abajo por la tabla (solo si la tabla no tiene su propio alto con scroll) */}
+      <div ref={arriba} onScroll={sync(arriba, abajo)} aria-label="Desplazamiento horizontal de la tabla" data-barra-horizontal-fija
+        style={{ overflowX: 'auto', overflowY: 'hidden', height: hayScroll ? 16 : 0, marginLeft: lateral ? 16 : 0, borderBottom: hayScroll ? '1px solid var(--border)' : 'none', ...(altoMax ? {} : { position: 'sticky', top: topFijo, zIndex: 30, background: 'var(--panel)' }) }}>
         <div style={{ width: ancho, height: 1 }} />
       </div>
       <div style={{ display: 'flex' }}>
