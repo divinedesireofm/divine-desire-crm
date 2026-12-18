@@ -128,6 +128,7 @@ export const SECCIONES = {
     subtitulo: 'Cuentas de Instagram que compramos: fecha, proveedor, credenciales, estado y 2FA. Si le cambias el nombre a la cuenta (en cualquier apartado), el nombre nuevo se anota aquí en «Instagram nuevo».',
     singular: 'cuenta de stock', vacio: 'Todavía no hay cuentas en el stock.',
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
+    anadirOtra: ['fecha_compra', 'proveedor'], // «Guardar y añadir otra»: conserva la fecha y el proveedor de la compra
     agrupar: ['fecha_compra', 'proveedor'],
     antiguedad: ['fecha_compra'],
     cols: [

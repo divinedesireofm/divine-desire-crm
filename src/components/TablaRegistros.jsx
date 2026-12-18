@@ -201,6 +201,9 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   const [arrastrando, setArrastrando] = useState(null)
   const [sobre, setSobre] = useState(null)
   const panelRef = useRef(null)
+  const formRef = useRef(null)
+  const otraRef = useRef(false) // «Guardar y añadir otra»
+  const [tanda, setTanda] = useState(0) // cuántas se han guardado seguidas en esta tanda
   const [anchoVista, setAnchoVista] = useState(900)
 
   const cols = cfg.cols.filter((c) => !c.calculado)      // todas las que se guardan (formulario)
@@ -366,7 +369,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   function ordenarPor(k) { if (k === ordenK) setOrdenDir((d) => (d === 'asc' ? 'desc' : 'asc')); else { setOrdenK(k); setOrdenDir('asc') } }
 
   const formVacio = () => { const f = {}; cols.forEach((c) => { f[c.k] = cfg.nuevo?.[c.k] ?? '' }); return f }
-  function nuevo() { setEditId(null); setCerrando(false); setForm(formVacio()); setError(null); setMostrarNuevo(true) }
+  function nuevo() { setEditId(null); setCerrando(false); setForm(formVacio()); setError(null); setTanda(0); setMostrarNuevo(true) }
   function editar(f) {
     setMostrarNuevo(false); setCerrando(false); setError(null); setEditId(f.id)
     const x = {}; cols.forEach((c) => { x[c.k] = f[c.k] ?? '' }); setForm(x)
@@ -376,6 +379,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
 
   async function guardar(e) {
     e.preventDefault()
+    const otra = otraRef.current && !editId && !!cfg.anadirOtra; otraRef.current = false
     setError(null); setGuardando(true)
     const payload = {}
     cols.forEach((c) => { const v = typeof form[c.k] === 'string' ? form[c.k].trim() : form[c.k]; payload[c.k] = vacio(v) ? null : v })
@@ -387,7 +391,14 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     setAviso(null)
     if (onGuardado && guardada) { try { setAviso(await onGuardado(guardada)) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar el General: ' + ex.message }) } }
     setGuardando(false)
-    if (editId) cerrar(); else { setMostrarNuevo(false); setForm(formVacio()) }
+    if (editId) cerrar()
+    else if (otra) {
+      // Sigue abierto para la siguiente cuenta: se conservan los campos comunes (p. ej. fecha de compra y proveedor)
+      const base = formVacio(); const mantener = { ...base }
+      cfg.anadirOtra.forEach((k) => { mantener[k] = form[k] ?? '' })
+      setForm(mantener); setTanda((n) => n + 1)
+      setTimeout(() => { const el = [...(formRef.current?.querySelectorAll('input:not([type=date]):not([type=hidden])') || [])].find((i) => !i.value); el?.focus() }, 60)
+    } else { setMostrarNuevo(false); setForm(formVacio()) }
     cargar()
   }
 
@@ -475,12 +486,18 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     )
   }
   const formulario = (
-    <form onSubmit={guardar} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+    <form ref={formRef} onSubmit={guardar} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
       {cols.map(campo)}
       {error && <p className="sm:col-span-2 lg:col-span-3 text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
+      {!editId && cfg.anadirOtra && tanda > 0 && (
+        <p className="sm:col-span-2 lg:col-span-3 text-sm" data-tanda-guardadas style={{ color: 'var(--success)' }}>
+          ✓ {tanda === 1 ? 'Cuenta guardada' : `${tanda} cuentas guardadas seguidas`}. Se han mantenido {cfg.anadirOtra.map((k) => (cols.find((c) => c.k === k)?.n || k).toLowerCase()).join(' y ')} para la siguiente.
+        </p>
+      )}
       <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap gap-2">
         <Button type="submit" disabled={guardando}>{guardando ? 'Guardando…' : editId ? 'Guardar cambios' : `Guardar ${cfg.singular}`}</Button>
-        <Button type="button" variant="ghost" onClick={() => (editId ? cerrar() : setMostrarNuevo(false))}>Cancelar</Button>
+        {!editId && cfg.anadirOtra && <Button type="submit" variant="ghost" disabled={guardando} onClick={() => { otraRef.current = true }} data-guardar-y-otra title="Guarda esta cuenta y deja el formulario abierto con la misma fecha y proveedor">＋ Guardar y añadir otra</Button>}
+        <Button type="button" variant="ghost" onClick={() => (editId ? cerrar() : setMostrarNuevo(false))}>{tanda > 0 && !editId ? 'Terminar' : 'Cancelar'}</Button>
       </div>
     </form>
   )
