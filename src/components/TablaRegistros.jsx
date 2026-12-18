@@ -338,12 +338,12 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   const visibles = useMemo(() => {
     const lista = filas.filter((f) => coincide(f))
     if (ordenK === 'auto') {
-      const clave = (f) => ({ estado: colEstado && !cfg.ordenSoloAntiguedad ? f[colEstado] : '', fecha: (cfg.antiguedad || []).map((k) => f[k]).find(Boolean) || f.created_at, desempate: String(f.orden ?? '').padStart(9, '0') })
+      const clave = (f) => ({ estado: colEstado && !cfg.ordenSoloAntiguedad ? f[colEstado] : '', fecha: (cfg.antiguedad || []).map((k) => f[k]).find(Boolean) || f.created_at, desempate: (cfg.agruparPorFecha ? String(f[cfg.agrupar[1]] ?? '').trim().toLowerCase() + '|' : '') + String(f.orden ?? '').padStart(9, '0') })
       return lista.sort((a, b) => compararAuto(clave(a), clave(b)))
     }
     const dir = ordenDir === 'asc' ? 1 : -1
     // Desempate (misma modelo, mismo responsable…): el orden automático, o sea activas → en reposo → suspendidas y de más antigua a más reciente
-    const clave = (f) => ({ estado: colEstado && !cfg.ordenSoloAntiguedad ? f[colEstado] : '', fecha: (cfg.antiguedad || []).map((k) => f[k]).find(Boolean) || f.created_at, desempate: String(f.orden ?? '').padStart(9, '0') })
+    const clave = (f) => ({ estado: colEstado && !cfg.ordenSoloAntiguedad ? f[colEstado] : '', fecha: (cfg.antiguedad || []).map((k) => f[k]).find(Boolean) || f.created_at, desempate: (cfg.agruparPorFecha ? String(f[cfg.agrupar[1]] ?? '').trim().toLowerCase() + '|' : '') + String(f.orden ?? '').padStart(9, '0') })
     return lista.sort((a, b) => {
       const va = valorDe(a, ordenK), vb = valorDe(b, ordenK)
       if (vacio(va) !== vacio(vb)) return vacio(va) ? 1 : -1
@@ -552,8 +552,16 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   })
   const nCols = colsTabla.length + 1
   // Stock: la fecha y el proveedor solo se muestran en la primera fila de cada compra (las siguientes quedan en blanco)
-  const agrupar = !!cfg.agrupar && !busca.trim() && fEstado === 'todos' && fModelo === 'todos' && fResp === 'todos' && ['orden', ...(cfg.agrupar || [])].includes(ordenK)
+  const agrupar = !!cfg.agrupar && !busca.trim() && fEstado === 'todos' && fModelo === 'todos' && fResp === 'todos' && ['orden', ...(cfg.agruparPorFecha ? ['auto'] : []), ...(cfg.agrupar || [])].includes(ordenK)
   const mismaCompra = (a, b) => !!a && !!b && cfg.agrupar.every((k) => (a[k] ?? '') === (b[k] ?? ''))
+  // «Agrupar por fecha» (Stock Instagram): una sola fecha por grupo aunque cambie el proveedor; el proveedor solo se repite si cambia dentro de esa fecha
+  const jerarquico = !!cfg.agruparPorFecha && ['auto', 'orden', cfg.agrupar?.[0]].includes(ordenK)
+  const ocultarClave = (f, prev, k) => {
+    if (!agrupar || !prev || !cfg.agrupar?.includes(k)) return false
+    if (!jerarquico) return mismaCompra(f, prev)
+    const i = cfg.agrupar.indexOf(k)
+    return cfg.agrupar.slice(0, i + 1).every((kk) => (f[kk] ?? '') === (prev[kk] ?? ''))
+  }
 
   return (
     <div>
@@ -627,7 +635,8 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
                 {visibles.length === 0 ? (
                   <tr><td colSpan={nCols} className="px-4 py-10 text-center" style={{ color: 'var(--text-muted)' }}>{filas.length ? 'Nada coincide con los filtros.' : cfg.vacio}</td></tr>
                 ) : visibles.map((f, idx) => {
-                  const continua = agrupar && mismaCompra(f, visibles[idx - 1])
+                  const prevF = visibles[idx - 1]
+                  const continua = agrupar && (jerarquico ? !!prevF && (f[cfg.agrupar[0]] ?? '') === (prevF[cfg.agrupar[0]] ?? '') : mismaCompra(f, prevF))
                   const inicio = agrupar && idx > 0 && !continua
                   return (
                   <Fragment key={f.id}>
@@ -641,9 +650,9 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
                             <div className="flex items-center gap-2">
                               <span draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.id); const tr = e.currentTarget.closest('tr'); if (tr) e.dataTransfer.setDragImage(tr, 24, 20); setArrastrando(f.id) }} onDragEnd={() => { setArrastrando(null); setSobre(null) }}
                                 className="cursor-grab select-none" style={{ color: 'var(--text-muted)', fontSize: 16, lineHeight: 1 }} title="Arrastra para cambiar el orden" aria-label="Arrastrar para ordenar">⠿</span>
-                              {celda(f, c, continua && cfg.agrupar?.includes(c.k))}
+                              {celda(f, c, ocultarClave(f, prevF, c.k))}
                             </div>
-                          ) : celda(f, c, continua && cfg.agrupar?.includes(c.k))}
+                          ) : celda(f, c, ocultarClave(f, prevF, c.k))}
                         </td>
                       ))}
                       <td className="px-4 align-middle" style={{ position: 'sticky', right: 0, zIndex: 5, background: 'var(--panel)', borderLeft: '1px solid var(--border)' }}>

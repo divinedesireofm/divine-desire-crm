@@ -130,6 +130,7 @@ export const SECCIONES = {
     estados: ESTADOS_CUENTA, nuevo: { estado: 'ACTIVA' },
     anadirOtra: ['fecha_compra', 'proveedor'], // «Guardar y añadir otra»: conserva la fecha y el proveedor de la compra
     agrupar: ['fecha_compra', 'proveedor'],
+    agruparPorFecha: true, // un grupo por fecha (aunque cambie el proveedor); el proveedor se muestra una vez por tramo seguido
     antiguedad: ['fecha_compra'],
     cols: [
       { k: 'fecha_compra', n: 'Fecha compra', tipo: 'fecha' },
