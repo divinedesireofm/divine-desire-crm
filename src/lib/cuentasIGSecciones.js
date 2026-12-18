@@ -61,6 +61,7 @@ export const SECCIONES = {
     singular: 'mail', vacio: 'Todavía no hay mails en el stock.',
     estados: ESTADOS_MAIL, nuevo: { estado: 'ACTIVA', bloque: 'Stock' },
     agrupar: ['fecha_compra', 'proveedor'],
+    agruparPorFecha: true, // un grupo por fecha (aunque cambie el proveedor); el proveedor se muestra una vez por tramo seguido
     antiguedad: ['fecha_compra'],
     cols: [
       { k: 'fecha_compra', n: 'Fecha compra', tipo: 'fecha' },
