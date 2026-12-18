@@ -380,6 +380,10 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   async function guardar(e) {
     e.preventDefault()
     const otra = otraRef.current && !editId && !!cfg.anadirOtra; otraRef.current = false
+    // No se guardan filas vacías: hace falta al menos un dato propio de la cuenta (el estado por defecto y, en «añadir otra», la fecha y el proveedor repetidos no cuentan)
+    const ignorar = new Set([...Object.keys(cfg.nuevo || {}), ...cols.filter((c) => c.tipo === 'estado').map((c) => c.k), ...(cfg.anadirOtra || [])])
+    const hayDatos = cols.some((c) => !ignorar.has(c.k) && !vacio(typeof form[c.k] === 'string' ? form[c.k].trim() : form[c.k]))
+    if (!hayDatos) { setError('No se puede guardar vacío: rellena al menos un dato (por ejemplo ' + (cols.filter((c) => !ignorar.has(c.k)).slice(0, 2).map((c) => c.n.toLowerCase()).join(' o ') || 'algún campo') + ').'); return }
     setError(null); setGuardando(true)
     const payload = {}
     cols.forEach((c) => { const v = typeof form[c.k] === 'string' ? form[c.k].trim() : form[c.k]; payload[c.k] = vacio(v) ? null : v })
