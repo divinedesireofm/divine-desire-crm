@@ -13,6 +13,7 @@ import { reducirImagen, refrescarFotosModelos } from '../lib/modelPhotos'
 import { readFunctionError } from '../lib/functions'
 import CeldaCopia from '../components/CeldaCopia'
 import { DATOS_MODELOS, permisoModelos } from '../lib/navigation'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 // «Baja» ya no se elige aquí: se hace con el botón «Dar de baja» de la fila (quita también el acceso)
 const STATUS_OPTIONS = ['en_preparacion', 'activa', 'pausada']
@@ -555,7 +556,7 @@ export default function Models() {
         {loading ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm" data-tabla-modelos>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -698,7 +699,7 @@ export default function Models() {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>}
 
@@ -707,7 +708,7 @@ export default function Models() {
           {loading ? (
             <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
           ) : (
-            <div className="overflow-x-auto">
+            <ScrollSuperior>
               <table className="w-full text-sm" data-tabla-bajas>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -753,7 +754,7 @@ export default function Models() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollSuperior>
           )}
         </Panel>
       )}

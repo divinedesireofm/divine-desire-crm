@@ -9,6 +9,7 @@ import { reducirImagen, leerVentasDeCapturas } from '../lib/leerCapturas'
 import { horarioTurno, fechaHoraDoble } from '../lib/horasTurno'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import { Nombre } from '../components/NuevoEquipo'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const TURNOS = [
   { id: 'noche', n: 'Mañana', h: horarioTurno('noche') },
@@ -700,7 +701,7 @@ export default function ShiftReports() {
         {reportes.length === 0 ? (
           <p className="text-sm text-center py-6" style={{ color: 'var(--text-muted)' }}>Sin reportes todavía</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -853,7 +854,7 @@ export default function ShiftReports() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
     </div>

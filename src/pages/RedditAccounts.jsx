@@ -5,6 +5,7 @@ import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { fmtF } from '../lib/excelImport'
 import { antiguedadDe } from '../lib/redditAntiguedad'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const BANEOS = [
   { id: 'ninguno', n: 'Sin baneo', c: 'var(--success)' },
@@ -204,7 +205,7 @@ export default function RedditAccounts() {
         {cargando ? <p className="p-6 text-sm" style={lbl}>Cargando…</p> : visibles.length === 0 ? (
           <p className="p-6 text-sm text-center" style={lbl}>{cuentas.length ? 'Ninguna cuenta coincide con los filtros.' : gestiona ? 'Aún no hay cuentas. Pulsa «+ Añadir cuenta».' : 'Aún no hay cuentas registradas.'}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm">
               <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
                 {['Cuenta', 'Modelo', 'Responsable', 'Estado', 'Baneo', 'Comment karma', 'Post karma', 'Antigüedad', 'Último reporte', ''].map((h) => (
@@ -246,7 +247,7 @@ export default function RedditAccounts() {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
     </div>

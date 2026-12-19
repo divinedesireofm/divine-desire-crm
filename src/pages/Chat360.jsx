@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, PageHeader } from '../components/ui'
 import { Nombre } from '../components/NuevoEquipo'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 function hoyISO() { return new Date().toISOString().slice(0, 10) }
 function hace14diasISO() { return new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10) }
@@ -111,7 +112,7 @@ export default function Chat360() {
         {loading ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -157,7 +158,7 @@ export default function Chat360() {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
     </div>

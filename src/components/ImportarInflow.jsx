@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Select } from './ui'
+import ScrollSuperior from './ScrollSuperior'
 
 const norm = (v) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
 
@@ -165,7 +166,7 @@ export default function ImportarInflow({ profileId, cuantos, onDone }) {
             ))}
           </div>
           <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Vista previa · se importarán {previa.length} fans (sin usuario o sin gasto se descartan)</p>
-          <div className="overflow-x-auto mb-4">
+          <ScrollSuperior className="mb-4">
             <table className="w-full text-sm">
               <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
                 {['Usuario', 'Nombre', 'Gasto', 'PPV', 'Tips', 'Compras', 'Última compra', 'Modelo'].map((c) => <th key={c} className="text-left px-3 py-2 font-medium" style={{ color: 'var(--text-muted)' }}>{c}</th>)}
@@ -181,7 +182,7 @@ export default function ImportarInflow({ profileId, cuantos, onDone }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
           <div className="flex gap-2">
             <Button onClick={importar} disabled={busy || !previa.length}>{busy ? 'Importando…' : `Importar ${previa.length} fans`}</Button>
             <Button variant="ghost" onClick={() => { setAbierto(false); setFilas([]) }}>Cancelar</Button>

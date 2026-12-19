@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { SECTIONS, HIJOS, nombreNivelIG } from '../lib/navigation'
 import { puedeVerPersona, puedeHijoPersona } from '../lib/permisosPersona'
 import { Panel, Button } from './ui'
+import ScrollSuperior from './ScrollSuperior'
 
 const ETIQUETA_TIPO = { pestana: 'Pestaña', dato: 'Dato', accion: 'Acción' }
 const SIN_SQL = /does not exist|schema cache|relation/i
@@ -153,7 +154,7 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
             <Button variant="ghost" onClick={() => setAbiertos({})}>Plegar todo</Button>
             {Object.keys(guardados).length > 0 && <Button variant="ghost" onClick={quitarTodos} disabled={busy} data-quitar-todos-persona>Quitar todos los permisos individuales</Button>}
           </div>
-          <div className="overflow-x-auto rounded-md" style={{ border: '1px solid var(--border)' }}>
+          <ScrollSuperior className="rounded-md" style={{ border: '1px solid var(--border)' }}>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -230,7 +231,7 @@ export default function PermisosPersona({ u, rolesU, onClose, onCambio }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         </>
       )}
       {err && <p className="text-sm mt-3" style={{ color: 'var(--danger)' }} data-permisos-error>{err}</p>}

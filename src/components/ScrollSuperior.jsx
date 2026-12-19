@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 // Envuelve una tabla ancha y pone una barra de desplazamiento horizontal ARRIBA, sincronizada con la de abajo.
 // Con `altoMax` la tabla tiene su propio alto con scroll vertical, y la barra vertical sale a los DOS lados (izquierda y derecha, sincronizadas).
-export default function ScrollSuperior({ children, altoMax }) {
+export default function ScrollSuperior({ children, altoMax, className, style }) {
   const arriba = useRef(null)
   const abajo = useRef(null)
   const izq = useRef(null)
@@ -52,7 +52,7 @@ export default function ScrollSuperior({ children, altoMax }) {
   const lateral = altoMax && vert.total > 0
 
   return (
-    <div>
+    <div className={className} style={style}>
       {/* La barra horizontal se queda FIJA arriba mientras te desplazas hacia abajo por la tabla (solo si la tabla no tiene su propio alto con scroll) */}
       <div ref={arriba} onScroll={sync(arriba, abajo)} aria-label="Desplazamiento horizontal de la tabla" data-barra-horizontal-fija
         style={{ overflowX: 'auto', overflowY: 'hidden', height: hayScroll ? 16 : 0, marginLeft: lateral ? 16 : 0, borderBottom: hayScroll ? '1px solid var(--border)' : 'none', ...(altoMax ? {} : { position: 'sticky', top: topFijo, zIndex: 30, background: 'var(--panel)' }) }}>

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { Panel, PageHeader, DeltaBadge } from '../components/ui'
 import ModelName from '../components/ModelAvatar'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const COLORES = ['var(--accent)', 'var(--gold)', 'var(--success)', 'var(--danger)', '#a78bfa', '#38bdf8']
 
@@ -97,7 +98,7 @@ export default function ModelsComparison() {
           )}
 
           <Panel>
-            <div className="overflow-x-auto">
+            <ScrollSuperior>
               <table className="w-full text-sm">
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -139,7 +140,7 @@ export default function ModelsComparison() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </ScrollSuperior>
           </Panel>
         </>
       )}

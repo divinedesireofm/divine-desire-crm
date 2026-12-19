@@ -5,6 +5,7 @@ import MoneyInput from './MoneyInput'
 import { hoyISO } from '../lib/payTasks'
 import { r2, num, aDate, aISO, sumarDias, difDias, periodosPago, calcularPeriodo, rangosTrabajados, cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
 import { Nombre } from './NuevoEquipo'
+import ScrollSuperior from './ScrollSuperior'
 
 // ---- utilidades ----
 const money = (n) => '$' + Math.abs(num(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -305,7 +306,7 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
       <div className="mx-auto max-w-6xl rounded-xl p-3" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
         <div className="flex items-center gap-3 mb-2 px-1"><p className="font-medium">Editar pago de manager</p><div className="ml-auto"><Button variant="ghost" onClick={onCerrar} data-cerrar-edicion-manager>Cerrar</Button></div></div>
         {msg && <p className="text-sm mb-2" style={{ color: 'var(--danger)' }}>{msg}</p>}
-        {filaModal && <Panel><div className="overflow-x-auto"><table className="w-full text-sm"><Cab /><tbody><Fila f={filaModal} /></tbody></table></div></Panel>}
+        {filaModal && <Panel><ScrollSuperior><table className="w-full text-sm"><Cab /><tbody><Fila f={filaModal} /></tbody></table></ScrollSuperior></Panel>}
       </div>
     </div>
   )
@@ -339,7 +340,7 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
           <button className="text-xs underline" style={lbl} onClick={() => { setY(Number(hoy.slice(0, 4))); setM(Number(hoy.slice(5, 7))) }}>Ir a este mes</button></>}
         </div>
         {vistaM === 'eliminados' ? (eliminados.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>No hay pagos eliminados. Lo que elimines con «Eliminar» aparece aquí para poder restaurarlo.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
+          <ScrollSuperior><table className="w-full text-sm">
             <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Eliminado', 'Manager', 'Fecha de pago', 'Periodo', 'Importe', 'Estado que tenía', ''].map((c) => <th key={c} className="text-left px-3 py-3 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}</tr></thead>
             <tbody>{eliminados.map((e) => { const sn = e.snapshot || {}; return (
               <tr key={e.id} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -351,10 +352,10 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
                 <td className="px-3 py-3 whitespace-nowrap">{sn.periodo ? <span style={{ color: 'var(--success)' }}>✓ Pagado</span> : <span style={lbl}>Pendiente</span>}</td>
                 <td className="px-3 py-3 whitespace-nowrap"><button className="text-xs underline" style={{ color: 'var(--accent)' }} onClick={() => restaurarPago(e)}>Restaurar</button></td>
               </tr>) })}</tbody>
-          </table></div>
+          </table></ScrollSuperior>
         )) : managers.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>No hay managers de {area === 'instagram' ? 'Instagram' : 'chatting'} activos.</p>
           : (listaVista || delMes).length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>{vistaM === 'pendientes' ? 'No hay pagos pendientes. 🎉' : vistaM === 'pagados' ? 'Todavía no hay pagos marcados como pagados.' : 'No hay pagos programados este mes (o aún no habían empezado a ejercer). El calendario de pagos está limitado a unos meses alrededor de hoy.'}</p> : (
-            <div className="overflow-x-auto"><table className="w-full text-sm"><Cab /><tbody>{(listaVista || delMes).map((f) => <Fragment key={f.mg.id + f.pr.pago}>{Fila({ f, resaltar: f.pr.pago === hoy })}</Fragment>)}</tbody></table></div>
+            <ScrollSuperior><table className="w-full text-sm"><Cab /><tbody>{(listaVista || delMes).map((f) => <Fragment key={f.mg.id + f.pr.pago}>{Fila({ f, resaltar: f.pr.pago === hoy })}</Fragment>)}</tbody></table></ScrollSuperior>
           )}
       </Panel>
 

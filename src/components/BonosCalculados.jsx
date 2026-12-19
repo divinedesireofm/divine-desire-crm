@@ -8,6 +8,7 @@ import {
 } from '../lib/bonosCalculo'
 import { Panel, Button, Input } from './ui'
 import MoneyInput from './MoneyInput'
+import ScrollSuperior from './ScrollSuperior'
 
 const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(num(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtF = (iso) => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y.slice(2)}` }
@@ -534,7 +535,7 @@ function PlanCard({ plan, planes = [], cuentas, calculos, bonos, pagos, onEditar
               </>}
         </div>
       )}
-      <div className="overflow-x-auto">
+      <ScrollSuperior>
         <table className="w-full text-sm">
           <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{cabeceras.map(th)}</tr></thead>
           <tbody>
@@ -601,7 +602,7 @@ function PlanCard({ plan, planes = [], cuentas, calculos, bonos, pagos, onEditar
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollSuperior>
       {cambiadas.length > 0 && <div className="px-4 py-3" style={{ borderTop: '1px solid var(--border)' }}><Button data-guardar-todos-abajo disabled={guardandoTodos} onClick={guardarTodos}>{guardandoTodos ? '⏳ Guardando…' : `💾 Guardar todos (${cambiadas.length})`}</Button></div>}
       <p className="px-4 py-3 text-xs" style={lbl}>Escribe los datos de cada chatter (el bono se calcula al momento) y pulsa Guardar en su fila, o «Guardar todos» para guardarlos de golpe: se envía al cuadro general con su fecha de cobro. Puedes cambiar la fecha de cobro de cada chatter con el calendario de su fila: el bono se mueve solo al pago de esa fecha (si no hay pago ese día, se crea uno).</p>
     </Panel>

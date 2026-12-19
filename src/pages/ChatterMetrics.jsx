@@ -15,6 +15,7 @@ import { reducirImagen } from '../lib/leerCapturas'
 import InstruccionesIA from '../components/InstruccionesIA'
 import { leerEstadisticasInflow } from '../lib/leerInflow'
 import { leerLibro, parsearChatters, norm, fmtF, lunesDe, tiempoASegundos, segundosATexto } from '../lib/excelImport'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 // Mismas métricas y fórmulas que el Excel SEGUIMIENTO_CHATTERS
 const METRICAS = [
@@ -450,7 +451,7 @@ export default function ChatterMetrics() {
                   {inf.filas.filter((f) => f.otras?.length).map((f, i) => <p key={i}>{f.nombre}: {f.otras.map((o) => `${o.columna} = ${o.valor}`).join(' · ')}</p>)}
                 </div>
               )}
-              <div className="overflow-x-auto mb-3">
+              <ScrollSuperior className="mb-3">
                 <table className="w-full text-sm">
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -478,7 +479,7 @@ export default function ChatterMetrics() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollSuperior>
               <details className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
                 <summary className="cursor-pointer">Ver todo lo que ha leído la IA, columna por columna</summary>
                 <div className="mt-2 space-y-1">

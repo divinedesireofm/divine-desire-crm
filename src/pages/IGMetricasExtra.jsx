@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel } from '../components/ui'
 import { computeAlertas } from '../lib/igAlertas'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const n0 = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? '—' : Number(v).toLocaleString('es-ES', { maximumFractionDigits: 0 }))
 const n1 = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? '—' : Number(v).toLocaleString('es-ES', { maximumFractionDigits: 1 }))
@@ -137,7 +138,7 @@ export function PanelPublicacion({ filas }) {
   return (
     <div data-publicacion>
       <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Cada lectura trae unas 12 piezas recientes por cuenta, así que si una cuenta publica más de eso entre lectura y lectura, la cifra se queda corta. Lee con regularidad para que sea exacta.</p>
-      <Panel className="overflow-x-auto">
+      <Panel><ScrollSuperior>
         <table className="w-full text-sm">
           <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Cuenta', 'Reels 7 d', 'Posts 7 d', 'Reels 30 d', 'Posts 30 d', 'Ritmo / semana', 'Días sin publicar'].map((c) => <th key={c} className="text-left px-3 py-2 text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}</tr></thead>
           <tbody>
@@ -154,7 +155,7 @@ export function PanelPublicacion({ filas }) {
             })}
           </tbody>
         </table>
-      </Panel>
+      </ScrollSuperior></Panel>
     </div>
   )
 }
@@ -184,7 +185,7 @@ export function PanelComparativa({ filas }) {
         {[['modelo', 'Por modelo'], ['cuenta', 'Por cuenta']].map(([k, t]) => <button key={k} type="button" onClick={() => setPor(k)} data-comp-por={k} className="text-sm px-3 py-1.5 rounded-lg" style={{ border: '1px solid var(--border)', background: por === k ? 'var(--accent)' : 'var(--panel)', color: por === k ? '#fff' : 'var(--text)' }}>{t}</button>)}
       </div>
       <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Las flechas comparan cada fila con la media de todas las cuentas con datos. Crecimiento = seguidores ganados entre la última lectura y la de hace ~7 días.</p>
-      <Panel className="overflow-x-auto">
+      <Panel><ScrollSuperior>
         <table className="w-full text-sm">
           <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['', 'Cuentas', 'Seguidores', 'Crecimiento 7 d', 'Engagement', 'Vistas medias reel', 'Likes medios'].map((c, i) => <th key={i} className="text-left px-3 py-2 text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}</tr></thead>
           <tbody>
@@ -202,7 +203,7 @@ export function PanelComparativa({ filas }) {
             <tr style={{ background: 'var(--panel-alt)' }}><td className="px-3 py-2 font-medium">Media global</td><td className="px-3 py-2 tabular-nums">{global.n}</td><td className="px-3 py-2 tabular-nums">{n0(global.seg)}</td><td className="px-3 py-2 tabular-nums">{global.crec > 0 ? '+' : ''}{n0(global.crec)}</td><td className="px-3 py-2 tabular-nums">{global.eng == null ? '—' : n1(global.eng) + '%'}</td><td className="px-3 py-2 tabular-nums">{n0(global.vistas)}</td><td className="px-3 py-2 tabular-nums">{n0(global.likes)}</td></tr>
           </tbody>
         </table>
-      </Panel>
+      </ScrollSuperior></Panel>
     </div>
   )
 }

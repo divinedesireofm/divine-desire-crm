@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useTabsPermitidas } from '../lib/tabsPermitidas'
 import { useOrdenPestanas } from '../lib/ordenPestanas'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 // ---------------------------------------------------------------------------
 // «Lo que funciona»
@@ -378,7 +379,7 @@ export default function WhatWorks() {
             </Panel>
           )}
 
-          <Panel className="overflow-x-auto">
+          <Panel><ScrollSuperior>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -420,7 +421,7 @@ export default function WhatWorks() {
                 ))}
               </tbody>
             </table>
-          </Panel>
+          </ScrollSuperior></Panel>
         </>
       ) : (
         <>
@@ -428,7 +429,7 @@ export default function WhatWorks() {
             <p className="text-sm font-medium mb-1">Por cuenta</p>
             <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Ganadores = Ganador + Estrella. La media de seguidores por 1.000 usa solo reels ya medidos (sin «Revisar» ni «Esperar»).</p>
             {porCuenta.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Todavía no hay reels registrados.</p> : (
-              <div className="overflow-x-auto">
+              <ScrollSuperior>
                 <table className="w-full text-sm">
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -447,7 +448,7 @@ export default function WhatWorks() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollSuperior>
             )}
           </Panel>
 
@@ -480,7 +481,7 @@ export default function WhatWorks() {
             <p className="text-sm font-medium mb-1">Top 10 reels ganadores</p>
             <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Solo reels con {cfg.dias_espera}+ días y sin trampas (ni reels de prueba ni «sígueme y te mando»).</p>
             {top10.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Todavía no hay reels ganadores.</p> : (
-              <div className="overflow-x-auto">
+              <ScrollSuperior>
                 <table className="w-full text-sm">
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -503,7 +504,7 @@ export default function WhatWorks() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollSuperior>
             )}
           </Panel>
         </>

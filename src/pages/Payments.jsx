@@ -18,6 +18,7 @@ import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
 import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
 import { cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
 import { Nombre } from '../components/NuevoEquipo'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 // ---------- utilidades ----------
 const r2 = (n) => Math.round(n * 100) / 100
@@ -1378,7 +1379,7 @@ function ExtrabajadoresTab({ cuentas, pagos, sel, setSel, notasDe, sumTAplicadas
       </div>
       <Panel>
         {lista.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>Sin pagos registrados.</p> : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm">
               <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
                 {['Fecha', ...(sel === 'todas' ? ['Extrabajador'] : []), 'Bruta', 'Neta', '%', 'Pago base', 'Bonos', 'Adelanto', 'Sanciones', 'Deuda', 'Pago', 'Estado', 'Notas'].map((h) => (
@@ -1409,7 +1410,7 @@ function ExtrabajadoresTab({ cuentas, pagos, sel, setSel, notasDe, sumTAplicadas
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
     </div>

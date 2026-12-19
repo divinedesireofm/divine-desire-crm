@@ -5,6 +5,7 @@ import MoneyInput from './MoneyInput'
 import { cargarTareas, hoyISO, calcularItem, rangosTarea, esRecurrente, diasPagoDe } from '../lib/payTasks'
 
 import { num } from '../lib/numeros'
+import ScrollSuperior from './ScrollSuperior'
 const r2 = (n) => Math.round(n * 100) / 100
 const money = (n) => '$' + Math.abs(num(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtF = (s) => { if (!s) return ''; const [y, m, d] = s.slice(0, 10).split('-'); return `${d}/${m}/${y.slice(2)}` }
@@ -294,7 +295,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
       <Panel>
         <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--border)' }}><p className="font-medium">Tareas</p></div>
         {tasks.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>Todavía no hay tareas. Crea la primera con «+ Nueva tarea».</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
+          <ScrollSuperior><table className="w-full text-sm">
             <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Tarea', 'Responsable', 'Importe', 'Cuándo se paga', 'Estado', ''].map((c) => <th key={c} className="text-left px-3 py-3 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}</tr></thead>
             <tbody>{tasks.map((t) => (
               <tr key={t.id} style={{ borderBottom: '1px solid var(--border)', opacity: t.activa ? 1 : 0.55 }}>
@@ -310,7 +311,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
                   <button className="text-xs underline" style={{ color: 'var(--danger)' }} onClick={() => borrar(t)}>Eliminar</button>
                 </td>
               </tr>))}</tbody>
-          </table></div>
+          </table></ScrollSuperior>
         )}
       </Panel>
 
@@ -329,7 +330,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
         )}
         {!modalIds && filtro === 'eliminados' ? (
         papelera.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>No hay nada eliminado.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
+          <ScrollSuperior><table className="w-full text-sm">
             <thead><tr style={{ borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>{['Eliminado', 'Qué era', 'Detalle', ''].map((c) => <th key={c} className="text-left px-3 py-2.5 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}</tr></thead>
             <tbody>{papelera.map((r) => (
               <tr key={r.id} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -341,10 +342,10 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
                   <button className="text-xs underline" style={{ color: 'var(--danger)' }} onClick={() => borrarDefinitivo(r)}>Borrar para siempre</button>
                 </td>
               </tr>))}</tbody>
-          </table></div>
+          </table></ScrollSuperior>
         )
         ) : visibles.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>No hay cobros en esta vista.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
+          <ScrollSuperior><table className="w-full text-sm">
             <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Día de pago', 'Tarea', 'Responsable', 'Días trabajados', 'Importe', 'Estado', ''].map((c) => <th key={c} className="text-left px-3 py-3 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}</tr></thead>
             <tbody>{visibles.map((i) => {
               const est = estadoItem(i)
@@ -424,7 +425,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
                   </td>
                 </tr>)
             })}</tbody>
-          </table></div>
+          </table></ScrollSuperior>
         )}
       </Panel>
     </div>

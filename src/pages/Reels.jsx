@@ -5,6 +5,7 @@ import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { iaCallJSON, getVoiceGuide, withVoiceGuide } from '../lib/ai'
 import ReelsModelo from './ReelsModelo'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const EMPTY = { titulo: '', categoria: '', fecha_publicacion: '', reproducciones: '', alcance: '', visitas_perfil: '', seguidores_ganados: '', riesgo_restriccion: false, notas: '' }
 const CATEGORIAS = ['rol', 'pregunta_fan', 'chiste_texto', 'cuerpo_estetica', 'romantico', 'humor_remate', 'otro']
@@ -220,7 +221,7 @@ function ReelsEquipo() {
         ) : conRatios.length === 0 ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Sin reels registrados para esta cuenta todavía.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -256,7 +257,7 @@ function ReelsEquipo() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
     </div>

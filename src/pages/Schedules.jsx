@@ -8,6 +8,7 @@ import { ModelAvatar } from '../components/ModelAvatar'
 import { horarioTurno } from '../lib/horasTurno'
 import { conNombres } from '../lib/nombresHorario'
 import { Nombre } from '../components/NuevoEquipo'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const TURNOS = [
   { id: 'noche', n: 'Mañana', h: horarioTurno('noche') },
@@ -303,7 +304,7 @@ function HorarioSemana({ esMgr }) {
             {avisoColor && <p className="text-xs mt-2" style={{ color: 'var(--danger)' }}>{avisoColor}</p>}
           </div>
         )}
-        <div className="overflow-x-auto">
+        <ScrollSuperior>
           <div style={{ display: 'grid', gridTemplateColumns: '110px repeat(7, minmax(128px, 1fr))', gap: 4 }}>
             <div />
             {dias.map((d, i) => (
@@ -361,7 +362,7 @@ function HorarioSemana({ esMgr }) {
               </Fragment>
             ))}
           </div>
-        </div>
+        </ScrollSuperior>
       </Panel>
 
       <Panel className="p-5 mb-4">
@@ -369,7 +370,7 @@ function HorarioSemana({ esMgr }) {
         {resumen.length === 0 ? (
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Nadie asignado esta semana.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-xs text-left" style={{ color: 'var(--text-muted)' }}>
@@ -391,7 +392,7 @@ function HorarioSemana({ esMgr }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
 

@@ -10,6 +10,7 @@ import CopyButton from '../components/CopyButton'
 import ImportarInflow from '../components/ImportarInflow'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import { Nombre } from '../components/NuevoEquipo'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const hoy = () => iso(new Date())
@@ -731,7 +732,7 @@ export default function Recaptures() {
                 {ranking.length} fans · {money(ranking.reduce((a, r) => a + r.total, 0))} en total
                 {sinMonto > 0 ? ` · ${sinMonto} compras ignoradas por falta de @usuario o cantidad` : ''}
               </p>
-              <div className="overflow-x-auto" style={{ maxHeight: 520, overflowY: 'auto' }}>
+              <ScrollSuperior altoMax={520}>
                 <table className="w-full text-sm">
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -758,7 +759,7 @@ export default function Recaptures() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollSuperior>
               {ranking.length > 500 && <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Se muestran los 500 primeros. El Excel incluye todos.</p>}
             </>
           )}

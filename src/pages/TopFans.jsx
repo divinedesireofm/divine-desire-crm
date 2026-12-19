@@ -6,6 +6,7 @@ import { TURNOS_FAN, traerComprasFans, aplanar, rankingFans } from '../lib/topFa
 import { claveFan } from '../lib/fanFicha'
 import FichaFan from '../components/FichaFan'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 const hoy = () => iso(new Date())
@@ -118,7 +119,7 @@ export default function TopFans() {
         <Panel className="p-4">
           {ranking.length === 0 ? <p className="text-sm" style={lbl}>No hay compras con estos filtros.</p> : (
             <>
-              <div className="overflow-x-auto">
+              <ScrollSuperior>
                 <table className="w-full text-sm" data-tabla-fans>
                   <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
                     {['#', 'Fan', 'Ficha', 'Gasto total', 'PPV', 'Tips', 'Compras', 'Mañana', 'Tarde', 'Noche', 'Última compra', 'Modelos', 'Chatters'].map((c) => <th key={c} className="text-left px-3 py-2 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}
@@ -141,7 +142,7 @@ export default function TopFans() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollSuperior>
               {ranking.length > limite && <div className="mt-3 text-center"><Button variant="ghost" onClick={() => setLimite((l) => l + 100)}>Ver 100 más ({ranking.length - limite} restantes)</Button></div>}
               {sinMonto > 0 && <p className="text-xs mt-3" style={lbl}>{sinMonto} compras ignoradas por falta de @usuario o de cantidad. Los reportes anteriores a que se anotaran las cantidades no cuentan.</p>}
             </>

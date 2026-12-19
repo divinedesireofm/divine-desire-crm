@@ -1,3 +1,4 @@
+import ScrollSuperior from './ScrollSuperior'
 export function Panel({ children, className = '', style = {}, ...rest }) {
   return (
     <div
@@ -98,7 +99,7 @@ export function Select({ children, ...props }) {
 
 export function Table({ columns, rows, renderRow }) {
   return (
-    <div className="overflow-x-auto">
+    <ScrollSuperior>
       <table className="w-full text-sm">
         <thead>
           <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -129,7 +130,7 @@ export function Table({ columns, rows, renderRow }) {
           )}
         </tbody>
       </table>
-    </div>
+    </ScrollSuperior>
   )
 }
 

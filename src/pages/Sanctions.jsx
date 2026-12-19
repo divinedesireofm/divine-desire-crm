@@ -5,6 +5,7 @@ import { getProfilesByRoles } from '../lib/roles'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { fmtMoney } from '../lib/pagos'
 import { Nombre } from '../components/NuevoEquipo'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 function fmtFecha(iso) {
   if (!iso) return ''
@@ -125,7 +126,7 @@ export default function Sanctions() {
             Sin sanciones registradas{fChatter !== 'todos' ? ` para ${nameMap[fChatter] || ''}` : ''}.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -162,7 +163,7 @@ export default function Sanctions() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
         {vis.length > 0 && totalMonto > 0 && (
           <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>

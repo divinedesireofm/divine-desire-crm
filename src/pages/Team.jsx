@@ -7,6 +7,7 @@ import PermissionsMatrix from '../components/PermissionsMatrix'
 import PermisosPersona from '../components/PermisosPersona'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import { Nombre } from '../components/NuevoEquipo'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager de Chatting', chatter: 'Chatter', ig_manager: 'Manager de Instagram', ig_assistant: 'Asistente IG', reddit_manager: 'Manager de Reddit', reddit_assistant: 'Asistente de Reddit', planner: 'Planner', masivos: 'Masivos', modelo: 'Modelo' }
 // El rol «modelo» ya no se gestiona desde aquí: las modelos se enlazan desde la sección Modelos («Dar acceso»)
@@ -208,7 +209,7 @@ export default function Team() {
           {exRows.length === 0 ? (
             <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>No hay extrabajadores. Cuando des de baja a alguien, aparecerá aquí con todo su historial intacto.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <ScrollSuperior>
               <table className="w-full text-sm">
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -235,7 +236,7 @@ export default function Team() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </ScrollSuperior>
           )}
         </Panel>
       ) : esAdmin && vista === 'permisos' ? <PermissionsMatrix /> : (<>
@@ -245,7 +246,7 @@ export default function Team() {
         ) : rows.length === 0 ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Sin miembros de equipo todavía.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <ScrollSuperior>
           <table className="w-full text-sm">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -309,7 +310,7 @@ export default function Team() {
               ))}
             </tbody>
           </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
 

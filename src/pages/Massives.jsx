@@ -8,6 +8,7 @@ import CopyButton from '../components/CopyButton'
 import ModelName from '../components/ModelAvatar'
 import { TURNOS, turnoDe, colorFormato, setColoresFormato, PALETA, horaPorDefecto, calcularEnviarEn, horaDoble, subirImagenMasivo, urlImagenMasivo, borrarImagenMasivo } from '../lib/masivos'
 import { horarioTurno, fechaHoraDoble } from '../lib/horasTurno'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
@@ -184,7 +185,7 @@ function MasivosCal() {
           {contador.filas.length === 0 ? (
             <p className="text-sm" style={{ color: 'var(--text-muted)' }} data-contador-vacio>No hay masivos programados esta semana.</p>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
+            <ScrollSuperior>
               <table className="w-full text-sm" style={{ minWidth: 520 }}>
                 <thead>
                   <tr style={{ color: 'var(--text-muted)' }} className="text-xs">
@@ -208,10 +209,10 @@ function MasivosCal() {
                   </tr>
                 </tbody>
               </table>
-            </div>
+            </ScrollSuperior>
           )}
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        <ScrollSuperior>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(140px, 1fr))', gap: 4, minWidth: 7 * 140 }}>
             {DIAS.map((d) => <div key={d} className="text-xs text-center py-1" style={{ color: 'var(--text-muted)' }}>{d.slice(0, 3)}</div>)}
             {cells.map((d, i) => {
@@ -262,7 +263,7 @@ function MasivosCal() {
               )
             })}
           </div>
-        </div>
+        </ScrollSuperior>
       </Panel>
 
       {add && (

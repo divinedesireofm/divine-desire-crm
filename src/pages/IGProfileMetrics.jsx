@@ -409,7 +409,7 @@ export default function IGProfileMetrics() {
               </LineChart>
             </ResponsiveContainer>
           ) : <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Necesitas al menos dos lecturas para ver la evolución. Actualiza de nuevo en unos días.</p>}
-          <div className="overflow-x-auto mt-4">
+          <ScrollSuperior className="mt-4">
             <table className="w-full text-xs">
               <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Fecha', 'Seguidores', 'Siguiendo', 'Posts', 'Likes', 'Coment.', 'Engag.', 'Vistas reels'].map((c) => <th key={c} className="text-left px-2 py-2 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}</tr></thead>
               <tbody>
@@ -423,7 +423,7 @@ export default function IGProfileMetrics() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         </Panel>
       )}
       </>)}

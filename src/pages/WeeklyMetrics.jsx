@@ -6,6 +6,7 @@ import { Panel, Button, Input, Select, PageHeader, DeltaBadge } from '../compone
 import { iaCallJSON, getVoiceGuide, withVoiceGuide } from '../lib/ai'
 import { leerLibro, parsearModelo } from '../lib/excelImport'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const REGLAS_ANALISIS = `Eres el analista de métricas semanales de la agencia Divine Desire (gestión de creadoras de OnlyFans). Analizas los datos de Infloww (chat) y OFM PRO (Instagram) exactamente como lo haría un analista senior del sector. Sigue SIEMPRE estas reglas aprendidas, son innegociables:
 
@@ -608,7 +609,7 @@ export default function WeeklyMetrics() {
         ) : metrics.length === 0 ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Esta modelo aún no tiene semanas registradas.</p>
         ) : (
-          <div className="overflow-x-auto" style={{ maxHeight: 600, overflowY: 'auto' }}>
+          <ScrollSuperior altoMax={600}>
             <table className="text-sm" style={{ minWidth: 'max-content' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -643,7 +644,7 @@ export default function WeeklyMetrics() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollSuperior>
         )}
       </Panel>
 
@@ -652,7 +653,7 @@ export default function WeeklyMetrics() {
           {verGuia ? 'Ocultar' : 'Ver'} qué indica cada métrica y posibles fallos
         </button>
         {verGuia && (
-          <Panel className="mt-3 overflow-x-auto">
+          <Panel className="mt-3"><ScrollSuperior>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -669,7 +670,7 @@ export default function WeeklyMetrics() {
                 ))}
               </tbody>
             </table>
-          </Panel>
+          </ScrollSuperior></Panel>
         )}
       </div>
     </div>

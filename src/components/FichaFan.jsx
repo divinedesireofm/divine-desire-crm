@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input } from './ui'
 import { ETIQUETAS_BASE, claveFan, subirArchivoFan, urlArchivoFan, borrarArchivoFan } from '../lib/fanFicha'
+import ScrollSuperior from './ScrollSuperior'
 
 const lbl = { color: 'var(--text-muted)' }
 const money = (n) => '$' + Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -157,10 +158,10 @@ export default function FichaFan({ fan, compras = [], nombres = {}, onClose, onC
         <Panel className="p-4 mb-8">
           <p className="text-sm font-medium mb-2">Sus compras ({compras.length})</p>
           {compras.length === 0 ? <p className="text-sm" style={lbl}>Sin compras anotadas.</p> : (
-            <div className="overflow-x-auto" style={{ maxHeight: 260, overflowY: 'auto' }}>
+            <ScrollSuperior altoMax={260}>
               <table className="w-full text-sm"><thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Fecha', 'Importe', 'Tipo', 'Turno', 'Chatter', 'Modelo'].map((c) => <th key={c} className="text-left px-2 py-1 font-medium" style={lbl}>{c}</th>)}</tr></thead>
                 <tbody>{compras.map((c, i) => <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}><td className="px-2 py-1 whitespace-nowrap">{fmtF(c.fecha)}</td><td className="px-2 py-1 tabular-nums" style={{ color: 'var(--success)' }}>{money(c.monto)}</td><td className="px-2 py-1">{c.tipo === 'tip' ? 'Tip' : 'PPV'}</td><td className="px-2 py-1">{c.turno}</td><td className="px-2 py-1">{c.chatter}</td><td className="px-2 py-1">{c.modelo}</td></tr>)}</tbody></table>
-            </div>
+            </ScrollSuperior>
           )}
         </Panel>
       </div>

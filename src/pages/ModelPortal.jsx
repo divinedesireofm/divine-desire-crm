@@ -5,6 +5,7 @@ import { Panel, Button, Input, PageHeader, DeltaBadge } from '../components/ui'
 import logo from '../assets/logo.png'
 import { ModelAvatar } from '../components/ModelAvatar'
 import { reducirImagen, refrescarFotosModelos } from '../lib/modelPhotos'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 function fmtEs(n) { return n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: 2 }) }
 const money = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -166,7 +167,7 @@ export default function ModelPortal() {
                     </div>
                   ))}
                 </div>
-                <div className="overflow-x-auto">
+                <ScrollSuperior>
                   <table className="w-full text-sm">
                     <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
                       {['Día', 'PPV', 'Tips', 'Total'].map((h) => <th key={h} className="text-left py-2 pr-3 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{h}</th>)}
@@ -182,7 +183,7 @@ export default function ModelPortal() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollSuperior>
                 <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Últimos 14 días con facturación. Importes brutos registrados por el equipo de chat en sus turnos.</p>
               </>
             )}

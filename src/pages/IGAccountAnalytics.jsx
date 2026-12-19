@@ -7,6 +7,7 @@ import { urlInstagram } from '../lib/instagramLink'
 import InsigniaVerificada from '../components/InsigniaVerificada'
 import { refrescarVerificadas } from '../lib/verificadasIG'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import ScrollSuperior from '../components/ScrollSuperior'
 
 const PERIODOS = [[7, 'Últimos 7 días'], [14, 'Últimos 14 días'], [30, 'Últimos 30 días'], [90, 'Últimos 3 meses'], [180, 'Últimos 6 meses'], [365, 'Últimos 12 meses']]
 const PESTANAS = [['graficas', 'Gráficas'], ['historial', 'Historial'], ['top', 'Top vídeos'], ['relacionadas', 'Relacionadas']]
@@ -271,7 +272,7 @@ export default function IGAccountAnalytics({ cuenta, puedeActualizar, onVolver }
           {pestana === 'historial' && (
             <Panel>
               <p className="text-sm font-medium px-4 pt-4">Historial reciente</p>
-              <div className="overflow-x-auto p-2">
+              <ScrollSuperior className="p-2">
                 <table className="w-full text-sm" data-tabla-historial>
                   <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Fecha', 'Seguidores', 'Siguiendo', 'Vistas', 'Likes', 'Comentarios', 'Publicaciones'].map((c) => <th key={c} className="text-left px-3 py-2 font-medium whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{c}</th>)}</tr></thead>
                   <tbody>
@@ -288,7 +289,7 @@ export default function IGAccountAnalytics({ cuenta, puedeActualizar, onVolver }
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollSuperior>
               <p className="text-xs px-4 pb-4" style={{ color: 'var(--text-muted)' }}>Una fila por día (la última lectura de ese día). Vistas, likes y comentarios son la suma del contenido que conocemos publicado hasta esa fecha.</p>
             </Panel>
           )}
