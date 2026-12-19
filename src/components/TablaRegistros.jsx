@@ -387,6 +387,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     setError(null); setGuardando(true)
     const payload = {}
     cols.forEach((c) => { const v = typeof form[c.k] === 'string' ? form[c.k].trim() : form[c.k]; payload[c.k] = vacio(v) ? null : v })
+    cols.forEach((c) => { if (esDeCompra(form, c)) payload[c.k] = null }) // cuenta comprada: no tiene creador
     const { data: guardada, error: err } = editId
       ? await supabase.from(cfg.tabla).update(payload).eq('id', editId).select().single()
       : await supabase.from(cfg.tabla).insert([payload]).select().single()
@@ -430,11 +431,14 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   }
 
   // Un campo del formulario según su tipo
+  // Campos que no aplican si la cuenta es comprada (p. ej. «Creador» cuando hay «IG original»)
+  const esDeCompra = (r, c) => !!c.sinSi && !vacio(typeof r[c.sinSi] === 'string' ? r[c.sinSi].trim() : r[c.sinSi])
   const campo = (c) => {
     const val = form[c.k] ?? ''
     const set = (v) => setForm((p) => ({ ...p, [c.k]: v }))
     let control
-    if (c.tipo === 'fecha') control = <Input type="date" value={val} onChange={(e) => set(e.target.value)} />
+    if (esDeCompra(form, c)) control = <Input value={c.sinEtiqueta || 'No aplica'} disabled readOnly data-campo-comprada title="Es una cuenta comprada: no la ha creado nadie del equipo" />
+    else if (c.tipo === 'fecha') control = <Input type="date" value={val} onChange={(e) => set(e.target.value)} />
     else if (c.tipo === 'estado') {
       const ops = cfg.estados.includes(val) || !val || (cfg.prohibidos || []).includes(String(val).toUpperCase()) ? cfg.estados : [...cfg.estados, val]
       control = <Select value={val} onChange={(e) => set(e.target.value)}><option value="">Sin estado</option>{ops.map((o) => <option key={o} value={o}>{o}</option>)}</Select>
@@ -486,6 +490,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
       <div key={c.k} className={c.tipo === 'largo' || c.ancho === 2 ? 'sm:col-span-2' : ''}>
         <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>{c.n}</label>
         {control}
+        {esDeCompra(form, c) ? <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>Cuenta comprada: no la ha creado nadie del equipo.</p> : c.ayuda && <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }} data-ayuda-campo>{c.ayuda}</p>}
       </div>
     )
   }
@@ -509,6 +514,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   const celda = (f, c, ocultar) => {
     const v = f[c.k]
     if (ocultar) return null
+    if (esDeCompra(f, c)) return <span className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" data-comprada title="Cuenta comprada: no la ha creado nadie del equipo" style={{ background: 'color-mix(in srgb, var(--accent) 15%, transparent)', color: 'var(--accent)' }}>{c.sinEtiqueta || 'No aplica'}</span>
     if (c.usuarioIG && v) {
       const url = urlInstagram(v)
       const cuerpoIG = <CeldaCopia completo titulo={c.n} texto={usuarioIG(v)}>{url ? <a href={url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta de Instagram">{v}</a> : null}{esVerificadaIG(verificadas, v) && <> <InsigniaVerificada size={14} /></>}</CeldaCopia>

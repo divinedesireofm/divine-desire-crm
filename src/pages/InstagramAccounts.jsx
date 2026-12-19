@@ -431,7 +431,7 @@ export default function InstagramAccounts() {
         const mod = models.find((m) => m.id === f.modelo_id)
         const ficha = {
           estado: tipo, motivo, fecha_eliminacion: fecha, instagram_nuevo: usuario, instagram_original: f.instagram_original || null, correo: f.email || null,
-          link: urlInstagram(usuario) || null, modelo: mod?.stage_name || null, asistente: String(f.responsable || (esModelos ? '' : f.creador) || '').replace(/\s*\(extrabajador\)\s*$/i, '') || null,
+          link: urlInstagram(usuario) || null, modelo: mod?.stage_name || null, asistente: String(f.responsable || (esModelos || String(f.instagram_original || '').trim() ? '' : f.creador) || '').replace(/\s*\(extrabajador\)\s*$/i, '') || null,
           dos_fa: f.dos_fa || null, fecha_asignacion: f.fecha_creacion || null,
           hojas_previas: { [esModelos ? 'modelos' : 'propias']: [f] },   // lo que tenía la fila, para devolverlo si se rehabilita
         }
@@ -492,7 +492,7 @@ export default function InstagramAccounts() {
     const mod = models.find((m) => m.id === f.modelo_id)
     const estadoCuenta = normalizaEstado(est) || 'ACTIVA'
     const status = est.startsWith('ACTIV') ? 'activa' : est.startsWith('SUSP') ? 'suspendida' : est.startsWith('BLOQ') ? 'baneada' : est.startsWith('RESTR') ? 'en_revision' : est.includes('REPOSO') ? 'en_pausa' : 'activa'
-    const creador = String(f.responsable || (esModelos ? '' : f.creador) || '').trim().toLowerCase().replace(/\s*\(extrabajador\)\s*$/, '')   // en Cuentas de modelos, el responsable
+    const creador = String(f.responsable || (esModelos || String(f.instagram_original || '').trim() ? '' : f.creador) || '').trim().toLowerCase().replace(/\s*\(extrabajador\)\s*$/, '')   // en Cuentas de modelos, el responsable
     const asis = assistants.find((x) => String(x.full_name || '').trim().toLowerCase().replace(/\s*\(extrabajador\)\s*$/, '') === creador)
 
     let cuenta = null
