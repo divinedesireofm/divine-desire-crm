@@ -225,6 +225,7 @@ export default function IGPlans() {
 
   // Reels que la modelo ha marcado como hechos, por planificación (se actualiza solo cada 30 s)
   const [hechosPlan, setHechosPlan] = useState({})
+  const [bajas, setBajas] = useState({})   // { cuenta_id: ficha de «Eliminadas» (estado, motivo, fecha_eliminacion) } de las cuentas dadas de baja
   const [noRealPlan, setNoRealPlan] = useState({}) // reels que la modelo marcó «No realizado» (cuentan como resueltos)
   async function cargarHechos() {
     if (!esAsistente) {
@@ -258,6 +259,10 @@ export default function IGPlans() {
     // Las modelos dadas de baja (exmodelos) no salen aquí: ni sus cuentas ni sus planificaciones (no se borra nada; si se reactiva, vuelven)
     const deBaja = new Set((c || []).filter((x) => x.models?.status === 'baja').map((x) => x.id))
     setCuentas((c || []).filter((x) => !deBaja.has(x.id)))
+    // Fichas de baja de las cuentas (motivo y fecha) para señalarlo en sus planificaciones; si no hay permiso para leerlas, se señala igualmente sin detalle
+    Promise.resolve(supabase.from('ig_eliminadas').select('cuenta_id, estado, motivo, fecha_eliminacion').not('cuenta_id', 'is', null).order('fecha_eliminacion', { ascending: true })).then(({ data: el }) => {
+      const m = {}; (el || []).forEach((x) => { m[x.cuenta_id] = x }); setBajas(m)
+    }).catch(() => {})
     setPlanes((p || []).filter((x) => !deBaja.has(x.account_id)))
     supabase.from('models').select('id, color').then(({ data: cs, error }) => {
       if (error) { setColoresOk(false); return }
@@ -307,7 +312,14 @@ export default function IGPlans() {
   const cuentasOp = cuentas.filter(esOperativa)
   // Cuenta suspendida (temporal o indefinidamente): se avisa en sus planificaciones
   const estadoSusp = (id) => { const e = normalizaEstado(estadoDeCuenta(cuenta(id))); return e === 'SUSPENDIDA' || e === 'SUSPENDIDA INDEFINIDAMENTE' ? e : '' }
+  // Cuenta dada de baja (archivada): se señala en sus planificaciones, con la fecha y el motivo si se conocen
+  const fmtBaja = (f) => String(f || '').slice(0, 10).split('-').reverse().join('/')
+  const estaDeBaja = (id) => !!cuenta(id)?.archivada
   const AvisoSuspendida = ({ id }) => {
+    if (estaDeBaja(id)) {
+      const b = bajas[id]
+      return <div className="rounded-lg px-3 py-2 text-sm mb-3" style={{ background: 'rgba(220,38,38,0.12)', border: '1px solid #dc2626', color: '#f87171' }} role="alert" data-aviso-baja={id}>🗑 <strong>@{sinArroba(usuarioDe(id))}</strong> fue dada de baja{b?.fecha_eliminacion ? ` el ${fmtBaja(b.fecha_eliminacion)}` : ''}{b?.estado ? ` (${String(b.estado).toLowerCase()})` : ''}{b?.motivo ? ` · Motivo: ${b.motivo}` : ''}. Esta planificación es de una cuenta que ya no se usa: no la envíes ni la sigas.</div>
+    }
     const e = estadoSusp(id)
     if (!e) return null
     return <div className="rounded-lg px-3 py-2 text-sm mb-3" style={{ background: 'rgba(220,38,38,0.12)', border: '1px solid #dc2626', color: '#f87171' }} role="alert" data-aviso-suspendida={id}>⛔ <strong>@{sinArroba(usuarioDe(id))}</strong> {e === 'SUSPENDIDA' ? 'fue suspendida' : 'fue suspendida indefinidamente'}. Esta planificación es de una cuenta que ahora mismo no se puede usar: revisa su estado antes de enviarla o seguir con ella.</div>
@@ -1287,7 +1299,7 @@ export default function IGPlans() {
                       onClick={() => { if (window.getSelection && String(window.getSelection()).length) return; alternar(p.id) }}
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = abiertos.has(p.id) ? 'var(--panel-alt)' : '' }}>
-                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{estadoSusp(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title="Esta cuenta fue suspendida" data-badge-suspendida>⛔ Suspendida</span>}{!esAsistente && p.pais && <span className="ml-1.5" title={`Público: ${nombrePais(p.pais)}`} data-plan-bandera><Banderas valor={p.pais} /></span>}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{estaDeBaja(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title={bajas[p.account_id]?.motivo ? `Dada de baja: ${bajas[p.account_id].motivo}` : 'Esta cuenta fue dada de baja'} data-badge-baja>🗑 De baja{bajas[p.account_id]?.fecha_eliminacion ? ` · ${fmtBaja(bajas[p.account_id].fecha_eliminacion)}` : ''}</span>}{!estaDeBaja(p.account_id) && estadoSusp(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title="Esta cuenta fue suspendida" data-badge-suspendida>⛔ Suspendida</span>}{!esAsistente && p.pais && <span className="ml-1.5" title={`Público: ${nombrePais(p.pais)}`} data-plan-bandera><Banderas valor={p.pais} /></span>}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
                       {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>
