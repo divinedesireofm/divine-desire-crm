@@ -19,11 +19,15 @@ export function Bandera({ codigo, alto = 14 }) {
 }
 
 // Banderas (y opcionalmente nombres) de un público: valor = 'ES,US' o lista.
-export function Banderas({ valor, nombres = false, alto = 14 }) {
+// sinSalto: las banderas van siempre en una línea y la celda se ensancha para ellas (en tablas con whitespace-nowrap, si no, se salían de su celda)
+export function Banderas({ valor, nombres = false, alto = 14, sinSalto = false }) {
   const cods = Array.isArray(valor) ? valor : partesPublico(valor)
   if (!cods.length) return nombres ? <span>Sin indicar</span> : null
   return (
-    <span className="inline-flex items-center gap-1.5 flex-wrap" data-banderas={cods.join(',')}>
+    // sinSalto: se reserva el ancho de las banderas (hasta ~28 px cada una). Sin esto, la tabla calculaba el ancho de la celda antes de cargar
+    // las imágenes y la segunda bandera se salía de su celda encima de la columna siguiente.
+    <span className={`inline-flex items-center gap-1.5 ${sinSalto ? 'flex-nowrap whitespace-nowrap shrink-0 align-middle' : 'flex-wrap'}`} data-banderas={cods.join(',')}
+      style={sinSalto ? { minWidth: cods.length * Math.round(alto * 2) + (cods.length - 1) * 6 } : undefined}>
       {cods.map((c, i) => (
         <span key={c} className="inline-flex items-center gap-1">
           {i > 0 && nombres && <span style={{ opacity: 0.5 }}>·</span>}
