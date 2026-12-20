@@ -11,6 +11,10 @@ import ScrollSuperior from '../components/ScrollSuperior'
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager de Chatting', chatter: 'Chatter', ig_manager: 'Manager de Instagram', ig_assistant: 'Asistente IG', reddit_manager: 'Manager de Reddit', reddit_assistant: 'Asistente de Reddit', planner: 'Planner', masivos: 'Masivos', modelo: 'Modelo' }
 // El rol «modelo» ya no se gestiona desde aquí: las modelos se enlazan desde la sección Modelos («Dar acceso»)
+// Acciones de cada fila: botones compactos; las menos usadas van en el menú «⋯»
+const BTN_ACCION = 'text-xs font-medium px-3 py-1.5 rounded-lg transition-colors hover:brightness-125'
+const ESTILO_ACCION = { background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', cursor: 'pointer' }
+const ITEM_MENU = 'w-full text-left text-sm px-3 py-2 rounded-md hover:brightness-125 flex items-center gap-2'
 const TODOS_LOS_ROLES = ['manager', 'chatter', 'ig_manager', 'ig_assistant', 'reddit_manager', 'reddit_assistant', 'planner', 'masivos']
 // Orden en que se muestran los grupos: cada persona sale una sola vez, en el grupo de su rol más alto
 const ORDEN_GRUPOS = ['admin', 'manager', 'ig_manager', 'reddit_manager', 'chatter', 'ig_assistant', 'planner', 'masivos', 'reddit_assistant']
@@ -83,6 +87,23 @@ export default function Team() {
   const [editar, setEditar] = useState(null)
   const [resetU, setResetU] = useState(null)
   const [permU, setPermU] = useState(null)   // persona cuyos permisos individuales se están editando (solo admin)
+  const [menuU, setMenuU] = useState(null)       // menú «⋯» abierto: { id, top, left } (posición fija para que no lo recorte la tabla)
+  function abrirMenu(e, id) {
+    if (menuU?.id === id) { setMenuU(null); return }
+    const r = e.currentTarget.getBoundingClientRect()
+    const alto = 190, ancho = 210
+    const top = r.bottom + 6 + alto > window.innerHeight ? Math.max(8, r.top - 6 - alto) : r.bottom + 6
+    setMenuU({ id, top, left: Math.max(8, Math.min(r.right - ancho, window.innerWidth - ancho - 8)) })
+  }
+  useEffect(() => {
+    if (!menuU) return undefined
+    const cerrar = () => setMenuU(null)
+    const tecla = (e) => { if (e.key === 'Escape') setMenuU(null) }
+    const clic = (e) => { if (!e.target.closest?.('[data-menu-acciones],[data-mas-acciones]')) setMenuU(null) }
+    document.addEventListener('mousedown', clic); document.addEventListener('keydown', tecla)
+    window.addEventListener('scroll', cerrar, true); window.addEventListener('resize', cerrar)
+    return () => { document.removeEventListener('mousedown', clic); document.removeEventListener('keydown', tecla); window.removeEventListener('scroll', cerrar, true); window.removeEventListener('resize', cerrar) }
+  }, [menuU])
   const [conPermisos, setConPermisos] = useState(new Set())   // quién tiene permisos individuales
   const [ficha, setFicha] = useState(null)
   const panelRef = useRef(null)
@@ -246,7 +267,7 @@ export default function Team() {
         ) : rows.length === 0 ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Sin miembros de equipo todavía.</p>
         ) : (
-          <ScrollSuperior>
+          <ScrollSuperior llena>
           <table className="w-full text-sm">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -285,22 +306,25 @@ export default function Team() {
                       <StatusBadge status={(!u.password_set || ('primer_acceso' in u && !u.primer_acceso)) ? 'pendiente' : (u.active ? 'activa' : 'baja')} />
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {esAdmin && <button onClick={() => setFicha(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }}>Ficha</button>}
-                      {esAdmin && <button onClick={() => setPermU(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }} data-permisos-persona-btn={u.id}>Permisos</button>}
-                      <button onClick={() => setResetU(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }}>Contraseña manual</button>
-                      <button onClick={() => enviarEmailReset(u)} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }}>Enviar email de reset</button>
-                      {puede && (
-                        <>
-                          <button onClick={() => setEditar({ ...u, roles: rs })} className="text-xs hover:underline mr-3" style={{ color: 'var(--accent)' }}>Editar</button>
-                          {u.id !== profile.id && (
-                            <button onClick={() => toggleActivo(u)} className="text-xs hover:underline mr-3" style={{ color: u.active ? 'var(--danger)' : 'var(--success)' }}>
-                              {u.active ? 'Desactivar' : 'Activar'}
-                            </button>
+                      <span className="inline-flex items-center gap-2">
+                        {esAdmin && <button onClick={() => setFicha(u)} className={BTN_ACCION} style={ESTILO_ACCION}>Ficha</button>}
+                        {esAdmin && <button onClick={() => setPermU(u)} className={BTN_ACCION} style={ESTILO_ACCION} data-permisos-persona-btn={u.id}>Permisos</button>}
+                        {puede && <button onClick={() => setEditar({ ...u, roles: rs })} className={BTN_ACCION} style={ESTILO_ACCION}>Editar</button>}
+                        <button type="button" onClick={(e) => abrirMenu(e, u.id)} className={BTN_ACCION} style={{ ...ESTILO_ACCION, padding: '4px 9px', fontSize: 15, lineHeight: 1 }} aria-label={`Más acciones de ${u.full_name}`} aria-haspopup="menu" aria-expanded={menuU?.id === u.id} data-mas-acciones={u.id}>⋯</button>
+                      </span>
+                      {menuU?.id === u.id && (
+                        <div role="menu" data-menu-acciones={u.id} onClick={(e) => e.stopPropagation()}
+                          style={{ position: 'fixed', top: menuU.top, left: menuU.left, zIndex: 80, minWidth: 210, padding: 6, textAlign: 'left', borderRadius: 10, background: 'var(--panel)', border: '1px solid var(--border)', boxShadow: '0 12px 32px rgba(0,0,0,0.45)' }}>
+                          <button role="menuitem" className={ITEM_MENU} style={{ color: 'var(--text)' }} onClick={() => { setMenuU(null); setResetU(u) }}>🔑 Contraseña manual</button>
+                          <button role="menuitem" className={ITEM_MENU} style={{ color: 'var(--text)' }} onClick={() => { setMenuU(null); enviarEmailReset(u) }}>✉️ Enviar email de reset</button>
+                          {puede && u.id !== profile.id && <div style={{ height: 1, background: 'var(--border)', margin: '4px 2px' }} />}
+                          {puede && u.id !== profile.id && (
+                            <button role="menuitem" className={ITEM_MENU} style={{ color: u.active ? 'var(--danger)' : 'var(--success)' }} onClick={() => { setMenuU(null); toggleActivo(u) }}>{u.active ? '🚫 Desactivar' : '✅ Activar'}</button>
                           )}
-                          {u.id !== profile.id && (
-                            <button onClick={() => borrar(u)} className="text-xs hover:underline" style={{ color: 'var(--danger)' }}>Dar de baja</button>
+                          {puede && u.id !== profile.id && (
+                            <button role="menuitem" className={ITEM_MENU} style={{ color: 'var(--danger)' }} onClick={() => { setMenuU(null); borrar(u) }}>🗑 Dar de baja</button>
                           )}
-                        </>
+                        </div>
                       )}
                     </td>
                   </tr>

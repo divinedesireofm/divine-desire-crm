@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 // Envuelve una tabla ancha y pone una barra de desplazamiento horizontal ARRIBA, sincronizada con la de abajo.
 // Con `altoMax` la tabla tiene su propio alto con scroll vertical, y la barra vertical sale a los DOS lados (izquierda y derecha, sincronizadas).
-export default function ScrollSuperior({ children, altoMax, className, style }) {
+// `llena`: la tabla se estira a todo el ancho disponible (por defecto el contenedor se ajusta al contenido, como siempre)
+export default function ScrollSuperior({ children, altoMax, className, style, llena }) {
   const arriba = useRef(null)
   const abajo = useRef(null)
   const izq = useRef(null)
@@ -66,7 +67,7 @@ export default function ScrollSuperior({ children, altoMax, className, style }) 
           </div>
         )}
         <div ref={abajo} onScroll={(e) => { sync(abajo, arriba)(e); if (lateral) syncV(abajo, izq)() }} className="overflow-x-auto"
-          style={altoMax ? { flex: 1, minWidth: 0, maxHeight: altoMax, overflowY: 'auto' } : undefined}>{children}</div>
+          style={altoMax ? { flex: 1, minWidth: 0, maxHeight: altoMax, overflowY: 'auto' } : llena ? { flex: 1, minWidth: 0 } : undefined}>{children}</div>
       </div>
     </div>
   )
