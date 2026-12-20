@@ -9,7 +9,7 @@ import { useSearchParams } from 'react-router-dom'
 import PlanContenido from './IGPlanView'
 import CopyButton from '../components/CopyButton'
 import VideoReel from '../components/VideoReel'
-import { subirVideo, subirImagenReel, subirEjemplo, ejemplosDe, borrarVideos, videosDe, quitarVideos } from '../lib/planVideos'
+import { subirVideo, subirImagenReel, subirEjemplo, ejemplosDe, borrarVideos, videosDe, quitarVideos, linkVideo } from '../lib/planVideos'
 import EjemploAdjunto from '../components/EjemploAdjunto'
 import { PALETA_MODELOS, colorAuto, esHex } from '../lib/coloresModelo'
 import ImagenesReel from '../components/ImagenesReel'
@@ -89,6 +89,7 @@ function bloqueReel(r) {
   if (r.tematica?.trim()) l.push(`🎯 Temática: ${r.tematica.trim()}`)
   if (esOriginal(r)) { if (r.idea?.trim()) l.push(`💡 IDEA ORIGINAL: ${r.idea.trim()}`) }
   else if (r.link?.trim()) l.push(`🔗 ${r.link.trim()}`)
+  if (r.video?.path) l.push(`🎞 Video del reel: ${linkVideo(r.video.path)}`)
   if (r.gancho?.trim()) l.push(`🎣 ${r.gancho.trim()}`)
   if (r.texto?.trim()) l.push(`📝 ${r.texto.trim()}`)
   if (r.edicion?.trim()) l.push(`📹 Edición: ${r.edicion.trim()}`)
@@ -220,7 +221,6 @@ export default function IGPlans() {
   // Reels que la modelo ha marcado como hechos, por planificación (se actualiza solo cada 30 s)
   const [hechosPlan, setHechosPlan] = useState({})
   const [noRealPlan, setNoRealPlan] = useState({}) // reels que la modelo marcó «No realizado» (cuentan como resueltos)
-  const [editadosPlan, setEditadosPlan] = useState({})
   async function cargarHechos() {
     if (!esAsistente) {
       const { data } = await supabase.from('plan_reels_hechos').select('plan_id').limit(10000)
@@ -228,8 +228,6 @@ export default function IGPlans() {
       const { data: nr } = await supabase.from('plan_reels_no_realizados').select('plan_id').limit(10000)
       const mn = {}; (nr || []).forEach((h) => { mn[h.plan_id] = (mn[h.plan_id] || 0) + 1 }); setNoRealPlan(mn)
     }
-    const { data: ed2 } = await supabase.from('plan_reels_editados').select('plan_id').limit(10000)
-    const m2 = {}; (ed2 || []).forEach((h) => { m2[h.plan_id] = (m2[h.plan_id] || 0) + 1 }); setEditadosPlan(m2)
   }
   useEffect(() => { const t = setInterval(cargarHechos, 30000); return () => clearInterval(t) }, [])
 
@@ -783,7 +781,7 @@ export default function IGPlans() {
       )}
       <PageHeader
         title="Planificaciones de reels"
-        subtitle={esAsistente ? 'Planificaciones ya enviadas a las modelos: mira qué reels hay que editar y subir y cómo, y marca los que ya has subido.' : 'Confecciona la planificación semanal de cada cuenta con la plantilla y copia el texto listo para enviárselo a la chica.'}
+        subtitle={esAsistente ? 'Planificaciones ya enviadas a las modelos: mira qué reels hay que editar y cómo.' : 'Confecciona la planificación semanal de cada cuenta con la plantilla y copia el texto listo para enviárselo a la chica.'}
         action={esAsistente ? null : <span className="flex flex-wrap items-center gap-2">{esAdmin && <Button variant="ghost" onClick={() => setPanelColores((v) => !v)} data-colores-boton title="Elige un color para cada modelo y distingue sus planificaciones">🎨 Colores</Button>}{puedeBorrar && <Button variant="ghost" onClick={abrirLimpieza} data-limpiar-antiguas title="Borrar las planificaciones de hace más de 2 meses para liberar espacio">🧹 Limpiar antiguas</Button>}<Button variant="ghost" onClick={() => setPanelPet((v) => !v)} data-peticiones-boton title="Lo que se necesita planificar: cuentas, cuántos reels de cada tipo, público y nota" style={peticiones.some((x) => !x.plan_id) ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' } : undefined}>📋 Peticiones{peticiones.some((x) => !x.plan_id) ? ` (${peticiones.filter((x) => !x.plan_id).length})` : ''}</Button><Button onClick={nueva} disabled={!cuentasOp.length}>Nueva planificación</Button></span>}
       />
 
@@ -1232,7 +1230,7 @@ export default function IGPlans() {
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
         ) : listaVista.length === 0 ? (
           <p className="text-sm text-center py-6" style={{ color: 'var(--text-muted)' }}>
-            {vista === 'planes' ? 'Todavía no hay planificaciones completas. Una planificación pasa a Completas cuando la modelo marca todos sus reels como hechos.' : vista === 'proceso' ? (esAsistente ? 'Todavía no hay planificaciones enviadas en proceso. Cuando el equipo envíe una a la modelo, aparecerá aquí.' : 'No hay planificaciones en proceso. Envía un borrador y pasará aquí.') : 'No hay borradores. Pulsa «Nueva planificación»: se guarda aquí hasta que la envíes.'}
+            {vista === 'planes' ? 'Todavía no hay planificaciones completas. Una planificación pasa a Completas cuando todos sus reels están marcados como hechos (lo marca el equipo a mano).' : vista === 'proceso' ? (esAsistente ? 'Todavía no hay planificaciones enviadas en proceso. Cuando el equipo envíe una a la modelo, aparecerá aquí.' : 'No hay planificaciones en proceso. Envía un borrador y pasará aquí.') : 'No hay borradores. Pulsa «Nueva planificación»: se guarda aquí hasta que la envíes.'}
           </p>
         ) : (
           <ScrollSuperior altoMax="calc(100vh - 260px)">
@@ -1275,11 +1273,6 @@ export default function IGPlans() {
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span style={{ color: est[1] }}>{est[0]}</span>
                         {p.estado !== 'borrador' && p.enviado_at && <span className="text-xs block" style={{ color: 'var(--success)' }}>✓ Enviada · {fmtExacta(p.enviado_at)}</span>}
-                        {p.estado !== 'borrador' && p.enviado_at && totalReels(p) > 0 && esAsistente && (
-                          <span className="text-xs block" data-editados-plan={p.id} style={{ color: (editadosPlan[p.id] || 0) >= totalReels(p) ? 'var(--success)' : 'var(--text-muted)' }}>
-                            {(editadosPlan[p.id] || 0) >= totalReels(p) ? '✅' : '☑'} Reels subidos: {editadosPlan[p.id] || 0}/{totalReels(p)}
-                          </span>
-                        )}
                         {p.estado !== 'borrador' && p.enviado_at && totalReels(p) > 0 && !esAsistente && (
                           <span className="text-xs block" data-hechos-plan={p.id} style={{ color: (hechosPlan[p.id] || 0) >= totalReels(p) ? 'var(--success)' : 'var(--text-muted)' }}>
                             {(hechosPlan[p.id] || 0) >= totalReels(p) ? '✅' : '☑'} Reels hechos por la modelo: {hechosPlan[p.id] || 0}/{totalReels(p)}
@@ -1287,11 +1280,6 @@ export default function IGPlans() {
                         )}
                         {p.estado !== 'borrador' && p.enviado_at && (noRealPlan[p.id] || 0) > 0 && !esAsistente && (
                           <span className="text-xs block" data-no-realizados-plan={p.id} style={{ color: 'var(--warning, #d97706)' }}>🚫 No realizados: {noRealPlan[p.id]} · mira el motivo dentro</span>
-                        )}
-                        {p.estado !== 'borrador' && p.enviado_at && totalReels(p) > 0 && !esAsistente && (
-                          <span className="text-xs block" data-editados-plan={p.id} style={{ color: (editadosPlan[p.id] || 0) >= totalReels(p) ? 'var(--success)' : 'var(--text-muted)' }}>
-                            {(editadosPlan[p.id] || 0) >= totalReels(p) ? '✅' : '⬆️'} Reels subidos: {editadosPlan[p.id] || 0}/{totalReels(p)}
-                          </span>
                         )}
                         {p.hecha_at && <span className="text-xs block" data-plan-hecha style={{ color: 'var(--success)' }}>✓ Hecha{p.hecha_auto ? ' automáticamente' : ''} · {fmtExacta(p.hecha_at)}{p.hecha_auto ? ' · todos los reels hechos y subidos' : ' · videos borrados'}</span>}
                       </td>

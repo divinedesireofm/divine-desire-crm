@@ -110,6 +110,12 @@ export async function descargarVideo(path, nombre) {
   return { ok: true }
 }
 
+// Link corto para ver el video en el navegador sin iniciar sesión (página /video del CRM).
+// Va dentro del texto que se copia para mandar a las modelos.
+export const linkVideo = (path) => `${window.location.origin}/video?f=${encodeURIComponent(path)}`
+// Dirección directa del archivo (solo funciona si el almacén «ig-plan-videos» es público: SQL del lote 371)
+export const urlPublicaVideo = (path) => supabase.storage.from(BUCKET).getPublicUrl(path).data?.publicUrl || ''
+
 const cache = new Map() // path -> { url, hasta }
 export async function urlVideo(path, forzar = false) {
   const c = cache.get(path)

@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { NuevosEquipoProvider } from './context/NuevosEquipoContext'
 import Layout from './components/Layout'
 import Login from './pages/Login'
+import VerVideo from './pages/VerVideo'
 import Dashboard from './pages/Dashboard'
 import Home from './pages/Home'
 import Models from './pages/Models'
@@ -95,6 +96,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/restablecer-contrasena" element={<SetPassword />} />
+      <Route path="/video" element={<VerVideo />} />   {/* link público del video de un reel (sin sesión) */}
       <Route
         path="/"
         element={
