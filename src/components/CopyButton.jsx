@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Button } from './ui'
 
-export default function CopyButton({ text, label }) {
+export default function CopyButton({ text, label, variant = 'ghost' }) {
   const [ok, setOk] = useState(false)
   return (
     <Button
-      variant="ghost"
+      variant={variant}
       onClick={() => {
         navigator.clipboard.writeText(text).catch(() => {})
         setOk(true)

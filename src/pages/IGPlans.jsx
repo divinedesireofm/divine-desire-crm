@@ -1320,13 +1320,13 @@ export default function IGPlans() {
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{plural((p.dias || []).length, 'día', 'días')} · {plural(totalReels(p), 'reel', 'reels')}{videosDe(p.dias).length > 0 && <span> · 🎞 {plural(videosDe(p.dias).length, 'video', 'videos')}</span>}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap cursor-default" onClick={(e) => e.stopPropagation()}>
-                        <button className="text-xs underline mr-3" onClick={() => { navigator.clipboard.writeText(linkDe(p.id)).catch(() => {}); alert('Link copiado.') }}>🔗 Copiar link</button>
+                        {!esAsistente && <button className="text-xs underline mr-3 font-semibold" data-copiar-texto style={{ color: 'var(--accent)' }} onClick={() => { navigator.clipboard.writeText(textoPlan(p, usuarioDe(p.account_id))).catch(() => {}); setMsg(''); alert('Texto copiado.') }}>📋 Copiar texto</button>}
+                        <button className="text-xs underline mr-3" data-copiar-link style={{ color: 'var(--text-muted)' }} onClick={() => { navigator.clipboard.writeText(linkDe(p.id)).catch(() => {}); alert('Link copiado.') }}>🔗 Copiar link</button>
                         {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3 font-medium" data-enviar-borrador style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo y pasa a «En proceso» ya enviada">Enviar</button>}
                         {esAsistente ? (
                           <button className="text-xs underline mr-3" onClick={() => alternar(p.id)}>{abiertos.has(p.id) ? 'Ocultar' : 'Ver planificación'}</button>
                         ) : (<>
                         <button className="text-xs underline mr-3" onClick={() => abrir(p)}>Abrir / editar</button>
-                        <button className="text-xs underline mr-3" onClick={() => { navigator.clipboard.writeText(textoPlan(p, usuarioDe(p.account_id))).catch(() => {}); setMsg(''); alert('Texto copiado.') }}>Copiar texto</button>
                         {p.estado !== 'borrador' && (p.enviado_at
                           ? <button className="text-xs underline mr-3 font-medium" data-quitar-enviado style={{ color: 'var(--danger)' }} onClick={() => marcarEnviada(p, false)} title="La modelo dejará de verla hasta que la vuelvas a enviar">Quitar como enviado</button>
                           : <button className="text-xs underline mr-3 font-medium" data-enviar style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo: le aparece al instante">Enviar</button>)}

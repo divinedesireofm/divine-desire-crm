@@ -114,8 +114,8 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
       )}
       {errHecho && <p className="text-sm mb-2" style={{ color: 'var(--danger)' }}>{errHecho}</p>}
       <div className="flex flex-wrap gap-2 mb-3">
+        <CopyButton text={texto} label="📋 Copiar texto" variant="primary" />   {/* lo principal: el texto (con los links de los videos) que se manda a la modelo */}
         {!paraModelo && !paraAsistente && <CopyButton text={linkPlan} label="🔗 Copiar link de esta planificación" />}
-        <CopyButton text={texto} label="Copiar texto" />
       </div>
       {(plan.periodo_desde || plan.periodo_hasta) && <p className="text-sm mb-3">📅 <strong>Planificación del</strong> {textoPeriodo(plan)}</p>}
       {plan.reglas?.trim() && (
