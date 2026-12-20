@@ -12,6 +12,9 @@ export const FPS_MAX = 30
 // 480 px de lado corto, ~0,5 Mbps, 24 fps y audio mono a 48 kbps (≈ 4 MB por minuto).
 export const PERFILES = {
   normal: { lado: LADO_CORTO_MAX, objetivo: BITRATE_OBJETIVO, minimo: BITRATE_MINIMO, audio: AUDIO_BITRATE, fps: FPS_MAX, canales: 2, maxLigero: 2.5 },
+  // Perfil «reel»: videos de referencia de las planificaciones (la modelo solo tiene que verlos en el móvil para replicarlos):
+  // 540 px de lado corto, ~0,9 Mbps, audio mono a 64 kbps (≈ 7 MB por minuto, un reel de 30 s ≈ 3,5 MB; el «normal» pesaba el doble)
+  reel: { lado: 540, objetivo: 900_000, minimo: 450_000, audio: 64_000, fps: FPS_MAX, canales: 1, maxLigero: 1.5 },
   maximo: { lado: 480, objetivo: 500_000, minimo: 250_000, audio: 48_000, fps: 24, canales: 1, maxLigero: 0.8 },
 }
 

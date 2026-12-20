@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { urlPublicaVideo, urlVideo } from '../lib/planVideos'
@@ -9,7 +9,9 @@ export default function VerVideo() {
   const [params] = useSearchParams()
   const f = params.get('f') || ''
   const esImagen = /\.(jpe?g|png|webp|gif)$/i.test(f)
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(f ? urlPublicaVideo(f) : '')   // el archivo empieza a cargarse YA, en paralelo a la comprobación
+  const [ok, setOk] = useState(false)   // el CRM ya confirmó que el archivo sigue activo: solo entonces se muestra
+  const ref = useRef(null)
   const [fallo, setFallo] = useState(!f)
   const [bajando, setBajando] = useState(false)
   const [errDesc, setErrDesc] = useState('')
@@ -28,10 +30,12 @@ export default function VerVideo() {
     let vivo = true
     Promise.resolve(supabase.rpc('video_activo', { p_path: f })).then(({ data }) => {
       if (!vivo) return
-      if (data === false) setFallo(true); else setUrl(urlPublicaVideo(f))   // si la función aún no existe (error), se intenta igualmente
-    }).catch(() => { if (vivo) setUrl(urlPublicaVideo(f)) })
+      if (data === false) setFallo(true); else setOk(true)   // si la función aún no existe (error), se muestra igualmente
+    }).catch(() => { if (vivo) setOk(true) })
     return () => { vivo = false }
   }, [f])
+
+  useEffect(() => { if (ok && ref.current && !esImagen) ref.current.play?.().catch(() => {}) }, [ok, esImagen])
 
   // Si el almacén no fuese público pero quien abre el link tiene sesión, se usa una dirección firmada
   async function alFallar() {
@@ -59,12 +63,15 @@ export default function VerVideo() {
         </div>
       ) : (
         !url ? <p className="text-sm" style={{ color: '#aaa' }}>Cargando…</p> : <>
-          {esImagen
-            ? <img src={url} alt="" onError={alFallar} data-imagen-publica style={{ width: '100%', maxWidth: 480, maxHeight: '82vh', objectFit: 'contain' }} />
-            : <video src={url} controls autoPlay playsInline preload="auto" onError={alFallar} data-video-reproductor style={{ width: '100%', maxWidth: 480, maxHeight: '82vh', background: '#000' }} />}
-          <div className="mt-4 flex flex-col items-center gap-2">
-            <button type="button" onClick={descargar} disabled={bajando} data-descargar-video className="px-5 py-3 rounded-full text-base font-medium" style={{ background: '#fff', color: '#000', opacity: bajando ? 0.6 : 1 }}>{bajando ? 'Descargando…' : '⬇ Descargar video'}</button>
-            {errDesc && <p className="text-sm text-center" style={{ color: '#fca5a5' }}>{errDesc}</p>}
+          {!ok && <p className="text-sm" style={{ color: '#aaa' }} data-comprobando>Cargando…</p>}
+          <div style={ok ? undefined : { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0, pointerEvents: 'none' }} data-contenido-visible={ok ? '1' : '0'}>
+            {esImagen
+              ? <img src={url} alt="" onError={alFallar} data-imagen-publica style={{ width: '100%', maxWidth: 480, maxHeight: '82vh', objectFit: 'contain' }} />
+              : <video ref={ref} src={url} controls playsInline preload="auto" onError={alFallar} data-video-reproductor style={{ width: '100%', maxWidth: 480, maxHeight: '82vh', background: '#000' }} />}
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <button type="button" onClick={descargar} disabled={bajando} data-descargar-video className="px-5 py-3 rounded-full text-base font-medium" style={{ background: '#fff', color: '#000', opacity: bajando ? 0.6 : 1 }}>{bajando ? 'Descargando…' : '⬇ Descargar'}</button>
+              {errDesc && <p className="text-sm text-center" style={{ color: '#fca5a5' }}>{errDesc}</p>}
+            </div>
           </div>
         </>
       )}

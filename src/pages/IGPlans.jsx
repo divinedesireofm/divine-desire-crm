@@ -169,6 +169,7 @@ export default function IGPlans() {
   const [equipo, setEquipo] = useState([])
   const [todosNombres, setTodosNombres] = useState({})
   const [toast, setToast] = useState('')
+  const [envio, setEnvio] = useState(null)   // borrador a punto de enviarse: ventana con el texto para copiar y el recordatorio del nuevo flujo
   const [params] = useSearchParams()
   const [abiertos, setAbiertos] = useState(() => new Set(params.get('ver') ? [params.get('ver')] : []))
   // Al desplegar una planificación se recuerda dónde estabas (scroll de la tabla y de la página); al plegarla se vuelve exactamente ahí.
@@ -809,6 +810,32 @@ export default function IGPlans() {
 
   return (
     <div>
+      {envio && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }} data-ventana-envio role="dialog" aria-modal="true" onClick={() => setEnvio(null)}>
+          <div className="w-full max-w-lg rounded-xl p-5 space-y-4 overflow-y-auto" style={{ background: 'var(--panel)', border: '1px solid var(--border)', maxHeight: '90vh' }} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-semibold text-lg">📤 Enviar planificación de @{sinArroba(usuarioDe(envio.account_id))}</p>
+              <button type="button" onClick={() => setEnvio(null)} aria-label="Cerrar" className="text-sm" style={{ color: 'var(--text-muted)' }}>✕</button>
+            </div>
+            <div className="rounded-lg p-3" style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent)' }}>
+              <p className="text-sm font-medium mb-2">1. Copia el texto y mándalo por Telegram a la modelo</p>
+              <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Ya lleva los links de los reels y los de los videos, ejemplos e imágenes para que los abra en el navegador.</p>
+              <CopyButton text={textoPlan(envio, usuarioDe(envio.account_id) || 'cuenta')} label="📋 Copiar texto de la planificación" variant="primary" />
+            </div>
+            <div className="rounded-lg p-3 text-sm space-y-1.5" style={{ border: '1px solid var(--border)' }} data-recordatorio-envio>
+              <p className="font-medium">🔔 Recuerda cómo funciona ahora</p>
+              <p>• La planificación se le pasa a la modelo por <strong>Telegram</strong> (el texto de arriba). Ella ya no marca nada en el CRM.</p>
+              <p>• Los <strong>managers o encargados</strong> hacen el seguimiento de los reels que sube cada modelo y los marcan en el CRM como <strong>«Hecho»</strong> o <strong>«No realizado»</strong> (con su motivo), reel a reel.</p>
+              <p>• Los asistentes solo consultan la planificación: ya no marcan reels como subidos.</p>
+              <p>• Al resolver todos los reels, la planificación se da por hecha y sus videos se <strong>borran</strong> (los links dejan de funcionar).</p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="ghost" onClick={() => setEnvio(null)} data-envio-cancelar>Cancelar</Button>
+              <Button onClick={() => { const p = envio; setEnvio(null); enviarPlan(p) }} data-envio-confirmar>Enviar planificación</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {toast && (
         <div role="status" className="fixed bottom-6 right-6 z-[70] px-4 py-3 rounded-lg text-sm font-medium shadow-lg" style={{ background: 'var(--panel)', border: '1px solid var(--success)', color: 'var(--success)', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }}>
           {toast}
@@ -1322,7 +1349,7 @@ export default function IGPlans() {
                       <td className="px-3 py-2 text-right whitespace-nowrap cursor-default" onClick={(e) => e.stopPropagation()}>
                         {!esAsistente && <button className="text-xs underline mr-3 font-semibold" data-copiar-texto style={{ color: 'var(--accent)' }} onClick={() => { navigator.clipboard.writeText(textoPlan(p, usuarioDe(p.account_id))).catch(() => {}); setMsg(''); alert('Texto copiado.') }}>📋 Copiar texto</button>}
                         <button className="text-xs underline mr-3" data-copiar-link style={{ color: 'var(--text-muted)' }} onClick={() => { navigator.clipboard.writeText(linkDe(p.id)).catch(() => {}); alert('Link copiado.') }}>🔗 Copiar link</button>
-                        {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3 font-medium" data-enviar-borrador style={{ color: 'var(--success)' }} onClick={() => enviarPlan(p)} title="Se la envía a la modelo y pasa a «En proceso» ya enviada">Enviar</button>}
+                        {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3 font-medium" data-enviar-borrador style={{ color: 'var(--success)' }} onClick={() => setEnvio(p)} title="Se la envía a la modelo y pasa a «En proceso» ya enviada">Enviar</button>}
                         {esAsistente ? (
                           <button className="text-xs underline mr-3" onClick={() => alternar(p.id)}>{abiertos.has(p.id) ? 'Ocultar' : 'Ver planificación'}</button>
                         ) : (<>

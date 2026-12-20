@@ -40,7 +40,7 @@ export async function subirVideo(file, cuentaId, onEstado) {
   if (!/^video\//.test(file.type || '')) return { error: 'Ese archivo no es un video (usa mp4, mov o webm).' }
   if (file.size > MAX_ORIGINAL_MB * 1024 * 1024) return { error: `El video pesa ${(file.size / 1048576).toFixed(0)} MB; el máximo para elegirlo es ${MAX_ORIGINAL_MB} MB. Recórtalo e inténtalo de nuevo.` }
   onEstado?.('Comprimiendo… 0 %')
-  const c = await comprimirVideo(file, (p) => onEstado?.(`Comprimiendo… ${Math.round(p * 100)} %`))
+  const c = await comprimirVideo(file, (p) => onEstado?.(`Comprimiendo… ${Math.round(p * 100)} %`), { perfil: 'reel' })   // perfil ligero: carga rápido en el móvil de la modelo
   const archivo = c.file
   if (archivo.size > MAX_MB * 1024 * 1024) return { error: `El video pesa ${(archivo.size / 1048576).toFixed(0)} MB incluso después de comprimirlo y el máximo es ${MAX_MB} MB. Recórtalo (más corto) e inténtalo de nuevo.${c.motivo ? ' (' + c.motivo + ')' : ''}` }
   onEstado?.('Subiendo video…')
