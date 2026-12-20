@@ -90,9 +90,14 @@ function bloqueReel(r) {
   if (esOriginal(r)) { if (r.idea?.trim()) l.push(`💡 IDEA ORIGINAL: ${r.idea.trim()}`) }
   else if (r.link?.trim()) l.push(`🔗 ${r.link.trim()}`)
   if (r.video?.path) l.push(`🎞 Video del reel: ${linkVideo(r.video.path)}`)
+  ;(Array.isArray(r.imagenes) ? r.imagenes : []).filter((im) => im?.path).forEach((im, i, a) => l.push(`🖼 Imagen de aclaración${a.length > 1 ? ' ' + (i + 1) : ''}: ${linkVideo(im.path)}`))
+  const ejemplo = (a, de) => { if (a?.path) l.push(`📎 Ejemplo de ${de} (${a.tipo === 'video' ? 'video' : 'imagen'}): ${linkVideo(a.path)}`) }
   if (r.gancho?.trim()) l.push(`🎣 ${r.gancho.trim()}`)
+  ejemplo(r.ej_gancho, 'gancho')
   if (r.texto?.trim()) l.push(`📝 ${r.texto.trim()}`)
+  ejemplo(r.ej_texto, 'indicaciones')
   if (r.edicion?.trim()) l.push(`📹 Edición: ${r.edicion.trim()}`)
+  ejemplo(r.ej_edicion, 'edición')
   return l.join('\n')
 }
 export function textoDia(d, i) {
@@ -704,6 +709,24 @@ export default function IGPlans() {
     cargar(true)
   }
   // Planificación terminada: se borran sus videos del CRM para que no se acumulen (los enlaces y textos se conservan)
+  // Cuando el equipo marca el último reel pendiente (hecho o «No realizado»), la planificación queda resuelta:
+  // se ofrece darla por hecha, que es lo que borra sus videos del CRM (y deja de funcionar su link)
+  const comprobandoRef = useRef(false)
+  async function alCambiarMarcas(planId) {
+    if (comprobandoRef.current) return
+    comprobandoRef.current = true
+    try { await comprobarResuelta(planId) } finally { comprobandoRef.current = false }
+  }
+  async function comprobarResuelta(planId) {
+    await cargarHechos()
+    const p = planes.find((x) => String(x.id) === String(planId))
+    if (!p || p.hecha_at) return
+    const total = (p.dias || []).reduce((a, d) => a + (d.reels?.length || 0), 0)
+    if (!total || !videosDe(p.dias).length) return
+    const [h, n] = await Promise.all([supabase.from('plan_reels_hechos').select('dia, reel').eq('plan_id', p.id), supabase.from('plan_reels_no_realizados').select('dia, reel').eq('plan_id', p.id)])
+    const resueltos = new Set([...(h.data || []), ...(n.data || [])].map((x) => x.dia + ':' + x.reel))
+    if (resueltos.size >= total) await marcarHecha(p)
+  }
   async function marcarHecha(p) {
     const vs = videosDe(p.dias)
     const aviso = vs.length
@@ -1308,7 +1331,7 @@ export default function IGPlans() {
                       <tr style={{ borderBottom: '1px solid var(--border)' }}>
                         <td colSpan={nCols} className="px-3 pb-4 pt-1" style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}>
                           <AvisoSuspendida id={p.account_id} />
-                          <PlanContenido plan={p} usuario={usuarioDe(p.account_id)} linkPlan={linkDe(p.id)} paraAsistente={esAsistente} onHechos={() => cargarHechos()} onNoRealizado={() => cargarHechos()} />
+                          <PlanContenido plan={p} usuario={usuarioDe(p.account_id)} linkPlan={linkDe(p.id)} paraAsistente={esAsistente} onHechos={(id) => alCambiarMarcas(id)} onNoRealizado={(id) => alCambiarMarcas(id)} />
                         </td>
                       </tr>
                     )}

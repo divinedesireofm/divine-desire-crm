@@ -15,7 +15,7 @@ const nTipo = (id) => (id === 'marca_personal' ? 'Marca personal' : 'Sugerente')
 const esUrl = (t) => /^https?:\/\//i.test(String(t || '').trim())
 
 // Contenido de una planificación en solo lectura (se muestra desplegado dentro de la lista)
-// paraModelo: la modelo ve la planificación (ya no marca «hecho»: lo marca el equipo; solo puede indicar «No realizado»). paraAsistente: el asistente la ve sin marcar nada ni ver los «hechos». Sin ninguno (admin, manager, planner): ve los «hechos» y puede marcarlos a mano.
+// paraModelo: la modelo solo ve la planificación (el «hecho» y el «No realizado» los marca el equipo). paraAsistente: el asistente la ve sin marcar nada ni ver los «hechos». Sin ninguno (admin, manager, planner): ve los «hechos» y puede marcarlos a mano.
 export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = false, paraAsistente = false, onHechos = null, onNoRealizado = null, soloAireLibre = false }) {
   const texto = useMemo(() => textoPlan(plan, usuario || 'cuenta'), [plan, usuario])
   const { hasAnyRole } = useAuth()
@@ -82,9 +82,9 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
     const k = di + ':' + ri; const motivo = motivoTexto.trim()
     if (!motivo) { setErrHecho('Escribe por qué no has podido hacerlo.'); return }
     setGuardandoNR(true); setErrHecho('')
-    const { error } = await supabase.rpc('marcar_reel_no_realizado', { p_plan: plan.id, p_dia: di, p_reel: ri, p_motivo: motivo, p_activo: true })
+    const { error } = await supabase.rpc('marcar_reel_no_realizado_equipo', { p_plan: String(plan.id), p_dia: di, p_reel: ri, p_motivo: motivo, p_activo: true })
     setGuardandoNR(false)
-    if (error) { setErrHecho('No se pudo guardar. Inténtalo de nuevo.'); return }
+    if (error) { setErrHecho(/marcar_reel_no_realizado_equipo|function|schema cache/i.test(error.message || '') ? 'Falta ejecutar el SQL del lote 372 en Supabase (marcar «No realizado»).' : 'No se pudo guardar: ' + (error.message || 'inténtalo de nuevo.')); return }
     const eraHecho = !!hechos[k]
     setNoReal((n0) => ({ ...n0, [k]: { motivo, at: new Date().toISOString() } }))
     if (eraHecho) { setHechos((h) => { const n = { ...h }; delete n[k]; return n }); if (onHechos) onHechos(plan.id, k, false) }
@@ -95,7 +95,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
     const k = di + ':' + ri; const antes = noReal[k]
     setErrHecho('')
     setNoReal((n0) => { const n = { ...n0 }; delete n[k]; return n })
-    const { error } = await supabase.rpc('marcar_reel_no_realizado', { p_plan: plan.id, p_dia: di, p_reel: ri, p_motivo: '', p_activo: false })
+    const { error } = await supabase.rpc('marcar_reel_no_realizado_equipo', { p_plan: String(plan.id), p_dia: di, p_reel: ri, p_motivo: '', p_activo: false })
     if (error) { setErrHecho('No se pudo guardar el cambio. Inténtalo de nuevo.'); setNoReal((n0) => ({ ...n0, [k]: antes })) }
     else if (onNoRealizado) onNoRealizado(plan.id, k, false)
   }
@@ -180,7 +180,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                   {r.edicion?.trim() && <p className="whitespace-pre-wrap mt-1">📹 <strong>Edición:</strong> <TextoConLinks texto={r.edicion} /></p>}
                   <EjemploAdjunto clave="ej_edicion" etiqueta="edición" adjunto={r.ej_edicion} />
                   {!r.tematica?.trim() && !r.link?.trim() && !r.idea?.trim() && !(r.imagenes || []).length && !r.gancho?.trim() && !r.texto?.trim() && !r.edicion?.trim() && !r.video?.path && !ejemplosDe(r).length && <p style={lbl}>Sin contenido todavía.</p>}
-                  {!paraModelo && !paraAsistente && noReal[di + ':' + ri] && (
+                  {!paraModelo && !paraAsistente && !puedeMarcarManual && noReal[di + ':' + ri] && (
                     <div className="rounded-md p-3 mt-2 whitespace-pre-wrap" data-motivo-no-realizado={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
                       <p className="text-xs font-semibold mb-1" style={{ color: 'var(--warning, #d97706)' }}>🚫 Motivo de la modelo por el que no se hizo</p>
                       {noReal[di + ':' + ri].motivo}
@@ -195,12 +195,12 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                       </button>
                     </div>
                   )}
-                  {paraModelo && <div className="mt-3">
+                  {puedeMarcarManual && <div className="mt-3">
                       {motivoAbierto === di + ':' + ri ? (
                         <div className="mt-2 rounded-md p-3" data-no-realizado-form={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
-                          <label className="text-sm font-medium block mb-1">¿Por qué no has podido hacer este reel?</label>
+                          <label className="text-sm font-medium block mb-1">¿Por qué no se ha podido hacer este reel?</label>
                           <textarea rows={3} autoFocus value={motivoTexto} onChange={(e) => setMotivoTexto(e.target.value)} data-no-realizado-motivo={di + ':' + ri}
-                            placeholder="Escríbelo aquí para que el equipo lo sepa (ej.: estaré fuera de casa, no tengo el material…)"
+                            placeholder="Motivo (ej.: la modelo estará fuera de casa, no tiene el material…)"
                             className="w-full rounded-md px-3 py-2 text-base" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }} />
                           <div className="flex gap-2 mt-2">
                             <button type="button" onClick={() => guardarNoReal(di, ri)} disabled={guardandoNR || !motivoTexto.trim()} data-no-realizado-guardar={di + ':' + ri}
@@ -218,7 +218,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                           </div>
                         </div>
                       ) : (
-                        <button type="button" onClick={() => abrirMotivo(di + ':' + ri)} data-no-realizado-btn={di + ':' + ri} className="mt-2 text-base font-medium px-4 py-3 rounded-full w-full"
+                        <button type="button" onClick={() => abrirMotivo(di + ':' + ri)} data-no-realizado-btn={di + ':' + ri} className="text-xs font-medium px-3 py-1.5 rounded-full"
                           style={{ background: 'transparent', color: 'var(--text)', border: '1px solid var(--warning, #d97706)' }}>🚫 No realizado</button>
                       )}</div>}
                 </div>
