@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { PERMISO_PLANES_MARCAR_MODELO, PERMISO_PLANES_MARCAR_ASISTENTE } from '../lib/navigation'
 import { Panel } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import { textoPlan, textoDia, textoPeriodo } from './IGPlans'
@@ -18,8 +19,13 @@ const esUrl = (t) => /^https?:\/\//i.test(String(t || '').trim())
 // paraModelo: la modelo solo ve la planificación (el «hecho» y el «No realizado» los marca el equipo). paraAsistente: el asistente la ve sin marcar nada ni ver los «hechos». Sin ninguno (admin, manager, planner): ve los «hechos» y puede marcarlos a mano.
 export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = false, paraAsistente = false, onHechos = null, onNoRealizado = null, soloAireLibre = false }) {
   const texto = useMemo(() => textoPlan(plan, usuario || 'cuenta'), [plan, usuario])
-  const { hasAnyRole } = useAuth()
+  const { hasAnyRole, puedeVer } = useAuth()
   const puedeMarcarManual = !paraModelo && !paraAsistente && hasAnyRole(['admin', 'planner', 'ig_manager']) // admin, manager y planificador pueden marcar «hecho» uno a uno, como la modelo
+  // Por defecto la modelo y el asistente solo consultan; el admin puede darles el marcado en Equipo → Permisos
+  const permModelo = paraModelo && puedeVer(PERMISO_PLANES_MARCAR_MODELO, [])
+  const permAsist = paraAsistente && puedeVer(PERMISO_PLANES_MARCAR_ASISTENTE, [])
+  const puedeNoReal = puedeMarcarManual || permModelo
+  const [editados, setEditados] = useState({}) // { 'dia:reel': fecha } reels subidos (solo si el asistente tiene permiso de marcar)
   const lbl = { color: 'var(--text-muted)' }
   // Reels marcados como hechos por la modelo: ella los marca; el equipo los ve
   const [hechos, setHechos] = useState({}) // { 'dia:reel': fecha }
@@ -48,6 +54,16 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
     }).catch(() => {})
     return () => { vivo = false }
   }, [plan.id, paraModelo, paraAsistente])
+  // Reels «subidos»: solo existen si al asistente se le ha dado el permiso de marcarlos
+  useEffect(() => {
+    if (paraModelo || !(permAsist || puedeMarcarManual)) return undefined
+    let vivo = true
+    Promise.resolve(supabase.from('plan_reels_editados').select('plan_id, dia, reel, editado_at').eq('plan_id', plan.id)).then(({ data }) => {
+      if (!vivo || !data) return
+      const m = {}; data.forEach((h) => { m[h.dia + ':' + h.reel] = h.editado_at }); setEditados(m)
+    }).catch(() => {})
+    return () => { vivo = false }
+  }, [plan.id, paraModelo, permAsist, puedeMarcarManual])
   // El equipo ve los checks casi en directo: se refrescan solos mientras la planificación está abierta
   useEffect(() => {
     if (paraModelo) return undefined
@@ -60,6 +76,28 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
     }, 20000)
     return () => clearInterval(t)
   }, [plan.id, paraModelo, paraAsistente])
+  // Con permiso (Equipo → Permisos), el asistente marca «subido» y la modelo marca «hecho»
+  async function marcarEditado(di, ri) {
+    const k = di + ':' + ri; const ya = !!editados[k]
+    setErrHecho('')
+    setEditados((h) => { const n = { ...h }; if (ya) delete n[k]; else n[k] = new Date().toISOString(); return n })
+    const { error } = await supabase.rpc('marcar_reel_editado', { p_plan: plan.id, p_dia: di, p_reel: ri, p_editado: !ya })
+    if (error) { setErrHecho('No se pudo guardar el cambio: ' + (/permiso|permission|policy/i.test(error.message || '') ? 'no tienes permiso para marcar reels.' : 'inténtalo de nuevo.')); setEditados((h) => { const n = { ...h }; if (ya) n[k] = new Date().toISOString(); else delete n[k]; return n }) }
+    else if (onHechos) onHechos(plan.id, k, !ya)
+  }
+  async function marcar(di, ri) {
+    const k = di + ':' + ri; const ya = !!hechos[k]
+    setErrHecho('')
+    if (!ya && noReal[k]) {   // pasa de «No realizado» a «Hecho»: se quita el motivo
+      setNoReal((n0) => { const n = { ...n0 }; delete n[k]; return n })
+      Promise.resolve(supabase.rpc('marcar_reel_no_realizado', { p_plan: plan.id, p_dia: di, p_reel: ri, p_motivo: '', p_activo: false })).catch(() => {})
+      if (onNoRealizado) onNoRealizado(plan.id, k, false)
+    }
+    setHechos((h) => { const n = { ...h }; if (ya) delete n[k]; else n[k] = new Date().toISOString(); return n })
+    const { error } = await supabase.rpc('marcar_reel_hecho', { p_plan: plan.id, p_dia: di, p_reel: ri, p_hecho: !ya })
+    if (error) { setErrHecho('No se pudo guardar el cambio: ' + (/permiso|permission|policy/i.test(error.message || '') ? 'no tienes permiso para marcar reels.' : 'inténtalo de nuevo.')); setHechos((h) => { const n = { ...h }; if (ya) n[k] = new Date().toISOString(); else delete n[k]; return n }) }
+    else if (onHechos) onHechos(plan.id, di + ':' + ri, !ya)
+  }
   // Marcado manual del equipo (admin y planificador): hace lo mismo que cuando lo marca la modelo
   async function marcarManual(di, ri) {
     const k = di + ':' + ri; const ya = !!hechos[k]
@@ -82,7 +120,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
     const k = di + ':' + ri; const motivo = motivoTexto.trim()
     if (!motivo) { setErrHecho('Escribe por qué no has podido hacerlo.'); return }
     setGuardandoNR(true); setErrHecho('')
-    const { error } = await supabase.rpc('marcar_reel_no_realizado_equipo', { p_plan: String(plan.id), p_dia: di, p_reel: ri, p_motivo: motivo, p_activo: true })
+    const { error } = await supabase.rpc(paraModelo ? 'marcar_reel_no_realizado' : 'marcar_reel_no_realizado_equipo', { p_plan: paraModelo ? plan.id : String(plan.id), p_dia: di, p_reel: ri, p_motivo: motivo, p_activo: true })
     setGuardandoNR(false)
     if (error) { setErrHecho(/marcar_reel_no_realizado_equipo|function|schema cache/i.test(error.message || '') ? 'Falta ejecutar el SQL del lote 372 en Supabase (marcar «No realizado»).' : 'No se pudo guardar: ' + (error.message || 'inténtalo de nuevo.')); return }
     const eraHecho = !!hechos[k]
@@ -95,7 +133,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
     const k = di + ':' + ri; const antes = noReal[k]
     setErrHecho('')
     setNoReal((n0) => { const n = { ...n0 }; delete n[k]; return n })
-    const { error } = await supabase.rpc('marcar_reel_no_realizado_equipo', { p_plan: String(plan.id), p_dia: di, p_reel: ri, p_motivo: '', p_activo: false })
+    const { error } = await supabase.rpc(paraModelo ? 'marcar_reel_no_realizado' : 'marcar_reel_no_realizado_equipo', { p_plan: paraModelo ? plan.id : String(plan.id), p_dia: di, p_reel: ri, p_motivo: '', p_activo: false })
     if (error) { setErrHecho('No se pudo guardar el cambio. Inténtalo de nuevo.'); setNoReal((n0) => ({ ...n0, [k]: antes })) }
     else if (onNoRealizado) onNoRealizado(plan.id, k, false)
   }
@@ -109,6 +147,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
       {total > 0 && (
         <p className="text-sm mb-3 flex flex-wrap gap-x-5 gap-y-1" data-progreso>
           {!paraAsistente && <span data-progreso-hechos>✅ {paraModelo ? 'Reels hechos' : 'Hechos por la modelo'}: <strong>{hechosN}/{total}</strong></span>}
+          {(permAsist || Object.keys(editados).length > 0) && !paraModelo && <span data-progreso-editados>⬆️ Subidos: <strong>{Object.keys(editados).length}/{total}</strong></span>}
           {!paraAsistente && noRealN > 0 && <span data-progreso-no-realizados style={{ color: 'var(--warning, #d97706)' }}>🚫 No realizados: <strong>{noRealN}</strong></span>}
         </p>
       )}
@@ -145,6 +184,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                         <span data-check-modelo={di + ':' + ri} className="text-xs px-2 py-0.5 rounded-full" style={hechos[di + ':' + ri] ? { background: 'var(--success, #30a46c)', color: '#fff' } : { border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
                           {hechos[di + ':' + ri] ? `✓ Modelo: hecho · ${fmtH(hechos[di + ':' + ri])}` : '☐ Modelo: pendiente'}
                         </span>
+                        {editados[di + ':' + ri] && <span data-check-editado={di + ':' + ri} className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'var(--success, #30a46c)', color: '#fff' }}>{`✓ Subido · ${fmtH(editados[di + ':' + ri])}`}</span>}
                         {noReal[di + ':' + ri] && <span data-no-realizado-equipo={di + ':' + ri} className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'var(--warning, #d97706)', color: '#fff' }}>🚫 No realizado · {fmtH(noReal[di + ':' + ri].at)}</span>}
                       </span>
                     )}
@@ -195,7 +235,11 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                       </button>
                     </div>
                   )}
-                  {puedeMarcarManual && <div className="mt-3">
+                  {permModelo && <div className="mt-3"><button type="button" onClick={() => marcar(di, ri)} data-hecho={di + ':' + ri} className="text-base font-medium px-4 py-3 rounded-full w-full"
+                        style={{ background: hechos[di + ':' + ri] ? 'var(--success, #30a46c)' : 'transparent', color: hechos[di + ':' + ri] ? '#fff' : 'var(--text)', border: '1px solid var(--success, #30a46c)' }}>
+                        {hechos[di + ':' + ri] ? `✓ Hecho · ${fmtH(hechos[di + ':' + ri])}` : 'Marcar como hecho'}
+                      </button></div>}
+                  {puedeNoReal && <div className="mt-3">
                       {motivoAbierto === di + ':' + ri ? (
                         <div className="mt-2 rounded-md p-3" data-no-realizado-form={di + ':' + ri} style={{ border: '1px solid var(--warning, #d97706)', background: 'var(--panel)' }}>
                           <label className="text-sm font-medium block mb-1">¿Por qué no se ha podido hacer este reel?</label>
@@ -221,6 +265,10 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                         <button type="button" onClick={() => abrirMotivo(di + ':' + ri)} data-no-realizado-btn={di + ':' + ri} className="text-xs font-medium px-3 py-1.5 rounded-full"
                           style={{ background: 'transparent', color: 'var(--text)', border: '1px solid var(--warning, #d97706)' }}>🚫 No realizado</button>
                       )}</div>}
+                  {permAsist && <div className="mt-3"><button type="button" onClick={() => marcarEditado(di, ri)} data-editado={di + ':' + ri} className="text-base font-medium px-4 py-3 rounded-full w-full"
+                        style={{ background: editados[di + ':' + ri] ? 'var(--success, #30a46c)' : 'transparent', color: editados[di + ':' + ri] ? '#fff' : 'var(--text)', border: '1px solid var(--success, #30a46c)' }}>
+                        {editados[di + ':' + ri] ? `✓ Subido · ${fmtH(editados[di + ':' + ri])}` : 'Marcar como subido'}
+                      </button></div>}
                 </div>
               )))}
             </div>

@@ -115,6 +115,9 @@ export const IG_SIN_CONTRASENAS = ['general', 'enlaces']
 export const claveVerIG = (id) => (IG_SIN_CONTRASENAS.includes(id) ? permisoTab('/instagram', id) : permisoSeccionIG(id))
 // Quién puede borrar planificaciones (botón «Borrar» de cada una y «Limpiar antiguas»)
 export const PERMISO_PLANES_BORRAR = 'permiso:planes_borrar'
+// Planificaciones: por defecto la modelo y el asistente SOLO consultan. Estos permisos (Equipo → Permisos) les devuelven el marcado.
+export const PERMISO_PLANES_MARCAR_MODELO = 'permiso:planes_marcar_modelo'        // la modelo marca «Hecho» y «No realizado»
+export const PERMISO_PLANES_MARCAR_ASISTENTE = 'permiso:planes_marcar_asistente'  // el asistente marca «Subido»
 // Acciones del apartado General de Cuentas de Instagram
 export const PERMISO_IG_EDITAR = 'permiso:ig_general_editar'
 export const PERMISO_IG_BAJA = 'permiso:ig_general_baja'
@@ -216,6 +219,8 @@ export const HIJOS = (() => {
     { to: PERMISO_IG_HISTORIAL, label: 'Ver el historial y restaurar cambios', tipo: 'accion', roles: ['admin', 'ig_manager', 'ig_assistant'] }]
   h['/modelos'] = DATOS_MODELOS.map((d) => ({ to: permisoModelos(d.k), label: `Ver «${d.label}»`, tipo: 'dato', roles: d.roles }))
   h['/planificaciones'] = [{ to: PERMISO_PLANES_BORRAR, label: 'Borrar planificaciones (botón «Borrar» y «Limpiar antiguas»)', tipo: 'accion', roles: ['admin', 'ig_manager'] }]
+  h['/planificaciones'].push({ to: PERMISO_PLANES_MARCAR_ASISTENTE, label: 'Marcar reels como «Subido» (si no, el asistente solo consulta las planificaciones)', tipo: 'accion', roles: [], soloRoles: ['ig_assistant'] })
+  h['/mis-planificaciones'] = [{ to: PERMISO_PLANES_MARCAR_MODELO, label: 'Marcar reels como «Hecho» y «No realizado» (si no, la modelo solo consulta sus planificaciones)', tipo: 'accion', roles: [], soloRoles: ['modelo'] }]
   h['/pagos'] = [{ to: PERMISO_PAGOS_CONTROL, label: 'Control total de los pagos (ver y gestionar los pagos de TODO el equipo; sin esto, cada persona solo ve los suyos)', tipo: 'accion', roles: ['admin'] }]
   h['/pagos-instagram'] = [{ to: PERMISO_PAGOS_IG_CONTROL, label: 'Control total de los pagos de Instagram (la hoja completa de todo el equipo; sin esto, cada persona solo ve la suya)', tipo: 'accion', roles: ['admin'] }]
   h['/reportes-turno'] = [{ to: PERMISO_QUITAR_AVISOS, label: 'Quitar avisos de turno (reportes sin enviar y fichajes que faltan)', tipo: 'accion', roles: ['admin'] }]
