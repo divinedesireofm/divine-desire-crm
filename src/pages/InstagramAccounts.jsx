@@ -396,7 +396,12 @@ export default function InstagramAccounts() {
       setError('No se pudo guardar. Comprueba que el usuario no esté ya registrado.')
       return
     }
-    if (editingId) cerrarEdicion(); else { setShowForm(false); setForm(EMPTY_FORM) }
+    if (editingId) {
+      // lo editado en General se refleja también en Cuentas propias / Cuentas de modelos
+      const antes = accounts.find((x) => x.id === editingId)
+      if (antes) reflejarEnTablas(antes, { estado: form.estado_cuenta, modelo_id: form.model_id || null, responsable: nombreResponsable(form.resp_modelo || null, form.resp_modelo ? '' : form.assigned_to) })
+      cerrarEdicion()
+    } else { setShowForm(false); setForm(EMPTY_FORM) }
     load()
   }
 
@@ -545,9 +550,30 @@ export default function InstagramAccounts() {
       cuenta = nueva
       texto = `@${usuario} se ha añadido al cuadro General con ${mod?.stage_name || 'la modelo'}.`
     }
-    if (f.cuenta_id !== cuenta.id) await supabase.from('ig_cuentas_propias').update({ cuenta_id: cuenta.id }).eq('id', f.id)
+    if (f.cuenta_id !== cuenta.id) await supabase.from(esModelos ? 'ig_cuentas_modelos' : 'ig_cuentas_propias').update({ cuenta_id: cuenta.id }).eq('id', f.id)
     load()
     return { tipo: 'ok', texto }
+  }
+
+  // Lo que se cambia en General se refleja también en Cuentas propias y Cuentas de modelos (se busca la fila por su vínculo con la cuenta
+  // y, si no lo tiene, por el usuario de Instagram). Si no hay fila en esas tablas no pasa nada.
+  async function reflejarEnTablas(a, campos) {
+    const u = usuarioIG(a?.username)
+    if (!a || !u || !Object.keys(campos).length) return
+    const lit = u.replace(/[\\%_]/g, '\\$&')
+    for (const tabla of ['ig_cuentas_propias', 'ig_cuentas_modelos']) {
+      try {
+        const { data: hechas, error: e1 } = await supabase.from(tabla).update(campos).eq('cuenta_id', a.id).select('id')
+        if (!e1 && hechas && hechas.length) continue
+        await supabase.from(tabla).update(campos).or(`usuario.ilike.${lit},usuario.ilike.@${lit}`).select('id')
+      } catch { /* esa tabla no tiene la fila o la columna: se sigue con la otra */ }
+    }
+  }
+  // Nombre que se muestra como responsable en esas tablas: la modelo (si la lleva ella), el asistente o vacío
+  const nombreResponsable = (modeloRespId, asistenteId) => {
+    if (modeloRespId) return models.find((m) => m.id === modeloRespId)?.stage_name || null
+    const p = assistants.find((x) => x.id === asistenteId)
+    return p ? String(p.full_name || '').replace(/\s*\(extrabajador\)\s*$/i, '').trim() : null
   }
 
   // Estado de la cuenta cambiado desde la tabla General, sin abrir la edición (se mantiene también el estado antiguo «status»)
@@ -558,7 +584,8 @@ export default function InstagramAccounts() {
     setError(null)
     setAccounts((prev) => prev.map((x) => (x.id === a.id ? { ...x, estado_cuenta: nuevo, status } : x)))
     const { error: err } = await supabase.from('instagram_accounts').update({ estado_cuenta: nuevo, status }).eq('id', a.id)
-    if (err) { setError('No se pudo cambiar el estado: ' + err.message); load() }
+    if (err) { setError('No se pudo cambiar el estado: ' + err.message); load(); return }
+    reflejarEnTablas(a, { estado: nuevo })
   }
 
   // Modelo, observaciones y restricciones cambiados desde la tabla General, sin abrir la edición
@@ -568,7 +595,8 @@ export default function InstagramAccounts() {
     setError(null)
     setAccounts((prev) => prev.map((x) => (x.id === a.id ? { ...x, model_id: nuevoId || null, models: m ? { ...(x.models || {}), stage_name: m.stage_name } : null } : x)))
     const { error: err } = await supabase.from('instagram_accounts').update({ model_id: nuevoId || null }).eq('id', a.id)
-    if (err) { setError('No se pudo cambiar la modelo: ' + err.message); load() }
+    if (err) { setError('No se pudo cambiar la modelo: ' + err.message); load(); return }
+    reflejarEnTablas(a, { modelo_id: nuevoId || null })
   }
   async function guardarTexto(a, campo, texto) {
     const valor = texto || null
@@ -589,7 +617,8 @@ export default function InstagramAccounts() {
     const cambios = { assigned_to: nuevoId || null }
     if (esModelo || a.responsable_modelo_id) cambios.responsable_modelo_id = esModelo ? valor.slice(2) : null
     const { error: err } = await supabase.from('instagram_accounts').update(cambios).eq('id', a.id)
-    if (err) { setError(esModelo && /responsable_modelo_id/.test(err.message || '') ? 'Falta ejecutar el SQL del lote 381 en Supabase para poder asignar a una modelo.' : 'No se pudo cambiar el responsable: ' + err.message); load() }
+    if (err) { setError(esModelo && /responsable_modelo_id/.test(err.message || '') ? 'Falta ejecutar el SQL del lote 381 en Supabase para poder asignar a una modelo.' : 'No se pudo cambiar el responsable: ' + err.message); load(); return }
+    reflejarEnTablas(a, { responsable: nombreResponsable(esModelo ? valor.slice(2) : null, nuevoId) })
   }
 
   const pestanas = (
