@@ -1,3 +1,4 @@
+import { coincidePalabras } from '../lib/buscar'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
@@ -330,7 +331,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     if (omitir !== 'modelo' && fModelo !== 'todos' && (fModelo === SIN ? claveModelo(f) !== '' : claveModelo(f) !== fModelo)) return false
     if (omitir !== 'resp' && fResp !== 'todos' && (fResp === SIN ? claveResp(f) !== '' : claveResp(f) !== fResp)) return false
     const q = busca.trim().toLowerCase()
-    if (q && !colsTabla.some((c) => c.tipo !== 'secreto' && !es2faBloq(c) && String(valorDe(f, c.k) ?? '').toLowerCase().includes(q))) return false
+    if (q && !coincidePalabras(q, colsTabla.filter((c) => c.tipo !== 'secreto' && !es2faBloq(c)).map((c) => valorDe(f, c.k)))) return false
     return true
   }
   // Opciones de los botones: todas las que existen en la tabla, con el recuento de las filas que quedan según los demás filtros

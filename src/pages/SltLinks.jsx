@@ -3,7 +3,8 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { actualizarEnlacesSLT, enVivoSLT, datosCrudosSLT } from '../lib/slt'
-import { Panel, Button, Select, PageHeader } from '../components/ui'
+import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
+import { coincidePalabras } from '../lib/buscar'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import { normalizarUrl, textoUrl, urlSegura, resolverUrls } from '../lib/urlPublicaSLT'
@@ -149,7 +150,8 @@ export default function SltLinks({ embebido = false }) {
   const hayColumnaRaw = paginas.length === 0 || 'raw' in paginas[0]
   const urls = useMemo(() => resolverUrls(paginas, cuentas), [paginas, cuentas])   // link real de cada web: el escrito a mano o el «Link bio» de la cuenta asignada
   const urlDe = (f) => urls.get(f.page_id)?.url || null
-  const visibles = filas.filter((f) => filtro === 'todas' || !f.account_id)
+  const [busca, setBusca] = useState('')
+  const visibles = filas.filter((f) => (filtro === 'todas' || !f.account_id) && (!busca.trim() || coincidePalabras(busca, [...Object.values(f).filter((v) => typeof v === 'string'), cuentaDe.get(f.account_id)?.username, cuentaDe.get(f.account_id)?.models?.stage_name, urlDe(f)])))
   const tot = useMemo(() => {
     const vistas = filas.reduce((t, f) => t + f.vistas, 0)
     const clicks = filas.reduce((t, f) => t + f.clicks, 0)
@@ -251,7 +253,8 @@ export default function SltLinks({ embebido = false }) {
       <Panel className="mb-5">
         <div className="px-4 pt-4 flex flex-wrap items-center justify-between gap-2">
           <p className="font-medium">Páginas de enlaces por cuenta</p>
-          <div className="flex gap-2 items-center">
+          <div className="flex gap-2 items-center flex-wrap">
+            <Input placeholder="🔎 Buscar página, cuenta, link…" value={busca} onChange={(e) => setBusca(e.target.value)} data-buscar-slt style={{ minWidth: 220 }} />
             <Select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
               <option value="todas">Todas ({filas.length})</option>
               <option value="sin_asignar">Sin cuenta asignada ({sinAsignar})</option>
@@ -259,7 +262,7 @@ export default function SltLinks({ embebido = false }) {
           </div>
         </div>
         {loading ? <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
-          : visibles.length === 0 ? <p className="p-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{paginas.length ? 'No hay páginas en esta vista.' : 'Todavía no hay datos: pulsa «Actualizar desde SLT».'}</p> : (
+          : visibles.length === 0 ? <p className="p-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{paginas.length ? (busca.trim() ? 'Ninguna página coincide con la búsqueda.' : 'No hay páginas en esta vista.') : 'Todavía no hay datos: pulsa «Actualizar desde SLT».'}</p> : (
             <ScrollSuperior>
               <table className="w-full text-sm">
                 <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Link de la bio', 'Cuenta', 'Vistas', 'Clicks', 'Clicks / vistas', 'Visitantes', ''].map((t) => th(t))}</tr></thead>

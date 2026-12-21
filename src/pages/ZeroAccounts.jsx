@@ -3,6 +3,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select, PageHeader, DeltaBadge } from '../components/ui'
 import { etiquetaModelo } from '../lib/modelPhotos'
+import { coincidePalabras } from '../lib/buscar'
 
 const PASOS_CALENTAMIENTO = [
   { key: 'perfil_completo', label: 'Perfil completo (foto, bio, destacadas)' },
@@ -28,6 +29,10 @@ export default function ZeroAccounts({ embebido = false }) {
   const [log, setLog] = useState([])
   const [loading, setLoading] = useState(true)
   const [nuevoConteo, setNuevoConteo] = useState('')
+  const [busca, setBusca] = useState('')
+  const cuentasVis = busca.trim() ? cuentas.filter((c) => coincidePalabras(busca, [c.username, c.models?.stage_name, c.email, c.observations])) : cuentas
+  // si la cuenta elegida ya no sale en la búsqueda, se pasa a la primera que sí sale
+  useEffect(() => { if (cuentasVis.length && !cuentasVis.some((c) => c.id === cuentaId)) setCuentaId(cuentasVis[0].id) }, [busca, cuentas]) // eslint-disable-line
 
   async function loadCuentas() {
     const [{ data: marcadas }, { data: nuevas }] = await Promise.all([
@@ -94,8 +99,10 @@ export default function ZeroAccounts({ embebido = false }) {
         {cuentas.length} {cuentas.length === 1 ? 'cuenta' : 'cuentas'} · las creadas hace menos de {MESES_DE_CERO} meses (según su fecha de creación/asignación) y las marcadas como «Calentando».
       </p>
       <div className="mb-6 max-w-sm">
+        <div className="mb-2"><Input placeholder="🔎 Buscar cuenta o modelo…" value={busca} onChange={(e) => setBusca(e.target.value)} data-buscar-cero /></div>
+        {busca.trim() && cuentasVis.length === 0 && <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Ninguna cuenta coincide con la búsqueda.</p>}
         <Select value={cuentaId} onChange={(e) => setCuentaId(e.target.value)} data-cero-selector>
-          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${etiquetaModelo(c.models.stage_name)})` : ''} · {c.assigned_at ? `${diasDesde(c.assigned_at)} d` : 'sin fecha'}</option>)}
+          {cuentasVis.map((c) => <option key={c.id} value={c.id}>{c.username} {c.models?.stage_name ? `(${etiquetaModelo(c.models.stage_name)})` : ''} · {c.assigned_at ? `${diasDesde(c.assigned_at)} d` : 'sin fecha'}</option>)}
         </Select>
         {cuenta && <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }} data-cero-edad>{cuenta.assigned_at ? `Creada el ${String(cuenta.assigned_at).slice(0, 10).split('-').reverse().join('/')} · lleva ${diasDesde(cuenta.assigned_at)} días` : 'Sin fecha de creación: se muestra por estar marcada como «Calentando».'}</p>}
       </div>

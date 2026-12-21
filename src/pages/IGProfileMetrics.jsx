@@ -3,8 +3,9 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { actualizarMetricasIG, consultarCreditosIG, ajustesCreditosIG, guardarAjustesCreditosIG, gastoMesIG } from '../lib/igScrape'
-import { Panel, Button, Select } from '../components/ui'
+import { Panel, Button, Input, Select } from '../components/ui'
 import ScrollSuperior from '../components/ScrollSuperior'
+import { coincidePalabras } from '../lib/buscar'
 import { urlInstagram } from '../lib/instagramLink'
 import { estadoDeCuenta } from '../lib/cuentasIGSecciones'
 import IGAccountAnalytics from './IGAccountAnalytics'
@@ -143,6 +144,8 @@ export default function IGProfileMetrics() {
     return { ...c, modelo: c.models?.stage_name || null, historial: h, ult, ref, foto }
   }), [cuentas, porCuenta])
 
+  const [busca, setBusca] = useState('')
+  const filasVis = useMemo(() => (busca.trim() ? filas.filter((f) => coincidePalabras(busca, [f.username, f.modelo, f.email, f.estado_cuenta, f.status])) : filas), [filas, busca])
   const nAlertas = useMemo(() => computeAlertas(filas).filter((a) => a.severidad !== 'info').length, [filas])
   const totalSeg = filas.reduce((a, f) => a + (f.ult?.followers || 0), 0)
   const conDatos = filas.filter((f) => f.ult).length
@@ -340,6 +343,7 @@ export default function IGProfileMetrics() {
         )}
       </Panel>
 
+      <div className="mb-3 max-w-md"><Input placeholder="🔎 Buscar cuenta, modelo…" value={busca} onChange={(e) => setBusca(e.target.value)} data-buscar-metricas /></div>
       <Panel>
         {loading ? <p className="p-6 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p> : (
           <ScrollSuperior>
@@ -353,9 +357,9 @@ export default function IGProfileMetrics() {
                 </tr>
               </thead>
               <tbody>
-                {filas.length === 0 ? (
-                  <tr><td colSpan={11} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>Todavía no hay cuentas de Instagram.</td></tr>
-                ) : filas.map((f) => (
+                {filasVis.length === 0 ? (
+                  <tr><td colSpan={11} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>{filas.length ? 'Ninguna cuenta coincide con la búsqueda.' : 'Todavía no hay cuentas de Instagram.'}</td></tr>
+                ) : filasVis.map((f) => (
                   <tr key={f.id} onClick={() => setAbierta(abierta === f.id ? null : f.id)} className="cursor-pointer" style={{ borderBottom: '1px solid var(--border)', background: abierta === f.id ? 'var(--accent-soft)' : undefined }}>
                     <td className="px-3 py-3 whitespace-nowrap col-cuenta-fija" style={{ position: 'sticky', left: 0, zIndex: 5, background: 'var(--panel)' }}>
                       <div className="flex items-center gap-3">

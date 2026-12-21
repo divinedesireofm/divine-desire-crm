@@ -17,6 +17,7 @@ import TablaRegistros, { Etiqueta, EstadoEditable, colorEstado } from '../compon
 import FiltroBotones from '../components/FiltroBotones'
 import { useOrdenPestanas } from '../lib/ordenPestanas'
 import ModalMotivo, { hoyLocal } from '../components/ModalMotivo'
+import { coincidePalabras } from '../lib/buscar'
 import { SECCIONES, ORDEN_SECCIONES, ESTADOS_CUENTA, ESTADOS_GENERAL, estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import QrCelda from '../components/QrCelda'
 import { PERMISO_IG_2FA, PERMISO_IG_HISTORIAL, PERMISO_IG_CONTRASENAS, permisoSeccionIG, PERMISO_IG_EDITAR, PERMISO_IG_BAJA, PERMISO_IG_ORDENAR, PERMISO_IG_EXPORTAR } from '../lib/navigation'
@@ -213,7 +214,7 @@ export default function InstagramAccounts() {
     if (omitir !== 'modelo' && fModelo !== 'todos' && (fModelo === 'sin' ? a.model_id : a.model_id !== fModelo)) return false
     if (omitir !== 'estado' && fEstado !== 'todos' && estadoDeCuenta(a) !== fEstado) return false
     if (omitir !== 'resp' && fResp !== 'todos' && (fResp === 'sin' ? respValor(a) : respValor(a) !== fResp)) return false
-    if (q && ![a.username, origenDe(a), a.email, a.models?.stage_name, a.profiles?.full_name, a.observations, a.restrictions].some((v) => String(v || '').toLowerCase().includes(q))) return false
+    if (q && !coincidePalabras(q, [a.username, origenDe(a), a.email, a.models?.stage_name, a.profiles?.full_name, a.observations, a.restrictions, a.models ? null : a.model_id ? null : 'sin modelo'])) return false
     return true
   }
   const contar = (omitir, clave) => { const m = {}; let total = 0; accounts.forEach((a) => { if (!coincide(a, omitir)) return; total++; const k = clave(a); m[k] = (m[k] || 0) + 1 }); return { m, total } }
