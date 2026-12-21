@@ -84,7 +84,7 @@ const avisoIncompleta = (falt) => `Esta planificación NO está completa:\n\n${f
 // ---- Texto listo para copiar y pegar a la chica ----
 // `num` = número del reel dentro de su día: «5.1» es el primer reel del día 5, «5.2» el segundo…
 function bloqueReel(r, num) {
-  const l = [`${num ? num + ' · ' : ''}${nOrigen(r.origen).toUpperCase()} ${nTipo(r.tipo).toUpperCase()}${esOriginal(r) ? ' · IDEA ORIGINAL' : ''}`]
+  const l = [`${num ? '🎬 REEL ' + num + ' · ' : ''}${nOrigen(r.origen).toUpperCase()} ${nTipo(r.tipo).toUpperCase()}${esOriginal(r) ? ' · IDEA ORIGINAL' : ''}`]
   if (r.prueba) l.push('🧪 REEL DE PRUEBA')
   if (r.aire_libre) l.push('🌳 AL AIRE LIBRE')
   if (r.tematica?.trim()) l.push(`🎯 Temática: ${r.tematica.trim()}`)
@@ -102,7 +102,10 @@ function bloqueReel(r, num) {
   return l.join('\n')
 }
 export function textoDia(d, i) {
-  return [`DIA ${i + 1}:`, ...(d.reels || []).map((r, j) => bloqueReel(r, `${i + 1}.${j + 1}`)).map((b, j) => (j === 0 ? b : '\n' + b))].join('\n')
+  // Cabecera bien marcada del día y una línea fina entre reels, para que se distingan de un vistazo en Telegram
+  const GRUESA = '━━━━━━━━━━━━━━━━━━━━', FINA = '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄'
+  const reels = (d.reels || []).map((r, j) => bloqueReel(r, `${i + 1}.${j + 1}`))
+  return [GRUESA, `📅 DÍA ${i + 1}`, GRUESA, '', reels.join(`\n\n${FINA}\n\n`)].join('\n')
 }
 export function textoPlan(p, usuario) {
   const todos = (p.dias || []).flatMap((d) => d.reels || [])
@@ -125,7 +128,7 @@ export function textoPlan(p, usuario) {
     if (resumen.length) partes.push('\n' + resumen.join('\n'))
   }
   if (p.reglas?.trim()) partes.push('\n' + p.reglas.trim())
-  ;(p.dias || []).forEach((d, i) => partes.push('\n' + textoDia(d, i)))
+  ;(p.dias || []).forEach((d, i) => partes.push('\n\n' + textoDia(d, i)))
   return partes.join('\n') + '\n'
 }
 
