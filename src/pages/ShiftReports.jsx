@@ -701,7 +701,7 @@ export default function ShiftReports() {
         {reportes.length === 0 ? (
           <p className="text-sm text-center py-6" style={{ color: 'var(--text-muted)' }}>Sin reportes todavía</p>
         ) : (
-          <ScrollSuperior>
+          <ScrollSuperior llena>
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
