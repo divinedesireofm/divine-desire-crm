@@ -74,7 +74,7 @@ const faltantesPlan = (dias) => {
     if (r.fuente === 'original' ? !String(r.idea || '').trim() : !String(r.link || '').trim()) f.push(r.fuente === 'original' ? 'la idea' : 'el enlace')
     if (!String(r.gancho || '').trim()) f.push('el gancho')
     if (!String(r.texto || '').trim()) f.push('el texto')
-    if (f.length) out.push(`Día ${di + 1} · reel ${ri + 1}: falta ${f.join(', ')}`)
+    if (f.length) out.push(`Reel ${di + 1}.${ri + 1}: falta ${f.join(', ')}`)
   }))
   if (!total) out.push('No tiene ningún reel')
   return out
@@ -82,8 +82,9 @@ const faltantesPlan = (dias) => {
 const avisoIncompleta = (falt) => `Esta planificación NO está completa:\n\n${falt.slice(0, 8).join('\n')}${falt.length > 8 ? `\n… y ${falt.length - 8} más` : ''}\n\n¿Seguro que quieres guardarla así?`
 
 // ---- Texto listo para copiar y pegar a la chica ----
-function bloqueReel(r) {
-  const l = [`${nOrigen(r.origen).toUpperCase()} ${nTipo(r.tipo).toUpperCase()}${esOriginal(r) ? ' · IDEA ORIGINAL' : ''}`]
+// `num` = número del reel dentro de su día: «5.1» es el primer reel del día 5, «5.2» el segundo…
+function bloqueReel(r, num) {
+  const l = [`${num ? num + ' · ' : ''}${nOrigen(r.origen).toUpperCase()} ${nTipo(r.tipo).toUpperCase()}${esOriginal(r) ? ' · IDEA ORIGINAL' : ''}`]
   if (r.prueba) l.push('🧪 REEL DE PRUEBA')
   if (r.aire_libre) l.push('🌳 AL AIRE LIBRE')
   if (r.tematica?.trim()) l.push(`🎯 Temática: ${r.tematica.trim()}`)
@@ -101,7 +102,7 @@ function bloqueReel(r) {
   return l.join('\n')
 }
 export function textoDia(d, i) {
-  return [`DIA ${i + 1}:`, ...(d.reels || []).map(bloqueReel).map((b, j) => (j === 0 ? b : '\n' + b))].join('\n')
+  return [`DIA ${i + 1}:`, ...(d.reels || []).map((r, j) => bloqueReel(r, `${i + 1}.${j + 1}`)).map((b, j) => (j === 0 ? b : '\n' + b))].join('\n')
 }
 export function textoPlan(p, usuario) {
   const todos = (p.dias || []).flatMap((d) => d.reels || [])
@@ -1081,7 +1082,7 @@ export default function IGPlans() {
                       {compacto && (
                         <button type="button" onClick={() => setReelAbierto(abierto ? null : claveR)} aria-expanded={abierto} data-reel-cab={claveR} className="w-full flex items-center gap-2 text-left text-sm flex-wrap">
                           <span className="text-xs" style={{ color: 'var(--accent)' }}>{abierto ? '▾' : '▸'}</span>
-                          <span className="text-xs shrink-0 w-12" style={{ color: 'var(--text-muted)' }}>Reel {ri + 1}</span>
+                          <span className="text-xs shrink-0 w-16" style={{ color: 'var(--text-muted)' }} data-num-reel={`${di + 1}.${ri + 1}`}>Reel {di + 1}.{ri + 1}</span>
                           {[
                             ['fuente', esOriginal(r) ? '💡 Idea original' : '✨ Inspiración', esOriginal(r)],
                             ['origen', nOrigen(r.origen), r.origen === 'ganador'],
@@ -1100,6 +1101,7 @@ export default function IGPlans() {
                         </button>
                       )}
                       {abierto && (<div className={compacto ? 'mt-3' : ''} data-reel-cuerpo={claveR}>
+                      {!compacto && <p className="text-xs font-semibold mb-1" style={{ color: 'var(--text-muted)' }} data-num-reel={`${di + 1}.${ri + 1}`}>Reel {di + 1}.{ri + 1}</p>}
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-2">
                         <Select value={esOriginal(r) ? 'original' : 'inspiracion'} onChange={(e) => setReel(di, ri, 'fuente', e.target.value)} aria-label="Inspiración o idea original">
                           {FUENTES.map((o) => <option key={o.id} value={o.id}>{o.n}</option>)}

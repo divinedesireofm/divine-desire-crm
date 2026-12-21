@@ -177,7 +177,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
                 <div key={ri} className="rounded-md p-3 text-sm" style={{ background: 'var(--panel-alt)', border: `1px solid ${noReal[di + ':' + ri] && !paraAsistente ? 'var(--warning, #d97706)' : hecho(di + ':' + ri) ? 'var(--success, #30a46c)' : 'var(--border)'}` }}>
                   <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
                     <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--gold, var(--accent))' }}>
-                      {hecho(di + ':' + ri) ? '✅ ' : ''}{nOrigen(r.origen)} · {nTipo(r.tipo)}{r.fuente === 'original' ? ' · 💡 Idea original' : ''}{r.prueba ? ' · 🧪 Prueba' : ''}{r.aire_libre ? ' · 🌳 Al aire libre' : ''}
+                      {hecho(di + ':' + ri) ? '✅ ' : ''}<span data-num-reel={`${di + 1}.${ri + 1}`}>{di + 1}.{ri + 1}</span> · {nOrigen(r.origen)} · {nTipo(r.tipo)}{r.fuente === 'original' ? ' · 💡 Idea original' : ''}{r.prueba ? ' · 🧪 Prueba' : ''}{r.aire_libre ? ' · 🌳 Al aire libre' : ''}
                     </p>
                     {paraModelo || paraAsistente ? null : (
                       <span className="flex items-center gap-2 flex-wrap">
