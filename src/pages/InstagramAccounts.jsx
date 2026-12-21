@@ -18,6 +18,7 @@ import FiltroBotones from '../components/FiltroBotones'
 import { useOrdenPestanas } from '../lib/ordenPestanas'
 import ModalMotivo, { hoyLocal } from '../components/ModalMotivo'
 import { coincidePalabras } from '../lib/buscar'
+import { BusquedaContext, R } from '../components/Resaltar'
 import { SECCIONES, ORDEN_SECCIONES, ESTADOS_CUENTA, ESTADOS_GENERAL, estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import QrCelda from '../components/QrCelda'
 import { PERMISO_IG_2FA, PERMISO_IG_HISTORIAL, PERMISO_IG_CONTRASENAS, permisoSeccionIG, PERMISO_IG_EDITAR, PERMISO_IG_BAJA, PERMISO_IG_ORDENAR, PERMISO_IG_EXPORTAR } from '../lib/navigation'
@@ -843,7 +844,7 @@ export default function InstagramAccounts() {
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <BusquedaContext.Provider value={busca}><tbody>
                 {visibles.length === 0 ? (
                   <tr><td colSpan={COLS.length} className="px-4 py-10 text-center" style={{ color: 'var(--text-muted)' }}>{accounts.length ? 'Ninguna cuenta coincide con los filtros.' : 'Todavía no hay cuentas.'}</td></tr>
                 ) : visibles.map((a, idx) => {
@@ -864,7 +865,7 @@ export default function InstagramAccounts() {
                         <CeldaCopia completo titulo="Cuenta actual" texto={`@${a.username}`}>
                           <span className="inline-flex items-center gap-2.5 align-middle font-medium">
                             <ConNew show={esCuentaNueva(a)}><FotoIG url={a.foto_url} url2={fotos[a.id]} nombre={a.username} size={38} /></ConNew>
-                            <a href={urlInstagram(a.username)} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta de Instagram">@{a.username}</a>{(a.verificada || esVerificadaIG(verificadas, a.username)) && <InsigniaVerificada size={16} />}
+                            <a href={urlInstagram(a.username)} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta de Instagram">@<R>{a.username}</R></a>{(a.verificada || esVerificadaIG(verificadas, a.username)) && <InsigniaVerificada size={16} />}
                           </span>
                         </CeldaCopia>
                         </div>
@@ -890,7 +891,7 @@ export default function InstagramAccounts() {
                       <td className="px-4 align-middle" style={fila}>
                         {esTextoFijo(a)
                           ? <span data-origen={origenes[a.id].tipo} className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap" style={{ background: origenes[a.id].tipo === 'propia' ? 'color-mix(in srgb, var(--success) 16%, transparent)' : 'color-mix(in srgb, var(--gold) 16%, transparent)', color: origenes[a.id].tipo === 'propia' ? 'var(--success)' : 'var(--gold)' }} title={origenes[a.id].tipo === 'propia' ? 'Cuenta creada por nosotros desde cero' : 'Cuenta que trae la modelo'}>{origenes[a.id].origen}</span>
-                          : <CeldaCopia completo titulo="IG original" texto={origenDe(a)}>{origenDe(a) && /^[\w.@]+$/.test(origenDe(a)) ? <a href={urlInstagram(origenDe(a))} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir el Instagram original">{origenDe(a)}</a> : null}</CeldaCopia>}
+                          : <CeldaCopia completo titulo="IG original" texto={origenDe(a)}>{origenDe(a) && /^[\w.@]+$/.test(origenDe(a)) ? <a href={urlInstagram(origenDe(a))} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir el Instagram original"><R>{origenDe(a)}</R></a> : null}</CeldaCopia>}
                       </td>
                       <td className="px-4 align-middle" style={fila}><CeldaCopia completo titulo="Correo" texto={a.email} muted /></td>
                       <td className="px-4 align-middle" style={corta(COLS[8])}>{!ver2fa ? <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }} data-candado title="El admin no te ha dado permiso para ver el 2FA">🔒 No tienes permiso</span> : <div className="flex items-center gap-2" style={{ minWidth: 0 }}><div style={{ minWidth: 0, flex: '1 1 auto' }}><CeldaCopia titulo="2FA" texto={a.two_fa_code} muted><span className="font-mono tracking-wide">{a.two_fa_code}</span></CeldaCopia></div><QrCelda usuario={a.username} canEdit={canEdit} /></div>}</td>
@@ -930,7 +931,7 @@ export default function InstagramAccounts() {
                   </Fragment>
                   )
                 })}
-              </tbody>
+              </tbody></BusquedaContext.Provider>
             </table>
           </ScrollSuperior>
         )}

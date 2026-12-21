@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { R } from './Resaltar'
 
 // Celda de tabla de una sola línea (todas las filas miden lo mismo):
 //  - el texto largo se corta con «…» y aparece «ver más» (abre una ventanita con el texto completo)
@@ -37,7 +38,7 @@ export default function CeldaCopia({ texto, titulo, children, muted = false, vac
   return (
     <>
       <div className="flex items-center gap-1.5" style={{ minWidth: 0 }}>
-        <span ref={refTxt} className={completo ? 'whitespace-nowrap' : 'truncate'} style={{ minWidth: 0, flex: completo ? '0 0 auto' : '0 1 auto', color: muted ? 'var(--text-muted)' : undefined }} title={corta ? t : undefined}>{children ?? t}</span>
+        <span ref={refTxt} className={completo ? 'whitespace-nowrap' : 'truncate'} style={{ minWidth: 0, flex: completo ? '0 0 auto' : '0 1 auto', color: muted ? 'var(--text-muted)' : undefined }} title={corta ? t : undefined}>{children ?? <R>{t}</R>}</span>
         {corta && <button type="button" className="text-xs underline whitespace-nowrap shrink-0" style={{ color: 'var(--accent)' }} onClick={() => setAbierto(true)}>ver más</button>}
         <button type="button" onClick={copiar} aria-label="Copiar texto" title="Copiar texto" className="shrink-0 text-xs px-1 rounded" style={{ color: copiado ? 'var(--success)' : 'var(--text-muted)', opacity: copiado ? 1 : 0.7 }}>
           {copiado ? '✓' : '⧉'}

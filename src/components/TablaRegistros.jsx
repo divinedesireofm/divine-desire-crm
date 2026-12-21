@@ -1,4 +1,5 @@
 import { coincidePalabras } from '../lib/buscar'
+import { BusquedaContext, R } from './Resaltar'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
@@ -531,7 +532,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     if (esDeCompra(f, c)) return <span className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" data-comprada title="Cuenta comprada: no la ha creado nadie del equipo" style={{ background: 'color-mix(in srgb, var(--accent) 15%, transparent)', color: 'var(--accent)' }}>{c.sinEtiqueta || 'No aplica'}</span>
     if (c.usuarioIG && v) {
       const url = urlInstagram(v)
-      const cuerpoIG = <CeldaCopia completo titulo={c.n} texto={usuarioIG(v)}>{url ? <a href={url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta de Instagram">{v}</a> : null}{esVerificadaIG(verificadas, v) && <> <InsigniaVerificada size={14} /></>}</CeldaCopia>
+      const cuerpoIG = <CeldaCopia completo titulo={c.n} texto={usuarioIG(v)}>{url ? <a href={url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta de Instagram"><R>{v}</R></a> : null}{esVerificadaIG(verificadas, v) && <> <InsigniaVerificada size={14} /></>}</CeldaCopia>
       if (cfg.foto && c.principal) {
         const f = fotosIG[claveUsuario(v)]
         return <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }} data-foto-ig><FotoIG url={f?.url} url2={f?.url2} nombre={claveUsuario(v) || String(v)} size={34} />{cuerpoIG}</div>
@@ -540,7 +541,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     }
     if (c.enlaceDe && v) {
       const url = f[c.enlaceDe]
-      return <CeldaCopia completo titulo={c.n} texto={v}>{url ? <a href={/^https?:\/\//i.test(url) ? url : `https://${url}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta">{v}</a> : null}</CeldaCopia>
+      return <CeldaCopia completo titulo={c.n} texto={v}>{url ? <a href={/^https?:\/\//i.test(url) ? url : `https://${url}`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }} title="Abrir la cuenta"><R>{v}</R></a> : null}</CeldaCopia>
     }
     if (c.tipo === 'estadoIG') {
       const i = infoIG(f)
@@ -561,7 +562,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     else if (c.tipo === 'estado') cuerpo = canEdit && cfg.estados ? <EstadoEditable valor={v} opciones={cfg.estados} onCambio={(n) => cambiarEstadoFila(f, c.k, n)} /> : vacio(v) ? <span style={{ color: 'var(--text-muted)' }}>—</span> : <Etiqueta estado={v} />
     else if (c.tipo === 'enlace') cuerpo = <CeldaCopia completo titulo={c.n} texto={v} muted>{v ? <a href={v} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>{String(v).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a> : null}</CeldaCopia>
     else if (c.tipo === 'fecha') cuerpo = <CeldaCopia completo titulo={c.n} texto={v ? String(v).split('-').reverse().join('/') : ''} />
-    else cuerpo = <CeldaCopia completo={!c.w} titulo={c.n} texto={v} muted={c.tipo === 'largo' || c.w} >{c.mono && v ? <span className="font-mono tracking-wide">{v}</span> : null}</CeldaCopia>
+    else cuerpo = <CeldaCopia completo={!c.w} titulo={c.n} texto={v} muted={c.tipo === 'largo' || c.w} >{c.mono && v ? <span className="font-mono tracking-wide"><R>{v}</R></span> : null}</CeldaCopia>
     if (es2faBloq(c)) cuerpo = <Candado que="el 2FA" />
     else if (c.qrDe) cuerpo = <div className="flex items-center gap-2" style={{ minWidth: 0 }}><div style={{ minWidth: 0, flex: '1 1 auto' }}>{cuerpo}</div><QrCelda usuario={f[c.qrDe]} canEdit={canEdit} /></div>
     return cuerpo
@@ -651,7 +652,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
                   <th style={{ position: 'sticky', right: 0, zIndex: 6, background: 'var(--panel)', borderLeft: '1px solid var(--border)' }} />
                 </tr>
               </thead>
-              <tbody>
+              <BusquedaContext.Provider value={busca}><tbody>
                 {visibles.length === 0 ? (
                   <tr><td colSpan={nCols} className="px-4 py-10 text-center" style={{ color: 'var(--text-muted)' }}>{filas.length ? 'Nada coincide con los filtros.' : cfg.vacio}</td></tr>
                 ) : visibles.map((f, idx) => {
@@ -701,7 +702,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
                   </Fragment>
                   )
                 })}
-              </tbody>
+              </tbody></BusquedaContext.Provider>
             </table>
           </ScrollSuperior>
         )}

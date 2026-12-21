@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { actualizarEnlacesSLT, enVivoSLT, datosCrudosSLT } from '../lib/slt'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { coincidePalabras } from '../lib/buscar'
+import { BusquedaContext, R } from '../components/Resaltar'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { etiquetaModelo } from '../lib/modelPhotos'
 import { normalizarUrl, textoUrl, urlSegura, resolverUrls } from '../lib/urlPublicaSLT'
@@ -266,14 +267,14 @@ export default function SltLinks({ embebido = false }) {
             <ScrollSuperior>
               <table className="w-full text-sm">
                 <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Link de la bio', 'Cuenta', 'Vistas', 'Clicks', 'Clicks / vistas', 'Visitantes', ''].map((t) => th(t))}</tr></thead>
-                <tbody>
+                <BusquedaContext.Provider value={busca}><tbody>
                   {visibles.map((f) => (
                     <Fragment key={f.page_id}>
                       <tr style={{ borderBottom: abierta === f.page_id ? 'none' : '1px solid var(--border)', cursor: 'pointer' }} onClick={() => setAbierta(abierta === f.page_id ? null : f.page_id)}>
                         <td className="px-3 py-2.5 whitespace-nowrap">
                           {urlDe(f)
-                            ? <a href={urlDe(f)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} data-slt-link title="Abrir esta web (se abre en una pestaña nueva)" className="underline font-medium" style={{ color: 'var(--accent)' }}>{textoUrl(urlDe(f))} ↗</a>
-                            : <span className="font-medium">{f.slug || f.display_name || f.page_id}</span>}
+                            ? <a href={urlDe(f)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} data-slt-link title="Abrir esta web (se abre en una pestaña nueva)" className="underline font-medium" style={{ color: 'var(--accent)' }}><R>{textoUrl(urlDe(f))}</R> ↗</a>
+                            : <span className="font-medium"><R>{String(f.slug || f.display_name || f.page_id)}</R></span>}
                           <span className="text-xs block" data-slt-url style={{ color: 'var(--text-muted)' }}>{urlDe(f) ? (urls.get(f.page_id)?.origen === 'cuenta' ? 'Link bio de @' + String(urls.get(f.page_id).cuenta || '').replace(/^@/, '') + ' · ' : '') + 'Página SLT: ' + (f.slug || f.display_name || f.page_id) : (f.account_id ? 'La cuenta asignada no tiene «Link bio» (ponlo en Cuentas de Instagram)' : 'Asigna una cuenta para ver su link bio')}{f.published === false ? ' · sin publicar' : ''}</span>
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap" data-slt-cuenta>{selCuenta(f.account_id, (v) => asignar('slt_pages', f.page_id, 'page_id', v))}</td>
@@ -336,7 +337,7 @@ export default function SltLinks({ embebido = false }) {
                       )}
                     </Fragment>
                   ))}
-                </tbody>
+                </tbody></BusquedaContext.Provider>
               </table>
             </ScrollSuperior>
           )}

@@ -6,6 +6,7 @@ import { actualizarMetricasIG, consultarCreditosIG, ajustesCreditosIG, guardarAj
 import { Panel, Button, Input, Select } from '../components/ui'
 import ScrollSuperior from '../components/ScrollSuperior'
 import { coincidePalabras } from '../lib/buscar'
+import { BusquedaContext, R } from '../components/Resaltar'
 import { urlInstagram } from '../lib/instagramLink'
 import { estadoDeCuenta } from '../lib/cuentasIGSecciones'
 import IGAccountAnalytics from './IGAccountAnalytics'
@@ -356,7 +357,7 @@ export default function IGProfileMetrics() {
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <BusquedaContext.Provider value={busca}><tbody>
                 {filasVis.length === 0 ? (
                   <tr><td colSpan={11} className="px-4 py-8 text-center" style={{ color: 'var(--text-muted)' }}>{filas.length ? 'Ninguna cuenta coincide con la búsqueda.' : 'Todavía no hay cuentas de Instagram.'}</td></tr>
                 ) : filasVis.map((f) => (
@@ -365,8 +366,8 @@ export default function IGProfileMetrics() {
                       <div className="flex items-center gap-3">
                         <FotoIG url={f.foto_url} url2={f.foto} nombre={f.username} />
                         <div>
-                          <div className="font-medium"><a href={f.profile_link || urlInstagram(f.username)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="underline" style={{ color: 'var(--accent)' }} title={`Abrir el perfil de @${f.username} en Instagram`} data-perfil-ig>@{f.username}</a>{(f.ult?.is_verified || esVerificadaIG(verificadas, f.username)) && <> <InsigniaVerificada size={14} /></>}{f.ult?.is_private ? ' 🔒' : ''}</div>
-                          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{etiquetaModelo(f.models?.stage_name) || 'Sin modelo'}</div>
+                          <div className="font-medium"><a href={f.profile_link || urlInstagram(f.username)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="underline" style={{ color: 'var(--accent)' }} title={`Abrir el perfil de @${f.username} en Instagram`} data-perfil-ig>@<R>{f.username}</R></a>{(f.ult?.is_verified || esVerificadaIG(verificadas, f.username)) && <> <InsigniaVerificada size={14} /></>}{f.ult?.is_private ? ' 🔒' : ''}</div>
+                          <div className="text-xs" style={{ color: 'var(--text-muted)' }}><R>{etiquetaModelo(f.models?.stage_name) || 'Sin modelo'}</R></div>
                         </div>
                       </div>
                     </td>
@@ -385,7 +386,7 @@ export default function IGProfileMetrics() {
                     </td>
                   </tr>
                 ))}
-              </tbody>
+              </tbody></BusquedaContext.Provider>
             </table>
           </ScrollSuperior>
         )}
