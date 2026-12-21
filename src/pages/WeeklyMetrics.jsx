@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, PageHeader, DeltaBadge } from '../components/ui'
 import { iaCallJSON, getVoiceGuide, withVoiceGuide } from '../lib/ai'
 import { leerLibro, parsearModelo } from '../lib/excelImport'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles } from '../lib/modelPhotos'
 import ScrollSuperior from '../components/ScrollSuperior'
 
 const REGLAS_ANALISIS = `Eres el analista de métricas semanales de la agencia Divine Desire (gestión de creadoras de OnlyFans). Analizas los datos de Infloww (chat) y OFM PRO (Instagram) exactamente como lo haría un analista senior del sector. Sigue SIEMPRE estas reglas aprendidas, son innegociables:
@@ -479,7 +479,7 @@ export default function WeeklyMetrics() {
 
       <div className="mb-6 max-w-xs">
         <Select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
-          {models.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+          {modelosElegibles(models, selectedModel).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
         </Select>
       </div>
 

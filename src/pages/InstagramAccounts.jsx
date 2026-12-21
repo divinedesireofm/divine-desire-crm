@@ -31,7 +31,7 @@ import { moverFila, guardarOrden } from '../lib/ordenManual'
 import { compararAuto } from '../lib/ordenAutomatico'
 import { leerOrden, guardarOrden as recordarOrden } from '../lib/ordenGuardado'
 import { copiarFotosIG, releerFotosIG } from '../lib/fotosIG'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles, esExmodelo } from '../lib/modelPhotos'
 import { useEsNuevoEquipo, EtiquetaNew } from '../components/NuevoEquipo'
 
 // Columnas: k = clave de orden, n = cabecera. Todo se ve completo salvo 2FA, Observaciones y Restricciones, que se abrevian (con «ver más») si son largas: `w` es su ancho máximo.
@@ -207,7 +207,7 @@ export default function InstagramAccounts() {
   // se calculan con los OTROS filtros ya aplicados (si eliges a Ana, los responsables solo cuentan las cuentas de Ana).
   const respValor = (a) => (a.responsable_modelo_id ? 'm:' + a.responsable_modelo_id : (a.assigned_to || ''))
   const nombreModeloResp = (id) => etiquetaModelo(models.find((m) => m.id === id)?.stage_name) || 'Modelo'
-  const modelosOrdenadas = () => models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es'))
+  const modelosOrdenadas = (actual) => modelosElegibles(models, actual).sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es'))
   const coincide = (a, omitir) => {
     const q = busca.trim().toLowerCase()
     if (omitir !== 'modelo' && fModelo !== 'todos' && (fModelo === 'sin' ? a.model_id : a.model_id !== fModelo)) return false
@@ -671,7 +671,7 @@ export default function InstagramAccounts() {
       {C({ t: 'Modelo', children: (
         <Select value={form.model_id} onChange={(e) => setForm({ ...form, model_id: e.target.value })}>
           <option value="">Sin modelo asignado</option>
-          {models.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+          {modelosElegibles(models, form.model_id).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
         </Select>) })}
       {C({ t: 'Estado', children: (
         <Select value={form.estado_cuenta} onChange={(e) => setForm({ ...form, estado_cuenta: e.target.value })}>
@@ -681,7 +681,7 @@ export default function InstagramAccounts() {
         <Select data-form-responsable value={form.resp_modelo ? 'm:' + form.resp_modelo : form.assigned_to} onChange={(e) => { const v = e.target.value; setForm({ ...form, assigned_to: v.startsWith('m:') ? '' : v, resp_modelo: v.startsWith('m:') ? v.slice(2) : '' }) }}>
           <option value="">Sin responsable asignado</option>
           <optgroup label="Asistentes / equipo">{assistants.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</optgroup>
-          <optgroup label="Modelos (ellas manejan su cuenta)">{modelosOrdenadas().map((m) => <option key={m.id} value={'m:' + m.id}>{etiquetaModelo(m.stage_name)}</option>)}</optgroup>
+          <optgroup label="Modelos (ellas manejan su cuenta)">{modelosOrdenadas(form.resp_modelo).map((m) => <option key={m.id} value={'m:' + m.id}>{etiquetaModelo(m.stage_name)}</option>)}</optgroup>
         </Select>) })}
       {C({ t: 'Instagram original (se rellena solo)', children: origenes[editingId]
         ? <Input value={origenes[editingId].origen} disabled readOnly title="Se calcula solo: cuenta comprada -> su Instagram original · creada por nosotros -> Propia · de una modelo -> De la modelo" />
@@ -757,11 +757,11 @@ export default function InstagramAccounts() {
         return (
           <div className="mb-3 space-y-2" data-filtros-botones>
             <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
-              opciones={[{ v: 'todos', n: 'Todas', count: cM.total }, ...models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => ({ v: m.id, n: etiquetaModelo(m.stage_name), count: cM.m[m.id] || 0 })), { v: 'sin', n: 'Sin modelo', count: cM.m._sin || 0 }]} />
+              opciones={[{ v: 'todos', n: 'Todas', count: cM.total }, ...models.filter((m) => !esExmodelo(m.stage_name) || cM.m[m.id] || fModelo === m.id).sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => ({ v: m.id, n: etiquetaModelo(m.stage_name), count: cM.m[m.id] || 0 })), { v: 'sin', n: 'Sin modelo', count: cM.m._sin || 0 }]} />
             <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
               opciones={[{ v: 'todos', n: 'Todos', count: cE.total }, ...ESTADOS_GENERAL.map((st) => ({ v: st, n: st, count: cE.m[st] || 0, color: colorEstado(st) }))]} />
             <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}
-              opciones={[{ v: 'todos', n: 'Todos', count: cR.total }, ...assistants.map((x) => ({ v: x.id, n: x.full_name, count: cR.m[x.id] || 0 })), ...modelosOrdenadas().filter((m) => cR.m['m:' + m.id] || fResp === 'm:' + m.id).map((m) => ({ v: 'm:' + m.id, n: '👩 ' + etiquetaModelo(m.stage_name), count: cR.m['m:' + m.id] || 0 })), { v: 'sin', n: 'Sin asignar', count: cR.m._sin || 0 }]} />
+              opciones={[{ v: 'todos', n: 'Todos', count: cR.total }, ...assistants.map((x) => ({ v: x.id, n: x.full_name, count: cR.m[x.id] || 0 })), ...models.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).filter((m) => cR.m['m:' + m.id] || fResp === 'm:' + m.id).map((m) => ({ v: 'm:' + m.id, n: '👩 ' + etiquetaModelo(m.stage_name), count: cR.m['m:' + m.id] || 0 })), { v: 'sin', n: 'Sin asignar', count: cR.m._sin || 0 }]} />
           </div>
         )
       })()}
@@ -840,7 +840,7 @@ export default function InstagramAccounts() {
                         <select data-modelo-inline value={a.model_id || ''} onChange={(e) => cambiarModelo(a, e.target.value)} title="Pulsa para cambiar la modelo" className="text-sm rounded-md px-2 py-1 outline-none cursor-pointer" style={{ background: 'var(--panel-alt)', color: a.model_id ? 'var(--text)' : 'var(--text-muted)', border: '1px solid var(--border)', maxWidth: 170 }}>
                           <option value="" style={{ color: 'var(--text)', background: 'var(--panel)' }}>Sin modelo</option>
                           {a.model_id && !models.some((x) => x.id === a.model_id) && <option value={a.model_id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{etiquetaModelo(a.models?.stage_name) || 'Modelo actual'}</option>}
-                          {models.map((x) => <option key={x.id} value={x.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{etiquetaModelo(x.stage_name)}</option>)}
+                          {modelosElegibles(models, a.model_id).map((x) => <option key={x.id} value={x.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{etiquetaModelo(x.stage_name)}</option>)}
                         </select>
                       ) : <CeldaCopia completo titulo="Modelo" texto={etiquetaModelo(a.models?.stage_name)} />}</td>
                       <td className="px-4 align-middle" style={fila}>{canEdit ? <EstadoEditable valor={estadoDeCuenta(a)} opciones={ESTADOS_GENERAL} onCambio={(n) => cambiarEstadoCuenta(a, n)} /> : <CeldaCopia completo titulo="Estado" texto={estadoDeCuenta(a)}><Etiqueta estado={estadoDeCuenta(a)} /></CeldaCopia>}</td>
@@ -849,7 +849,7 @@ export default function InstagramAccounts() {
                           <option value="" style={{ color: 'var(--text)', background: 'var(--panel)' }}>Sin responsable</option>
                           {a.assigned_to && !assistants.some((x) => x.id === a.assigned_to) && <option value={a.assigned_to} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{a.profiles?.full_name || 'Responsable actual'}</option>}
                           <optgroup label="Asistentes / equipo">{assistants.map((x) => <option key={x.id} value={x.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{x.full_name}</option>)}</optgroup>
-                          <optgroup label="Modelos (ellas manejan su cuenta)">{modelosOrdenadas().map((m) => <option key={m.id} value={'m:' + m.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>👩 {etiquetaModelo(m.stage_name)}</option>)}</optgroup>
+                          <optgroup label="Modelos (ellas manejan su cuenta)">{modelosOrdenadas(a.responsable_modelo_id).map((m) => <option key={m.id} value={'m:' + m.id} style={{ color: 'var(--text)', background: 'var(--panel)' }}>👩 {etiquetaModelo(m.stage_name)}</option>)}</optgroup>
                         </select>
                       ) : <CeldaCopia completo titulo="Responsable" texto={a.responsable_modelo_id ? nombreModeloResp(a.responsable_modelo_id) + ' (modelo)' : a.profiles?.full_name} />}{a.assigned_to && !a.responsable_modelo_id && esNuevoEq(a.assigned_to, a.profiles?.full_name) && <EtiquetaNew />}</td>
                       <td className="px-4 align-middle" style={fila}><CeldaPublico lista={a.target_audience} /></td>

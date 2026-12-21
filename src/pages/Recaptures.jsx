@@ -8,7 +8,7 @@ import { exportCSV } from '../lib/csv'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import CopyButton from '../components/CopyButton'
 import ImportarInflow from '../components/ImportarInflow'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles } from '../lib/modelPhotos'
 import { Nombre } from '../components/NuevoEquipo'
 import ScrollSuperior from '../components/ScrollSuperior'
 
@@ -442,7 +442,7 @@ export default function Recaptures() {
         <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>Modelo</label>
         <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)}>
           <option value="todos">Todas</option>
-          {modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+          {modelosElegibles(modelos, fModelo).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
         </Select>
       </div>
     </div>

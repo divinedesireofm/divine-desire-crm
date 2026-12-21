@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { fmtF } from '../lib/excelImport'
 import { antiguedadDe } from '../lib/redditAntiguedad'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles } from '../lib/modelPhotos'
 import ScrollSuperior from '../components/ScrollSuperior'
 
 const BANEOS = [
@@ -153,7 +153,7 @@ export default function RedditAccounts() {
             <div><label className="text-xs mb-1 block" style={lbl}>Modelo</label>
               <Select value={form.model_id} onChange={(e) => set('model_id', e.target.value)}>
                 <option value="">— Sin modelo —</option>
-                {modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+                {modelosElegibles(modelos, form.model_id).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
               </Select></div>
             <div><label className="text-xs mb-1 block" style={lbl}>Responsable</label>
               <Select value={form.responsable_id} onChange={(e) => set('responsable_id', e.target.value)}>
@@ -191,7 +191,7 @@ export default function RedditAccounts() {
         <Input placeholder="Buscar usuario…" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)}>
           <option value="todos">Todas las modelos</option><option value="sin">Sin modelo</option>
-          {modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+          {modelosElegibles(modelos, fModelo).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
         </Select>
         <Select value={fEstado} onChange={(e) => setFEstado(e.target.value)}>
           <option value="todas">Todos los estados</option><option value="activas">Solo activas</option><option value="reposo">Solo en reposo</option><option value="inactivas">Solo inactivas</option>

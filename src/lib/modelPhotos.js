@@ -25,6 +25,13 @@ export function etiquetaModelo(nombre) {
   return nombre + SUFIJO_EXMODELO
 }
 
+// Las exmodelos no se pueden ELEGIR (selectores y filtros): se quitan de la lista salvo la que ya está elegida ahora mismo,
+// para no dejar vacío un campo que ya tenía a esa modelo. Se compara por id (con `actual`) y por nombre artístico.
+export function esExmodelo(nombre) { return typeof nombre === 'string' && bajas.has(nombre) }
+export function modelosElegibles(lista, actual) {
+  return (lista || []).filter((m) => !esExmodelo(m.stage_name) || (actual != null && actual !== '' && String(m.id) === String(actual)))
+}
+
 // true cuando ya se sabe qué modelos están de baja (o si tarda más de 2,5 s, para no dejar la app esperando)
 export function useModelosListos() {
   const [listo, setListo] = useState(cargada)

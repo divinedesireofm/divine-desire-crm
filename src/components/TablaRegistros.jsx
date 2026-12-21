@@ -17,7 +17,7 @@ import FotoIG from './FotoIG'
 import { useVerificadasIG, esVerificadaIG } from '../lib/verificadasIG'
 import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { conjuntoExtrabajadores, conEtiqueta, ETIQUETA_EXTRA } from '../lib/personasIG'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles } from '../lib/modelPhotos'
 
 const vacio = (v) => v === null || v === undefined || v === ''
 const claveIG = (t) => { try { return String(usuarioIG(t) || '').trim().replace(/^@+/, '').toLowerCase() } catch { return '' } }
@@ -54,7 +54,10 @@ export function EstadoEditable({ valor, opciones, onCambio, bloqueado = false })
 }
 
 // Responsable que se cambia con un clic, directamente en la tabla (sin entrar a editar)
-export function PersonaEditable({ valor, personas, extras, onCambio }) {
+// Los extrabajadores solo se pueden ELEGIR al crear la cuenta: aquí no salen (si ya es el valor actual, se mantiene)
+const esGrupoEx = (g) => /^extrabajadores/i.test(g.grupo)
+export function PersonaEditable({ valor, personas: todasPersonas, extras, onCambio }) {
+  const personas = todasPersonas.filter((g) => !esGrupoEx(g))
   const todos = personas.flatMap((g) => g.items)
   return (
     <select data-responsable-inline value={valor || ''} onChange={(e) => onCambio(e.target.value)} title="Pulsa para cambiar el responsable"
@@ -443,16 +446,17 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
       const ops = cfg.estados.includes(val) || !val || (cfg.prohibidos || []).includes(String(val).toUpperCase()) ? cfg.estados : [...cfg.estados, val]
       control = <Select value={val} onChange={(e) => set(e.target.value)}><option value="">Sin estado</option>{ops.map((o) => <option key={o} value={o}>{o}</option>)}</Select>
     } else if (c.tipo === 'persona') {
-      const todos = personas.flatMap((g) => g.items)
+      const personasForm = (editId || c.k !== 'creador') ? personas.filter((g) => !esGrupoEx(g)) : personas   // extrabajadores: solo como CREADOR al crear la cuenta (nunca al editar ni como responsable)
+      const todos = personasForm.flatMap((g) => g.items)
       control = (
         <Select value={val} onChange={(e) => set(e.target.value)}>
           <option value="">Sin indicar</option>
           {val && !todos.includes(val) && <optgroup label="Valor actual"><option value={val}>{conEtiqueta(val, extras)}</option></optgroup>}
-          {personas.filter((g) => g.items.length).map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((n) => <option key={g.grupo + n} value={n}>{/^extrabajadores/i.test(g.grupo) ? `${n} ${ETIQUETA_EXTRA}` : n}</option>)}</optgroup>)}
+          {personasForm.filter((g) => g.items.length).map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((n) => <option key={g.grupo + n} value={n}>{/^extrabajadores/i.test(g.grupo) ? `${n} ${ETIQUETA_EXTRA}` : n}</option>)}</optgroup>)}
         </Select>
       )
     } else if (c.tipo === 'modeloSel') {
-      control = <Select value={val} onChange={(e) => set(e.target.value)}><option value="">Sin modelo asignada</option>{modelosLista.slice().sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}</Select>
+      control = <Select value={val} onChange={(e) => set(e.target.value)}><option value="">Sin modelo asignada</option>{modelosElegibles(modelosLista, val).sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}</Select>
     } else if (c.tipo === 'modelo') control = <Input list="lista-modelos-ig" value={val} onChange={(e) => set(e.target.value)} placeholder="Modelo" />
     else if (c.tipo === 'largo') control = <textarea rows={2} value={val} onChange={(e) => set(e.target.value)} className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)', resize: 'vertical' }} />
     else if (c.stockIG) {

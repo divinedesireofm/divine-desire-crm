@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { ModelAvatar } from '../components/ModelAvatar'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles } from '../lib/modelPhotos'
 
 const DIAS_ALERTA = 14
 export const TIPOS_CONTENIDO = [
@@ -183,7 +183,7 @@ export default function ContentAssignments() {
         <div className="min-w-[200px]">
           <Select value={filtroModelo} onChange={(e) => setFiltroModelo(e.target.value)}>
             <option value="todas">Todas las modelos</option>
-            {modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+            {modelosElegibles(modelos, filtroModelo).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
           </Select>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -206,7 +206,7 @@ export default function ContentAssignments() {
                 <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>Modelo</label>
                 <Select value={form.model_id} onChange={(e) => setForm({ ...form, model_id: e.target.value })}>
                   <option value="">— elige modelo —</option>
-                  {modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+                  {modelosElegibles(modelos, form.model_id).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
                 </Select>
               </div>
               <div>

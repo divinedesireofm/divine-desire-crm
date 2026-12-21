@@ -5,7 +5,7 @@ import { readFunctionError } from '../lib/functions'
 import { Panel, Button, Input, Select, StatusBadge, PageHeader } from '../components/ui'
 import PermissionsMatrix from '../components/PermissionsMatrix'
 import PermisosPersona from '../components/PermisosPersona'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles } from '../lib/modelPhotos'
 import { Nombre } from '../components/NuevoEquipo'
 import ScrollSuperior from '../components/ScrollSuperior'
 
@@ -471,7 +471,7 @@ function NuevoUsuarioModal({ form: f, setForm: setF, asignables, onClose, onSave
               <label className="text-xs mb-1 block" style={{ color: 'var(--text-muted)' }}>A qué modelo se enlaza esta cuenta</label>
               <Select value={f.model_id || ''} onChange={(e) => setF({ ...f, model_id: e.target.value })}>
                 <option value="">Selecciona…</option>
-                {modelosSinCuenta.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
+                {modelosElegibles(modelosSinCuenta, f.model_id).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}
               </Select>
               {modelosSinCuenta.length === 0 && (
                 <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>No hay modelos sin cuenta todavía (todas ya tienen una, o no has creado ninguna en "Modelos").</p>

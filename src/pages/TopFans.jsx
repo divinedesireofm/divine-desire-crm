@@ -5,7 +5,7 @@ import { Panel, Button, Input, Select, PageHeader } from '../components/ui'
 import { TURNOS_FAN, traerComprasFans, aplanar, rankingFans } from '../lib/topFans'
 import { claveFan } from '../lib/fanFicha'
 import FichaFan from '../components/FichaFan'
-import { etiquetaModelo } from '../lib/modelPhotos'
+import { etiquetaModelo, modelosElegibles } from '../lib/modelPhotos'
 import ScrollSuperior from '../components/ScrollSuperior'
 
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
@@ -91,7 +91,7 @@ export default function TopFans() {
           {campo('Periodo', <Select value={preset} onChange={(e) => cambiarPreset(e.target.value)} data-f-periodo>{PRESETS.map((p) => <option key={p.id} value={p.id}>{p.n}</option>)}</Select>)}
           {campo('Chatter', <Select value={fChatter} onChange={(e) => setFChatter(e.target.value)} data-f-chatter><option value="todos">Todos</option>{chatters.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</Select>)}
           {campo('Turno', <Select value={fTurno} onChange={(e) => setFTurno(e.target.value)} data-f-turno><option value="todos">Todos</option>{TURNOS_FAN.map((t) => <option key={t.id} value={t.id}>{t.n}</option>)}</Select>)}
-          {campo('Modelo', <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)} data-f-modelo><option value="todos">Todas</option>{modelos.map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}</Select>)}
+          {campo('Modelo', <Select value={fModelo} onChange={(e) => setFModelo(e.target.value)} data-f-modelo><option value="todos">Todas</option>{modelosElegibles(modelos, fModelo).map((m) => <option key={m.id} value={m.id}>{etiquetaModelo(m.stage_name)}</option>)}</Select>)}
           {campo('Etiqueta', <Select value={fEtiqueta} onChange={(e) => setFEtiqueta(e.target.value)} data-f-etiqueta><option value="todas">Todas</option>{todasEtiquetas.map((t) => <option key={t} value={t}>{t}</option>)}</Select>)}
           <div className="col-span-2">{campo('Buscar fan', <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="@usuario o nombre" data-f-buscar />)}</div>
         </div>
