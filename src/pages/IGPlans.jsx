@@ -25,6 +25,7 @@ import { Banderas } from '../components/Banderas'
 import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
 import { Nombre } from '../components/NuevoEquipo'
+import { contarReelsPorMes, nombreMes } from '../lib/contadoresReels'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -358,6 +359,7 @@ export default function IGPlans() {
   const borradores = delFiltro.filter((p) => p.estado === 'borrador')
   const visibles = delFiltro.filter((p) => p.estado !== 'borrador' && (!esAsistente || p.enviado_at))
   const enProceso = visibles.filter((p) => estadoPlan(p) === 'proceso')
+  const reelsPorMes = useMemo(() => contarReelsPorMes(delFiltro, hechosPlan, noRealPlan), [delFiltro, hechosPlan, noRealPlan])
   const completas = visibles.filter((p) => estadoPlan(p) === 'completa')
   // En proceso y Completas se agrupan por la semana en que se ENVIARON a la modelo (las aún sin enviar van arriba, en «Sin enviar»).
   // Los borradores no se han enviado nunca, así que siguen agrupados por la semana en que se crearon.
@@ -1186,6 +1188,25 @@ export default function IGPlans() {
             </Panel>
           </div>
         </div>
+      )}
+
+      {!esAsistente && reelsPorMes.length > 0 && (
+        <Panel className="p-4 mb-4" data-contadores-mes>
+          <p className="text-sm font-medium mb-1">Reels por mes</p>
+          <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Cada reel cuenta en el mes de su planificación (el del periodo si lo tiene; si no, el del envío). Respeta los filtros de cuenta y modelo.</p>
+          <div className="flex gap-3 flex-wrap">
+            {reelsPorMes.slice(0, 6).map((m) => (
+              <div key={m.mes} className="rounded-md p-3 min-w-[190px]" data-mes-reels={m.mes} style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
+                <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>{nombreMes(m.mes)}</p>
+                <div className="flex gap-4">
+                  <div><p className="text-2xl font-semibold" data-cont-proceso style={{ color: 'var(--warning, #d97706)' }}>{m.proceso}</p><p className="text-xs" style={{ color: 'var(--text-muted)' }}>en proceso</p></div>
+                  <div><p className="text-2xl font-semibold" data-cont-completados style={{ color: 'var(--success, #30a46c)' }}>{m.completados}</p><p className="text-xs" style={{ color: 'var(--text-muted)' }}>completados</p></div>
+                </div>
+                <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>{m.total} reels · {m.planes} {m.planes === 1 ? 'planificación' : 'planificaciones'}{m.noRealizados ? ` · ${m.noRealizados} no realizados` : ''}</p>
+              </div>
+            ))}
+          </div>
+        </Panel>
       )}
 
       <Panel className="p-5">
