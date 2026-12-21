@@ -267,11 +267,22 @@ export default function InstagramAccounts() {
 
   async function load() {
     setLoading(true)
-    const [{ data: acc }, { data: mods }, profs] = await Promise.all([
+    const [{ data: accEmb, error: errEmb }, { data: mods }, profs] = await Promise.all([
       supabase.from('instagram_accounts').select('*, models(stage_name), profiles(full_name)').eq('archivada', false).order('created_at', { ascending: false }),
       supabase.from('models').select('id, stage_name'),
       getProfilesByRoles(['ig_assistant', 'ig_manager', 'admin']),   // el admin y el manager también pueden ser creador o responsable
     ])
+    let acc = accEmb
+    if (errEmb) {
+      // La consulta con modelo y responsable incluidos ha fallado (p. ej. relaciones ambiguas entre tablas): se reintenta simple y se
+      // completan los nombres aquí, para que la lista nunca salga vacía sin explicación.
+      const { data: plano, error: errPlano } = await supabase.from('instagram_accounts').select('*').eq('archivada', false).order('created_at', { ascending: false })
+      if (errPlano) setError('No se pudieron cargar las cuentas: ' + errPlano.message)
+      else {
+        setError('Aviso: la consulta completa falló (' + errEmb.message + '). Se muestran las cuentas con los nombres completados aquí; avisa para corregirlo en la base de datos.')
+        acc = (plano || []).map((x) => ({ ...x, models: (mods || []).find((m) => m.id === x.model_id) ? { stage_name: (mods || []).find((m) => m.id === x.model_id).stage_name } : null, profiles: (profs || []).find((p) => p.id === x.assigned_to) ? { full_name: (profs || []).find((p) => p.id === x.assigned_to).full_name } : null }))
+      }
+    }
     setAccounts(acc || [])
     supabase.rpc('ig_origenes').then(({ data: og, error: eo }) => {
       if (eo || !Array.isArray(og)) return   // sin la migración 117 se sigue viendo lo escrito a mano
