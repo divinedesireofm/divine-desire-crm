@@ -268,7 +268,7 @@ export default function InstagramAccounts() {
   async function load() {
     setLoading(true)
     const [{ data: accEmb, error: errEmb }, { data: mods }, profs] = await Promise.all([
-      supabase.from('instagram_accounts').select('*, models(stage_name), profiles(full_name)').eq('archivada', false).order('created_at', { ascending: false }),
+      supabase.from('instagram_accounts').select('*, models!model_id(stage_name), profiles(full_name)').eq('archivada', false).order('created_at', { ascending: false }),
       supabase.from('models').select('id, stage_name'),
       getProfilesByRoles(['ig_assistant', 'ig_manager', 'admin']),   // el admin y el manager también pueden ser creador o responsable
     ])
@@ -435,9 +435,9 @@ export default function InstagramAccounts() {
     try {
       const usuario = usuarioIG(f.usuario)
       let cuenta = null
-      if (f.cuenta_id) { const { data } = await supabase.from('instagram_accounts').select('*, models(stage_name), profiles(full_name)').eq('id', f.cuenta_id).maybeSingle(); cuenta = data }
+      if (f.cuenta_id) { const { data } = await supabase.from('instagram_accounts').select('*, models!model_id(stage_name), profiles(full_name)').eq('id', f.cuenta_id).maybeSingle(); cuenta = data }
       if (!cuenta && usuario) {
-        const { data: cand } = await supabase.from('instagram_accounts').select('*, models(stage_name), profiles(full_name)').ilike('username', usuario)
+        const { data: cand } = await supabase.from('instagram_accounts').select('*, models!model_id(stage_name), profiles(full_name)').ilike('username', usuario)
         cuenta = (cand || []).find((c) => String(c.username).trim().toLowerCase() === usuario.toLowerCase()) || null
       }
       if (cuenta?.archivada) throw new Error(`@${usuario} ya está dada de baja (mírala en Eliminadas).`)

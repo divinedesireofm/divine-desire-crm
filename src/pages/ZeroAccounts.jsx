@@ -31,8 +31,8 @@ export default function ZeroAccounts({ embebido = false }) {
 
   async function loadCuentas() {
     const [{ data: marcadas }, { data: nuevas }] = await Promise.all([
-      supabase.from('instagram_accounts').select('*, models(stage_name)').eq('status', 'calentando').eq('archivada', false),
-      supabase.from('instagram_accounts').select('*, models(stage_name)').gte('assigned_at', fechaCorteDeCero()).eq('archivada', false),
+      supabase.from('instagram_accounts').select('*, models!model_id(stage_name)').eq('status', 'calentando').eq('archivada', false),
+      supabase.from('instagram_accounts').select('*, models!model_id(stage_name)').gte('assigned_at', fechaCorteDeCero()).eq('archivada', false),
     ])
     const porId = new Map(); ;[...(nuevas || []), ...(marcadas || [])].forEach((c) => porId.set(c.id, c))
     // Las más recientes primero (por fecha de creación; las marcadas «Calentando» sin fecha, al final)

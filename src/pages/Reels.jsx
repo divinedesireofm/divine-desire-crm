@@ -43,7 +43,7 @@ function ReelsEquipo() {
   const [iaErr, setIaErr] = useState('')
 
   async function loadCuentas() {
-    const { data } = await supabase.from('instagram_accounts').select('id, username, models(stage_name)').order('username')
+    const { data } = await supabase.from('instagram_accounts').select('id, username, models!model_id(stage_name)').order('username')
     setCuentas(data || [])
     if (data?.length && !cuentaId) setCuentaId(data[0].id)
   }

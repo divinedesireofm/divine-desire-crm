@@ -250,7 +250,7 @@ export default function IGPlans() {
   async function cargar(silencioso = false) {
     if (!silencioso) setLoading(true)
     const [{ data: c }, { data: p }, eq] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, model_id, foto_url, assigned_to, created_at, target_audience, archivada, estado_cuenta, status, models(stage_name, status)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, model_id, foto_url, assigned_to, created_at, target_audience, archivada, estado_cuenta, status, models!model_id(stage_name, status)').order('username'),
       supabase.from('ig_plans').select('*').order('created_at', { ascending: false }).limit(300),
       getProfilesByRoles(['admin', 'ig_manager', 'ig_assistant', 'planner']),
     ])

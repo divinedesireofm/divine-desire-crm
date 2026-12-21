@@ -118,7 +118,7 @@ export function NotificationsProvider({ children }) {
         if ((nr || []).length) {
           const { data: pl } = await supabase.from('ig_plans').select('id, account_id').in('id', Array.from(new Set(nr.map((x) => x.plan_id))))
           const cuentasIds = Array.from(new Set((pl || []).map((x) => x.account_id).filter(Boolean)))
-          const { data: ac } = cuentasIds.length ? await supabase.from('instagram_accounts').select('id, username, models(stage_name)').in('id', cuentasIds) : { data: [] }
+          const { data: ac } = cuentasIds.length ? await supabase.from('instagram_accounts').select('id, username, models!model_id(stage_name)').in('id', cuentasIds) : { data: [] }
           const cuentaDePlan = Object.fromEntries((pl || []).map((x) => [x.id, (ac || []).find((c) => c.id === x.account_id)]))
           nr.forEach((x) => {
             const c = cuentaDePlan[x.plan_id]

@@ -47,7 +47,7 @@ export default function SltLinks({ embebido = false }) {
 
   async function cargar() {
     const [acc, pg, lk, pd, ld, st] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, bio_link, models(stage_name)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, bio_link, models!model_id(stage_name)').order('username'),
       supabase.from('slt_pages').select('*').order('slug'),
       supabase.from('slt_links').select('*'),
       supabase.from('slt_page_daily').select('*').gte('day', sumarDias(hoyISO(), -61)).limit(20000),

@@ -90,7 +90,7 @@ export default function WhatWorks() {
   async function cargar() {
     setLoading(true)
     const [{ data: c }, { data: r }, { data: cf }] = await Promise.all([
-      supabase.from('instagram_accounts').select('id, username, models(stage_name)').order('username'),
+      supabase.from('instagram_accounts').select('id, username, models!model_id(stage_name)').order('username'),
       supabase.from('winning_reels').select('*').order('fecha', { ascending: false, nullsFirst: false }).limit(5000),
       supabase.from('reel_config').select('*').eq('id', 1).maybeSingle(),
     ])
