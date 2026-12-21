@@ -56,6 +56,7 @@ export function EstadoEditable({ valor, opciones, onCambio, bloqueado = false })
 // Responsable que se cambia con un clic, directamente en la tabla (sin entrar a editar)
 // Los extrabajadores solo se pueden ELEGIR al crear la cuenta: aquí no salen (si ya es el valor actual, se mantiene)
 const esGrupoEx = (g) => /^extrabajadores/i.test(g.grupo)
+const esGrupoModelos = (g) => /^modelos/i.test(g.grupo)   // «Modelos (ellas manejan su cuenta)»: solo en los campos «Responsable»
 export function PersonaEditable({ valor, personas: todasPersonas, extras, onCambio }) {
   const personas = todasPersonas.filter((g) => !esGrupoEx(g))
   const todos = personas.flatMap((g) => g.items)
@@ -446,7 +447,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
       const ops = cfg.estados.includes(val) || !val || (cfg.prohibidos || []).includes(String(val).toUpperCase()) ? cfg.estados : [...cfg.estados, val]
       control = <Select value={val} onChange={(e) => set(e.target.value)}><option value="">Sin estado</option>{ops.map((o) => <option key={o} value={o}>{o}</option>)}</Select>
     } else if (c.tipo === 'persona') {
-      const personasForm = (editId || c.k !== 'creador') ? personas.filter((g) => !esGrupoEx(g)) : personas   // extrabajadores: solo como CREADOR al crear la cuenta (nunca al editar ni como responsable)
+      const personasForm = personas.filter((g) => (esGrupoEx(g) ? (c.k === 'creador' && !editId) : esGrupoModelos(g) ? c.k === 'responsable' : true))   // extrabajadores: solo como CREADOR al crear la cuenta; modelos: solo como RESPONSABLE
       const todos = personasForm.flatMap((g) => g.items)
       control = (
         <Select value={val} onChange={(e) => set(e.target.value)}>

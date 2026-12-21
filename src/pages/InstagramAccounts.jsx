@@ -262,6 +262,7 @@ export default function InstagramAccounts() {
     setCreadores([
       { grupo: 'Equipo de Instagram', items: uniq(profs.map((x) => limpia(x.full_name)).filter(Boolean)) },
       { grupo: 'Extrabajadores de Instagram', items: uniq(ex) },
+      { grupo: 'Modelos (ellas manejan su cuenta)', items: uniq(modelosElegibles(mods || []).map((m) => m.stage_name).filter(Boolean)) },   // solo para el campo «Responsable»
     ])
   }
 
@@ -512,6 +513,8 @@ export default function InstagramAccounts() {
     const status = est.startsWith('ACTIV') ? 'activa' : est.startsWith('SUSP') ? 'suspendida' : est.startsWith('BLOQ') ? 'baneada' : est.startsWith('RESTR') ? 'en_revision' : est.includes('REPOSO') ? 'en_pausa' : 'activa'
     const creador = String(f.responsable || (esModelos || String(f.instagram_original || '').trim() ? '' : f.creador) || '').trim().toLowerCase().replace(/\s*\(extrabajador\)\s*$/, '')   // en Cuentas de modelos, el responsable
     const asis = assistants.find((x) => String(x.full_name || '').trim().toLowerCase().replace(/\s*\(extrabajador\)\s*$/, '') === creador)
+    // Si el responsable es una MODELO (ella maneja la cuenta), se guarda como responsable-modelo y no como asistente
+    const modResp = !asis && f.responsable ? models.find((m) => String(m.stage_name || '').trim().toLowerCase() === String(f.responsable).trim().toLowerCase()) : null
 
     let cuenta = null
     if (f.cuenta_id) { const { data } = await supabase.from('instagram_accounts').select('*').eq('id', f.cuenta_id).maybeSingle(); cuenta = data }
@@ -524,7 +527,8 @@ export default function InstagramAccounts() {
     let texto
     if (cuenta) {
       const cambios = { model_id: f.modelo_id, estado_cuenta: estadoCuenta }
-      if (f.responsable && asis) cambios.assigned_to = asis.id
+      if (f.responsable && asis) { cambios.assigned_to = asis.id; if (cuenta.responsable_modelo_id) cambios.responsable_modelo_id = null }
+      else if (modResp) { cambios.assigned_to = null; cambios.responsable_modelo_id = modResp.id }
       if (!cuenta.email && f.email) cambios.email = f.email
       if (!cuenta.profile_link) cambios.profile_link = urlInstagram(usuario)
       if (!cuenta.two_fa_code && f.dos_fa) cambios.two_fa_code = f.dos_fa
@@ -535,7 +539,7 @@ export default function InstagramAccounts() {
     } else {
       const { data: nueva, error } = await supabase.from('instagram_accounts').insert([{
         username: usuario, model_id: f.modelo_id, status, estado_cuenta: estadoCuenta, email: f.email || null, profile_link: urlInstagram(usuario) || null, two_fa_code: f.dos_fa || null,
-        assigned_at: f.fecha_creacion || null, assigned_to: asis?.id || null, archivada: false,
+        assigned_at: f.fecha_creacion || null, assigned_to: asis?.id || null, ...(modResp ? { responsable_modelo_id: modResp.id } : {}), archivada: false,
       }]).select('id').single()
       if (error) throw error
       cuenta = nueva
