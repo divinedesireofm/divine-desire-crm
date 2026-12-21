@@ -57,7 +57,8 @@ export function EstadoEditable({ valor, opciones, onCambio, bloqueado = false })
 // Los extrabajadores solo se pueden ELEGIR al crear la cuenta: aquí no salen (si ya es el valor actual, se mantiene)
 const esGrupoEx = (g) => /^extrabajadores/i.test(g.grupo)
 const esGrupoModelos = (g) => /^modelos/i.test(g.grupo)   // «Modelos (ellas manejan su cuenta)»: solo en los campos «Responsable»
-export function PersonaEditable({ valor, personas: todasPersonas, extras, onCambio }) {
+const normN = (t) => String(t || '').trim().toLowerCase()
+export function PersonaEditable({ valor, personas: todasPersonas, extras, onCambio, esModelo = () => false }) {
   const personas = todasPersonas.filter((g) => !esGrupoEx(g))
   const todos = personas.flatMap((g) => g.items)
   return (
@@ -65,8 +66,8 @@ export function PersonaEditable({ valor, personas: todasPersonas, extras, onCamb
       className="text-sm rounded-md px-2 py-1 outline-none cursor-pointer"
       style={{ background: 'var(--panel-alt)', color: valor ? 'var(--text)' : 'var(--text-muted)', border: '1px solid var(--border)', maxWidth: 200 }}>
       <option value="" style={{ color: 'var(--text)', background: 'var(--panel)' }}>Sin indicar</option>
-      {valor && !todos.includes(valor) && <option value={valor} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{conEtiqueta(valor, extras)}</option>}
-      {personas.filter((g) => g.items.length).map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((n) => <option key={g.grupo + n} value={n} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{/^extrabajadores/i.test(g.grupo) ? `${n} ${ETIQUETA_EXTRA}` : n}</option>)}</optgroup>)}
+      {valor && !todos.includes(valor) && <option value={valor} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{esModelo(valor) ? `👩 ${valor}` : conEtiqueta(valor, extras)}</option>}
+      {personas.filter((g) => g.items.length).map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((n) => <option key={g.grupo + n} value={n} style={{ color: 'var(--text)', background: 'var(--panel)' }}>{/^extrabajadores/i.test(g.grupo) ? `${n} ${ETIQUETA_EXTRA}` : esGrupoModelos(g) ? `👩 ${n}` : n}</option>)}</optgroup>)}
     </select>
   )
 }
@@ -181,6 +182,13 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
   const es2faBloq = (c) => c.k === 'dos_fa' && !ver2fa
   const [filas, setFilas] = useState([])
   const extras = useMemo(() => conjuntoExtrabajadores(personas), [personas])   // extrabajadores: siempre con su etiqueta
+  // ¿Este nombre es de una MODELO (y no de alguien del equipo)? Se marca con 👩 en todos los «Responsable». Si coincide con una persona del equipo, manda la persona.
+  const esModeloResp = useMemo(() => {
+    const modelosN = new Set((modelosLista || []).map((m) => normN(m.stage_name)).filter(Boolean))
+    const equipoN = new Set(personas.filter((g) => !esGrupoModelos(g)).flatMap((g) => g.items).map(normN))
+    return (n) => { const k = normN(n); return !!k && modelosN.has(k) && !equipoN.has(k) }
+  }, [modelosLista, personas])
+  const rotuloResp = (n) => (esModeloResp(n) ? `👩 ${n}` : conEtiqueta(n, extras))
   const [stockMails, setStockMails] = useState([])
   const [stockIG, setStockIG] = useState([])
   const [cuentasEstado, setCuentasEstado] = useState({ cuentas: {}, bajas: {} })   // usuario IG → estado en el CRM / datos de la baja
@@ -452,8 +460,8 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
       control = (
         <Select value={val} onChange={(e) => set(e.target.value)}>
           <option value="">Sin indicar</option>
-          {val && !todos.includes(val) && <optgroup label="Valor actual"><option value={val}>{conEtiqueta(val, extras)}</option></optgroup>}
-          {personasForm.filter((g) => g.items.length).map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((n) => <option key={g.grupo + n} value={n}>{/^extrabajadores/i.test(g.grupo) ? `${n} ${ETIQUETA_EXTRA}` : n}</option>)}</optgroup>)}
+          {val && !todos.includes(val) && <optgroup label="Valor actual"><option value={val}>{c.k === 'responsable' ? rotuloResp(val) : conEtiqueta(val, extras)}</option></optgroup>}
+          {personasForm.filter((g) => g.items.length).map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((n) => <option key={g.grupo + n} value={n}>{/^extrabajadores/i.test(g.grupo) ? `${n} ${ETIQUETA_EXTRA}` : esGrupoModelos(g) ? `👩 ${n}` : n}</option>)}</optgroup>)}
         </Select>
       )
     } else if (c.tipo === 'modeloSel') {
@@ -546,7 +554,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
       }
     }
     let cuerpo
-    if (c.tipo === 'persona') cuerpo = canEdit && c.k === 'responsable' ? <PersonaEditable valor={v} personas={personas} extras={extras} onCambio={(n) => cambiarEstadoFila(f, c.k, n, 'el responsable')} /> : <CeldaCopia completo titulo={c.n} texto={conEtiqueta(v, extras)} />
+    if (c.tipo === 'persona') cuerpo = canEdit && c.k === 'responsable' ? <PersonaEditable valor={v} personas={personas} extras={extras} esModelo={esModeloResp} onCambio={(n) => cambiarEstadoFila(f, c.k, n, 'el responsable')} /> : <CeldaCopia completo titulo={c.n} texto={c.k === 'responsable' ? rotuloResp(v) : conEtiqueta(v, extras)} />
     else if (c.tipo === 'modeloSel') cuerpo = <CeldaCopia completo titulo={c.n} texto={etiquetaModelo(nombreModelo(v))} />
     else if (c.tipo === 'secreto') cuerpo = verPass ? <CeldaSecreto valor={v} /> : <Candado />
     else if (c.tipo === 'estado') cuerpo = canEdit && cfg.estados ? <EstadoEditable valor={v} opciones={cfg.estados} onCambio={(n) => cambiarEstadoFila(f, c.k, n)} /> : vacio(v) ? <span style={{ color: 'var(--text-muted)' }}>—</span> : <Etiqueta estado={v} />
@@ -604,7 +612,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
         )}
         {opsResp && filas.length > 0 && (
           <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}
-            opciones={[{ v: 'todos', n: 'Todos', count: opsResp.total }, ...opsResp.lista.map((o) => ({ v: o.v, n: o.v, count: o.count })), ...(opsResp.haySin ? [{ v: SIN, n: 'Sin asignar', count: opsResp.sin }] : [])]} />
+            opciones={[{ v: 'todos', n: 'Todos', count: opsResp.total }, ...opsResp.lista.map((o) => ({ v: o.v, n: esModeloResp(o.v) ? `👩 ${o.v}` : o.v, count: o.count })), ...(opsResp.haySin ? [{ v: SIN, n: 'Sin asignar', count: opsResp.sin }] : [])]} />
         )}
       </div>
       <Panel ref={panelRef} className="overflow-clip" style={{ boxShadow: '0 8px 30px rgba(0,0,0,.25)' }}>
