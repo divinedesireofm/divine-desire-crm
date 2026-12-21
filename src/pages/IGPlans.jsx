@@ -1193,7 +1193,7 @@ export default function IGPlans() {
       {!esAsistente && reelsPorMes.length > 0 && (
         <Panel className="p-4 mb-4" data-contadores-mes>
           <p className="text-sm font-medium mb-1">Reels por mes</p>
-          <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Cada reel cuenta en el mes de su planificación (el del periodo si lo tiene; si no, el del envío). Respeta los filtros de cuenta y modelo.</p>
+          <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Cada reel cuenta en el mes en que se creó su planificación, aunque se envíe o se marque como hecho más tarde. Respeta los filtros de cuenta y modelo.</p>
           <div className="flex gap-3 flex-wrap">
             {reelsPorMes.slice(0, 6).map((m) => (
               <div key={m.mes} className="rounded-md p-3 min-w-[190px]" data-mes-reels={m.mes} style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>

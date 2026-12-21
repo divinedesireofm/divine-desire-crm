@@ -1,11 +1,11 @@
 // Contadores de reels por mes para Planificaciones.
-// Un reel cuenta en el mes de SU planificación: periodo_desde si lo tiene, si no la fecha de envío, si no la de creación.
+// Un reel cuenta SIEMPRE en el mes en que se CREÓ su planificación (created_at), aunque se envíe o se marque hecho después.
+// Solo si faltara la fecha de creación se usa la de envío.
 // · Completado   = reel que la modelo marcó como hecho (o todos los no marcados «no realizado» si el plan está marcado como hecho a mano).
 // · En proceso   = reel de una planificación no borrador que aún no está hecho ni marcado «No realizado».
 // · No realizado = reel que la modelo marcó como «No realizado» (se enseña aparte para que cuadre el total).
 export function mesDePlan(p) {
-  if (p?.periodo_desde && /^\d{4}-\d{2}/.test(p.periodo_desde)) return p.periodo_desde.slice(0, 7)
-  const t = new Date(p?.enviado_at || p?.created_at)
+  const t = new Date(p?.created_at || p?.enviado_at)
   if (Number.isNaN(t.getTime())) return null
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`
 }
