@@ -841,7 +841,7 @@ export default function InstagramAccounts() {
         return (
           <div className="mb-3 space-y-2" data-filtros-botones>
             <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
-              opciones={[{ v: 'todos', n: 'Todas', count: cM.total }, ...models.filter((m) => !esExmodelo(m.stage_name) || cM.m[m.id] || fModelo === m.id).sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => ({ v: m.id, n: etiquetaModelo(m.stage_name), count: cM.m[m.id] || 0 })), { v: 'sin', n: 'Sin modelo', count: cM.m._sin || 0 }]} />
+              opciones={[{ v: 'todos', n: 'Todas', count: cM.total }, ...models.filter((m) => !esExmodelo(m.stage_name) || cM.m[m.id] || fModelo === m.id).sort((x, y) => String(x.stage_name).localeCompare(String(y.stage_name), 'es')).map((m) => ({ v: m.id, n: etiquetaModelo(m.stage_name), count: cM.m[m.id] || 0, modelo: m.stage_name })), { v: 'sin', n: 'Sin modelo', count: cM.m._sin || 0 }]} />
             <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
               opciones={[{ v: 'todos', n: 'Todos', count: cE.total }, ...ESTADOS_GENERAL.map((st) => ({ v: st, n: st, count: cE.m[st] || 0, color: colorEstado(st) }))]} />
             <FiltroBotones id="responsable" titulo="Responsable" valor={fResp} onCambio={setFResp}

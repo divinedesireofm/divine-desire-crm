@@ -25,8 +25,8 @@ const textoSobre = (hex) => { const h = (hex || '#FF9900').replace('#', ''); con
 const COL_FECHA = 190
 const COL_CUENTA = 200
 const COLS_DINERO = [['Pago por día', 110], ['Pago por cuenta mensual', 150], ['Bonos', 120], ['Adelanto', 120], ['Penalización', 130], ['Deuda', 120], ['Notas', 260], ['Cuantía próximo pago', 160], ['Estado', 120], ['', 44]]
-const ESTILO_SCROLL = `.ig-scroll{scrollbar-width:auto;scrollbar-color:var(--text-muted) var(--panel-alt)}
-.ig-scroll::-webkit-scrollbar{width:14px;height:14px}
+const ESTILO_SCROLL = `
+.ig-scroll::-webkit-scrollbar{width:18px;height:18px}
 .ig-scroll::-webkit-scrollbar-track{background:var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar-thumb{background:var(--text-muted);border-radius:8px;border:3px solid var(--panel-alt)}
 .ig-scroll::-webkit-scrollbar-corner{background:var(--panel-alt)}`

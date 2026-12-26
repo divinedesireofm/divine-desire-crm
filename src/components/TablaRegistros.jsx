@@ -617,7 +617,7 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
       <div className="mb-3 space-y-2" data-filtros-botones>
         {opsModelo && filas.length > 0 && (
           <FiltroBotones id="modelo" titulo="Modelo" valor={fModelo} onCambio={setFModelo}
-            opciones={[{ v: 'todos', n: 'Todas', count: opsModelo.total }, ...opsModelo.lista.map((o) => ({ v: o.v, n: etiquetaModelo(o.v), count: o.count })), ...(opsModelo.haySin ? [{ v: SIN, n: 'Sin modelo', count: opsModelo.sin }] : [])]} />
+            opciones={[{ v: 'todos', n: 'Todas', count: opsModelo.total }, ...opsModelo.lista.map((o) => ({ v: o.v, n: etiquetaModelo(o.v), count: o.count, modelo: o.v })), ...(opsModelo.haySin ? [{ v: SIN, n: 'Sin modelo', count: opsModelo.sin }] : [])]} />
         )}
         {colEstado && Object.keys(conteos).length > 0 && (
           <FiltroBotones id="estado" titulo="Estado" valor={fEstado} onCambio={setFEstado}
