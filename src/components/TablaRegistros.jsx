@@ -1,6 +1,6 @@
 import { coincidePalabras } from '../lib/buscar'
 import { BusquedaContext, R } from './Resaltar'
-import { aplicaReflejo, reflejarStockEliminadas } from '../lib/reflejoStockEliminadas'
+import { aplicaSincronia, HOJA_DE_TABLA, sincronizarCuenta } from '../lib/sincronizarCuenta'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
@@ -410,8 +410,8 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     if (err) { setGuardando(false); setError('No se pudo guardar: ' + err.message); return }
     // Gancho opcional (Cuentas propias → General): devuelve un aviso con lo que ha hecho
     setAviso(null)
-    // Stock Instagram ↔ Eliminadas: lo que cambies (contraseñas, correo, 2FA) se refleja también en la otra hoja
-    if (previa && guardada && aplicaReflejo(cfg.tabla)) { try { const av = await reflejarStockEliminadas(supabase, cfg.tabla, previa, guardada); if (av) setAviso(av) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo reflejar en la otra hoja: ' + ex.message }) } }
+    // Cualquier dato que cambies se aplica también a la misma cuenta en los demás apartados
+    if (previa && guardada && aplicaSincronia(cfg.tabla)) { try { const av = await sincronizarCuenta(supabase, HOJA_DE_TABLA[cfg.tabla], previa, guardada); if (av) setAviso(av) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo reflejar en los otros apartados: ' + ex.message }) } }
     if (onGuardado && guardada) { try { setAviso(await onGuardado(guardada)) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar el General: ' + ex.message }) } }
     setGuardando(false)
     if (editId) cerrar()
@@ -436,7 +436,8 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
       setFilas((prev) => prev.map((r) => (r.id === f.id ? { ...r, [k]: anterior } : r)))
       setError(`No se pudo cambiar ${que}: ` + err.message); return
     }
-    if (onGuardado && guardada) { try { setAviso(await onGuardado(guardada)) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar el General: ' + ex.message }) } }
+    if (guardada && aplicaSincronia(cfg.tabla)) { try { const av = await sincronizarCuenta(supabase, HOJA_DE_TABLA[cfg.tabla], { ...f, [k]: anterior }, guardada); if (av) setAviso(av) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo reflejar en los otros apartados: ' + ex.message }) } }
+    if (onGuardado && guardada) { try { const av2 = await onGuardado(guardada); if (av2) setAviso(av2) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar el General: ' + ex.message }) } }
   }
 
   async function borrar(f) {

@@ -1,3 +1,4 @@
+import { sincronizarCuenta } from '../lib/sincronizarCuenta'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -401,6 +402,7 @@ export default function InstagramAccounts() {
     if (editingId) {
       // lo editado en General se refleja también en Cuentas propias / Cuentas de modelos
       const antes = accounts.find((x) => x.id === editingId)
+      if (antes) sincronizarCuenta(supabase, 'general', antes, { ...antes, ...payload }).catch(() => {})
       if (antes) reflejarEnTablas(antes, { estado: form.estado_cuenta, modelo_id: form.model_id || null, responsable: nombreResponsable(form.resp_modelo || null, form.resp_modelo ? '' : form.assigned_to) })
       cerrarEdicion()
     } else { setShowForm(false); setForm(EMPTY_FORM) }
@@ -616,7 +618,8 @@ export default function InstagramAccounts() {
   }
 
   // Estado de la cuenta cambiado desde la tabla General, sin abrir la edición (se mantiene también el estado antiguo «status»)
-  async function cambiarEstadoCuenta(a, nuevo) {
+  async function cambiarEstadoCuenta(a0, nuevo) {
+    const a = { ...a0 }   // copia de cómo estaba antes de cambiar
     if (!nuevo || nuevo === estadoDeCuenta(a)) return
     const status = nuevo === 'ACTIVA' ? (['activa', 'calentando'].includes(a.status) ? a.status : 'activa')
       : nuevo === 'SUSPENDIDA' ? 'suspendida' : nuevo === 'BLOQUEADA' ? 'baneada' : nuevo === 'RESTRINGIDA' ? 'en_revision' : nuevo === 'EN REPOSO' ? 'en_pausa' : a.status
@@ -625,10 +628,12 @@ export default function InstagramAccounts() {
     const { error: err } = await supabase.from('instagram_accounts').update({ estado_cuenta: nuevo, status }).eq('id', a.id)
     if (err) { setError('No se pudo cambiar el estado: ' + err.message); load(); return }
     reflejarEnTablas(a, { estado: nuevo })
+    sincronizarCuenta(supabase, 'general', a, { ...a, estado_cuenta: nuevo }).catch(() => {})
   }
 
   // Modelo, observaciones y restricciones cambiados desde la tabla General, sin abrir la edición
-  async function cambiarModelo(a, nuevoId) {
+  async function cambiarModelo(a0, nuevoId) {
+    const a = { ...a0 }
     if ((nuevoId || '') === (a.model_id || '')) return
     const m = models.find((x) => x.id === nuevoId)
     setError(null)
@@ -636,13 +641,16 @@ export default function InstagramAccounts() {
     const { error: err } = await supabase.from('instagram_accounts').update({ model_id: nuevoId || null }).eq('id', a.id)
     if (err) { setError('No se pudo cambiar la modelo: ' + err.message); load(); return }
     reflejarEnTablas(a, { modelo_id: nuevoId || null })
+    sincronizarCuenta(supabase, 'general', a, { ...a, model_id: nuevoId || null }).catch(() => {})
   }
-  async function guardarTexto(a, campo, texto) {
+  async function guardarTexto(a0, campo, texto) {
+    const a = { ...a0 }
     const valor = texto || null
     setError(null)
     setAccounts((prev) => prev.map((x) => (x.id === a.id ? { ...x, [campo]: valor } : x)))
     const { error: err } = await supabase.from('instagram_accounts').update({ [campo]: valor }).eq('id', a.id)
-    if (err) { setError(`No se pudo guardar ${campo === 'observations' ? 'las observaciones' : 'las restricciones'}: ` + err.message); load() }
+    if (err) { setError(`No se pudo guardar ${campo === 'observations' ? 'las observaciones' : 'las restricciones'}: ` + err.message); load(); return }
+    sincronizarCuenta(supabase, 'general', a, { ...a, [campo]: valor }).catch(() => {})
   }
 
   // Responsable cambiado desde la tabla General, sin abrir la edición
