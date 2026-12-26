@@ -20,6 +20,7 @@ export const HOJAS = {
 export const HOJA_DE_TABLA = Object.fromEntries(Object.entries(HOJAS).map(([k, h]) => [h.tabla, k]))
 
 export const CAMPOS = {
+  nombre:     { general: 'username', propias: 'usuario', modelos: 'usuario', stock_ig: 'instagram_actual', eliminadas: 'instagram_nuevo', stock_mails: 'instagram' },
   correo:     { general: 'email', propias: 'email', modelos: 'email', stock_ig: 'correo', eliminadas: 'correo' },
   pass_email: { propias: 'contrasena_email', modelos: 'contrasena_email', stock_ig: 'contrasena', eliminadas: 'contrasena_email', stock_mails: 'contrasena' },
   pass_ig:    { propias: 'contrasena', modelos: 'contrasena', stock_ig: 'contrasena_ig', eliminadas: 'contrasena' },
@@ -30,7 +31,7 @@ export const CAMPOS = {
   obs:        { general: 'observations', modelos: 'observaciones', eliminadas: 'observaciones' },
 }
 // El estado «vacío» no se propaga (no tiene sentido borrar el estado de las demás hojas)
-const NO_BORRAR = new Set(['estado'])
+const NO_BORRAR = new Set(['estado', 'nombre'])
 
 export const aplicaSincronia = (tabla) => !!HOJA_DE_TABLA[tabla]
 
@@ -60,6 +61,17 @@ async function buscarFilas(supabase, destKey, nombres) {
   return [...vistos.values()]
 }
 
+const limpiaNombre = (t) => String(t ?? '').trim().replace(/^@+/, '')
+const ORDEN = ['propias', 'modelos', 'eliminadas', 'stock_ig', 'stock_mails', 'general']
+
+async function filasPorCuentaId(supabase, destKey, id) {
+  const h = HOJAS[destKey]
+  const col = destKey === 'general' ? 'id' : 'cuenta_id'
+  const { data, error } = await supabase.from(h.tabla).select('*').eq(col, id).limit(5)
+  if (error) return null   // la tabla/columna no existe: se busca por nombre
+  return (data || []).filter((f) => f[col] === id)
+}
+
 // origen: clave de hoja ('general', 'propias', …) · previa/nueva: la fila antes y después de guardar (con los nombres de columna de ESA hoja)
 export async function sincronizarCuenta(supabase, origen, previa, nueva, { omitir = [] } = {}) {
   if (!HOJAS[origen] || !previa || !nueva) return null
@@ -67,29 +79,45 @@ export async function sincronizarCuenta(supabase, origen, previa, nueva, { omiti
   const cambios = {}
   for (const [campo, mapa] of Object.entries(CAMPOS)) {
     const col = mapa[origen]; if (!col) continue
-    if (igual(previa[col], nueva[col])) continue
+    if (igual(campo === 'nombre' ? limpiaNombre(previa[col]) : previa[col], campo === 'nombre' ? limpiaNombre(nueva[col]) : nueva[col])) continue
     if (vacioV(nueva[col]) && NO_BORRAR.has(campo)) continue
-    cambios[campo] = vacioV(nueva[col]) ? null : nueva[col]
+    cambios[campo] = vacioV(nueva[col]) ? null : (campo === 'nombre' ? limpiaNombre(nueva[col]) : nueva[col])
   }
   if (!Object.keys(cambios).length) return null
-  // 2) a qué cuenta pertenece (nombre actual y anterior)
-  const nombres = nombresDe(origen, previa, nueva)
+  // 2) a qué cuenta pertenece: por su nombre ANTERIOR (si lo está renombrando) y su Instagram original
+  const h0 = HOJAS[origen]
+  const nombres = nombresDe(origen, previa)
+  if (h0.orig && norm(previa[h0.orig])) nombres.add(norm(previa[h0.orig]))
+  if (!nombres.size) for (const n of nombresDe(origen, nueva)) nombres.add(n)
   if (!nombres.size) return null
-  const origVal = HOJAS[origen].orig ? norm(nueva[HOJAS[origen].orig]) : ''
-  const hechas = []; const dudas = []; const fallos = []
-  for (const destKey of Object.keys(HOJAS)) {
+  const origVal = h0.orig ? norm(nueva[h0.orig] ?? previa[h0.orig]) : ''
+  const hechas = []; const dudas = []; const fallos = []; const noEsta = []
+  const cuentaIds = new Set()
+  if (origen === 'general' && previa.id) cuentaIds.add(previa.id)
+  if ((origen === 'propias' || origen === 'modelos') && (nueva.cuenta_id || previa.cuenta_id)) cuentaIds.add(nueva.cuenta_id || previa.cuenta_id)
+  for (const destKey of ORDEN) {
     if (destKey === origen || omitir.includes(destKey)) continue
     const campos = Object.entries(cambios).filter(([c]) => CAMPOS[c][destKey])
     if (!campos.length) continue
-    let filas
-    try { filas = await buscarFilas(supabase, destKey, nombres) } catch (ex) { fallos.push(ex.message); continue }
-    if (filas.length > 1 && origVal && HOJAS[destKey].orig) filas = filas.filter((f) => norm(f[HOJAS[destKey].orig]) === origVal)
-    if (!filas.length) continue
+    let filas = null
+    // a) por el vínculo con la cuenta del General (exacto)
+    if ((destKey === 'general' || destKey === 'propias' || destKey === 'modelos') && cuentaIds.size === 1) {
+      const cid = [...cuentaIds][0]
+      if (destKey === 'general' && origen !== 'general') { const f = await filasPorCuentaId(supabase, 'general', cid); if (f && f.length === 1) filas = f }
+      if (destKey !== 'general' && origen === 'general') { const f = await filasPorCuentaId(supabase, destKey, cid); if (f && f.length) filas = f }
+    }
+    // b) por nombre exacto
+    if (!filas || !filas.length) {
+      try { filas = await buscarFilas(supabase, destKey, nombres) } catch (ex) { fallos.push(ex.message); continue }
+      if (filas.length > 1 && origVal && HOJAS[destKey].orig) filas = filas.filter((f) => norm(f[HOJAS[destKey].orig]) === origVal)
+    }
+    if (!filas.length) { noEsta.push(HOJAS[destKey].etiqueta); continue }
     if (filas.length > 1) { dudas.push(HOJAS[destKey].etiqueta); continue }
     const fila = filas[0]
+    if ((destKey === 'propias' || destKey === 'modelos') && fila.cuenta_id) cuentaIds.add(fila.cuenta_id)
     const payload = {}
-    for (const [c, v] of campos) { const col = CAMPOS[c][destKey]; if (!igual(fila[col], v)) payload[col] = v }
-    if (!Object.keys(payload).length) continue
+    for (const [c, v] of campos) { const col = CAMPOS[c][destKey]; if (!igual(c === 'nombre' ? limpiaNombre(fila[col]) : fila[col], v)) payload[col] = v }
+    if (!Object.keys(payload).length) { continue }
     let { error } = await supabase.from(HOJAS[destKey].tabla).update(payload).eq('id', fila.id)
     if (error && Object.keys(payload).length > 1) {   // alguna columna puede no existir todavía (SQL pendiente): se prueba dato a dato
       let ok = 0
@@ -99,8 +127,11 @@ export async function sincronizarCuenta(supabase, origen, previa, nueva, { omiti
     if (error) { fallos.push(`${HOJAS[destKey].etiqueta}: ${error.message}`); continue }
     hechas.push(HOJAS[destKey].etiqueta)
   }
-  if (fallos.length) return { tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar en otros apartados: ' + fallos.join(' · ') }
-  if (dudas.length) return { tipo: 'error', texto: `Se guardó. ${hechas.length ? 'También se actualizó en ' + hechas.join(', ') + '. ' : ''}No se tocó ${dudas.join(', ')}: hay varias filas que podrían ser esta cuenta y no se sabe cuál.` }
-  if (hechas.length) return { tipo: 'ok', texto: `Guardado. También se ha actualizado en ${hechas.join(', ')}.` }
-  return null
+  const partes = []
+  if (hechas.length) partes.push('Actualizado también en ' + hechas.join(', ') + '.')
+  if (noEsta.length) partes.push('No se encontró esta cuenta en ' + noEsta.join(', ') + ' (se busca por su usuario de Instagram exacto o su Instagram original).')
+  if (dudas.length) partes.push('No se tocó ' + dudas.join(', ') + ': hay varias filas que podrían ser esta cuenta y no se sabe cuál.')
+  if (fallos.length) return { tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar en otros apartados: ' + fallos.join(' · ') + (partes.length ? ' ' + partes.join(' ') : '') }
+  if (!partes.length) return null
+  return { tipo: dudas.length || (noEsta.length && !hechas.length) ? 'error' : 'ok', texto: 'Guardado. ' + partes.join(' ') }
 }
