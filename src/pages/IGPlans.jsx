@@ -26,7 +26,7 @@ import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
 import { Nombre } from '../components/NuevoEquipo'
 import { contarReelsPorMes, nombreMes } from '../lib/contadoresReels'
-import { resumenReels } from '../lib/resumenReels'
+import ResumenReelsCaja from '../components/ResumenReelsCaja'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -177,6 +177,7 @@ export default function IGPlans() {
   const [toast, setToast] = useState('')
   const [envio, setEnvio] = useState(null)   // borrador a punto de enviarse: ventana con el texto para copiar y el recordatorio del nuevo flujo
   const [params] = useSearchParams()
+  const [copiadoId, setCopiadoId] = useState(null)   // plan cuyo «Copiar texto» acaba de pulsarse (para enseñar «✓ Copiado»)
   const [abiertos, setAbiertos] = useState(() => new Set(params.get('ver') ? [params.get('ver')] : []))
   // Al desplegar una planificación se recuerda dónde estabas (scroll de la tabla y de la página); al plegarla se vuelve exactamente ahí.
   const posiciones = useRef({})   // id → { w: scroll de la ventana, c: [{ el, top }] de cada contenedor con scroll que rodea la fila }
@@ -1044,28 +1045,7 @@ export default function IGPlans() {
                   style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}
                 />
               </div>
-              {(() => {
-                const r = resumenReels(ed.dias)
-                const dato = (k, n, etiqueta, icono = '') => (
-                  <div className="px-3 py-2 rounded-md text-center min-w-[88px]" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>
-                    <p className="text-xl font-semibold leading-tight" data-res={k}>{n}</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{icono}{etiqueta}</p>
-                  </div>
-                )
-                return (
-                  <div className="mb-4 p-3 rounded-md" style={{ background: 'var(--panel-alt)' }} data-resumen-editor>
-                    <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Resumen de la planificación (se actualiza solo al añadir, quitar o cambiar reels)</p>
-                    <div className="flex flex-wrap gap-2">
-                      {dato('total', r.total, r.total === 1 ? 'reel en total' : 'reels en total')}
-                      {dato('nuevos', r.nuevos, r.nuevos === 1 ? 'nuevo' : 'nuevos')}
-                      {dato('ganadores', r.ganadores, r.ganadores === 1 ? 'ganador' : 'ganadores')}
-                      {dato('sugerentes', r.sugerentes, r.sugerentes === 1 ? 'sugerente' : 'sugerentes')}
-                      {dato('marca_personal', r.marcaPersonal, 'marca personal')}
-                      {dato('prueba', r.prueba, r.prueba === 1 ? 'de prueba' : 'de prueba', '🧪 ')}
-                    </div>
-                  </div>
-                )
-              })()}
+              <ResumenReelsCaja dias={ed.dias} marca="data-resumen-editor" />
               <label className="flex items-center gap-2 text-sm mb-4">
                 <input type="checkbox" checked={ed.mostrar_resumen} onChange={(e) => setEd({ ...ed, mostrar_resumen: e.target.checked })} />
                 Incluir el resumen (cuántos reels hay de cada tipo: nuevo / ganador × sugerente / marca personal), calculado solo con lo que has puesto
@@ -1379,7 +1359,7 @@ export default function IGPlans() {
                       onClick={() => { if (window.getSelection && String(window.getSelection()).length) return; alternar(p.id) }}
                       onMouseEnter={(e) => { if (!abiertos.has(p.id)) e.currentTarget.style.background = 'var(--panel-alt)' }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = abiertos.has(p.id) ? 'var(--panel-alt)' : '' }}>
-                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{estaDeBaja(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title={bajas[p.account_id]?.motivo ? `Dada de baja: ${bajas[p.account_id].motivo}` : 'Esta cuenta fue dada de baja'} data-badge-baja>🗑 De baja{bajas[p.account_id]?.fecha_eliminacion ? ` · ${fmtBaja(bajas[p.account_id].fecha_eliminacion)}` : ''}</span>}{!estaDeBaja(p.account_id) && estadoSusp(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title="Esta cuenta fue suspendida" data-badge-suspendida>⛔ Suspendida</span>}{!esAsistente && (paisDe(p) ? <span className="ml-1.5" title={`Público: ${nombrePais(paisDe(p))}`} data-plan-bandera><Banderas valor={paisDe(p)} sinSalto /></span> : <span className="ml-1.5" title={publicoTexto(p.account_id) ? `Público «${publicoTexto(p.account_id)}»: no se reconoce como país, edítalo en la ficha de la cuenta` : 'Esta cuenta no tiene público asignado'} data-plan-sin-bandera>🏳️</span>)}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap" data-color-fila={colorDeCuenta(p.account_id)} style={{ borderLeft: `6px solid ${colorDeCuenta(p.account_id)}` }}><span className="text-xs mr-2" style={{ color: 'var(--accent)' }}>{abiertos.has(p.id) ? '▲' : '▼'}</span><strong>@{sinArroba(usuarioDe(p.account_id))}</strong>{!esAsistente && <button type="button" data-copiar-texto title="Copiar el texto de la planificación para mandarlo a la modelo" className="ml-3 px-3 py-1.5 rounded-md text-sm font-semibold align-middle" style={{ background: 'var(--accent)', color: '#fff' }} onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(textoPlan(p, usuarioDe(p.account_id))).catch(() => {}); setCopiadoId(p.id); setTimeout(() => setCopiadoId((c) => (c === p.id ? null : c)), 1300) }}>{copiadoId === p.id ? '✓ Copiado' : '📋 Copiar texto'}</button>}{estaDeBaja(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title={bajas[p.account_id]?.motivo ? `Dada de baja: ${bajas[p.account_id].motivo}` : 'Esta cuenta fue dada de baja'} data-badge-baja>🗑 De baja{bajas[p.account_id]?.fecha_eliminacion ? ` · ${fmtBaja(bajas[p.account_id].fecha_eliminacion)}` : ''}</span>}{!estaDeBaja(p.account_id) && estadoSusp(p.account_id) && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(220,38,38,0.18)', color: '#f87171', border: '1px solid #dc2626' }} title="Esta cuenta fue suspendida" data-badge-suspendida>⛔ Suspendida</span>}{!esAsistente && (paisDe(p) ? <span className="ml-1.5" title={`Público: ${nombrePais(paisDe(p))}`} data-plan-bandera><Banderas valor={paisDe(p)} sinSalto /></span> : <span className="ml-1.5" title={publicoTexto(p.account_id) ? `Público «${publicoTexto(p.account_id)}»: no se reconoce como país, edítalo en la ficha de la cuenta` : 'Esta cuenta no tiene público asignado'} data-plan-sin-bandera>🏳️</span>)}{cuenta(p.account_id)?.models?.stage_name && <span className="block text-xs" style={{ color: 'var(--text-muted)', paddingLeft: 18 }} data-modelo-plan><span aria-hidden="true" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: colorDeCuenta(p.account_id), marginRight: 6 }} />{etiquetaModelo(cuenta(p.account_id).models.stage_name)}</span>}</td>
                       {vista !== 'borradores' && <td className="px-3 py-2 whitespace-nowrap" data-fecha-envio>{p.enviado_at ? fmtExacta(p.enviado_at) : <span style={{ color: 'var(--text-muted)' }}>Sin enviar</span>}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{fmtExacta(p.created_at)}</td>
                       <td className="px-3 py-2 whitespace-nowrap" data-ultima-edicion={p.id}>{p.editada_at ? fmtExacta(p.editada_at) : <span style={{ color: 'var(--text-muted)' }} title={'editada_at' in p ? 'Todavía no se ha editado desde que se creó' : 'Falta ejecutar la migración 163 en Supabase'}>{'editada_at' in p ? 'Sin editar' : '—'}</span>}</td>
@@ -1400,7 +1380,6 @@ export default function IGPlans() {
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{plural((p.dias || []).length, 'día', 'días')} · {plural(totalReels(p), 'reel', 'reels')}{videosDe(p.dias).length > 0 && <span> · 🎞 {plural(videosDe(p.dias).length, 'video', 'videos')}</span>}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap cursor-default" onClick={(e) => e.stopPropagation()}>
-                        {!esAsistente && <button className="text-xs underline mr-3 font-semibold" data-copiar-texto style={{ color: 'var(--accent)' }} onClick={() => { navigator.clipboard.writeText(textoPlan(p, usuarioDe(p.account_id))).catch(() => {}); setMsg(''); alert('Texto copiado.') }}>📋 Copiar texto</button>}
                         <button className="text-xs underline mr-3" data-copiar-link style={{ color: 'var(--text-muted)' }} onClick={() => { navigator.clipboard.writeText(linkDe(p.id)).catch(() => {}); alert('Link copiado.') }}>🔗 Copiar link</button>
                         {p.estado === 'borrador' && !esAsistente && <button className="text-xs underline mr-3 font-medium" data-enviar-borrador style={{ color: 'var(--success)' }} onClick={() => setEnvio(p)} title="Se la envía a la modelo y pasa a «En proceso» ya enviada">Enviar</button>}
                         {esAsistente ? (

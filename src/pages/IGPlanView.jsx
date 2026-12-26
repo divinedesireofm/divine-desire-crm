@@ -1,3 +1,4 @@
+import ResumenReelsCaja from '../components/ResumenReelsCaja'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -163,6 +164,7 @@ export default function PlanContenido({ plan, usuario, linkPlan, paraModelo = fa
           <p className="text-sm whitespace-pre-wrap"><TextoConLinks texto={plan.reglas} /></p>
         </Panel>
       )}
+      <ResumenReelsCaja dias={plan.dias} titulo="Resumen de reels" marca="data-resumen-vista" />
 
       <div className="space-y-4">
         {soloAireLibre && <p className="text-sm rounded-md px-3 py-2" data-filtro-aire-libre style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent)' }}>🌳 Mostrando solo los reels que se graban al aire libre.</p>}
