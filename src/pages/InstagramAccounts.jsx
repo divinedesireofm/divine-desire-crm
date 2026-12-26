@@ -1,4 +1,5 @@
 import { sincronizarCuenta } from '../lib/sincronizarCuenta'
+import CuentasHuerfanas from '../components/CuentasHuerfanas'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -688,6 +689,7 @@ export default function InstagramAccounts() {
         </button>
       ))}
       <div className="ml-auto flex flex-wrap items-start gap-2">
+        {tab === 'cuentas' && nivelGeneral.gestion && <CuentasHuerfanas accounts={accounts} onCambiado={load} />}
         {verExportar && <ExportarCuentasIG accounts={accounts} seguidores={seguidores} models={models} verPass={Object.fromEntries(ORDEN_SECCIONES.map((id) => [id, nivelIG(id).pass]))} ver2fa={ver2fa} incluirSecciones={seccionesVisibles} origenDe={origenDe} personas={creadores} />}
         {puedeVer(PERMISO_IG_HISTORIAL, ['admin', 'ig_manager']) && <HistorialIG onRestaurado={() => { setVersionElim((v) => v + 1); load() }} />}
       </div>
