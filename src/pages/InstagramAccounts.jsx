@@ -409,6 +409,32 @@ export default function InstagramAccounts() {
 
   const fmt = (f) => String(f || '').split('-').reverse().join('/')
 
+  // Contraseñas (Instagram y correo) que la cuenta tiene en Cuentas propias / Cuentas de modelos, para guardarlas en su ficha de Eliminadas.
+  // Se leen ANTES de dar de baja, por si al archivar la cuenta esas filas se quitan de su hoja.
+  async function credencialesDe(cuentaId, usuario) {
+    for (const t of ['ig_cuentas_propias', 'ig_cuentas_modelos']) {
+      let data = null
+      if (cuentaId) ({ data } = await supabase.from(t).select('contrasena, contrasena_email').eq('cuenta_id', cuentaId).limit(1))
+      if (!data?.length && usuario) ({ data } = await supabase.from(t).select('contrasena, contrasena_email').ilike('usuario', usuario).limit(1))
+      const r = data?.[0]
+      if (r && (r.contrasena || r.contrasena_email)) return { contrasena: r.contrasena || null, contrasena_email: r.contrasena_email || null }
+    }
+    return {}
+  }
+  // Inserta la ficha en Eliminadas. Si faltan migraciones (hojas_previas = 125, contraseñas = 393), la guarda sin esas columnas en vez de fallar.
+  async function insertarEliminada(ficha) {
+    let f = { ...ficha }
+    for (let i = 0; i < 3; i++) {
+      const r = await supabase.from('ig_eliminadas').insert([f]).select('id').single()
+      if (!r.error) return r
+      const m = r.error.message || ''
+      if (/hojas_previas/.test(m) && 'hojas_previas' in f) { delete f.hojas_previas; continue }
+      if (/contrasena/.test(m) && ('contrasena' in f || 'contrasena_email' in f)) { delete f.contrasena; delete f.contrasena_email; continue }
+      return r
+    }
+    return supabase.from('ig_eliminadas').insert([f]).select('id').single()
+  }
+
   // General → Eliminadas: la cuenta NO se borra (conserva planificaciones, reels y métricas), se guarda una ficha en Eliminadas y se oculta del General
   async function bajaCuenta(a, { tipo, motivo, fecha }) {
     const obs = [a.observations, a.restrictions ? `Restricciones: ${a.restrictions}` : null].filter(Boolean).join(' · ') || null
@@ -417,8 +443,9 @@ export default function InstagramAccounts() {
       instagram_nuevo: a.username, instagram_original: origenDe(a) || null, correo: a.email || null, link: urlInstagram(a.username) || null,
       modelo: a.models?.stage_name || null, idioma: (a.target_audience || []).join(', ') || null, link_bio: a.bio_link || null,
       asistente: a.profiles?.full_name || null, dos_fa: a.two_fa_code || null, fecha_asignacion: a.assigned_at || null, observaciones: obs,
+      ...(await credencialesDe(a.id, a.username)),
     }
-    const { data: ins, error: e1 } = await supabase.from('ig_eliminadas').insert([ficha]).select('id').single()
+    const { data: ins, error: e1 } = await insertarEliminada(ficha)
     if (e1) return 'No se pudo guardar en Eliminadas: ' + e1.message
     const { error: e2 } = await supabase.from('instagram_accounts').update({ archivada: true }).eq('id', a.id)
     if (e2) { await supabase.from('ig_eliminadas').delete().eq('id', ins.id); return 'No se pudo quitar del General: ' + e2.message }
@@ -459,10 +486,10 @@ export default function InstagramAccounts() {
           estado: tipo, motivo, fecha_eliminacion: fecha, instagram_nuevo: usuario, instagram_original: f.instagram_original || null, correo: f.email || null,
           link: urlInstagram(usuario) || null, modelo: mod?.stage_name || null, asistente: String(f.responsable || (esModelos || String(f.instagram_original || '').trim() ? '' : f.creador) || '').replace(/\s*\(extrabajador\)\s*$/i, '') || null,
           dos_fa: f.dos_fa || null, fecha_asignacion: f.fecha_creacion || null,
+          contrasena: f.contrasena || null, contrasena_email: f.contrasena_email || null,
           hojas_previas: { [esModelos ? 'modelos' : 'propias']: [f] },   // lo que tenía la fila, para devolverlo si se rehabilita
         }
-        let { error: e1 } = await supabase.from('ig_eliminadas').insert([ficha])
-        if (e1 && /hojas_previas/.test(e1.message)) { delete ficha.hojas_previas; ;({ error: e1 } = await supabase.from('ig_eliminadas').insert([ficha])) }   // sin la migración 125
+        const { error: e1 } = await insertarEliminada(ficha)
         if (e1) throw new Error('No se pudo guardar en Eliminadas: ' + e1.message)
         await supabase.from(esModelos ? 'ig_cuentas_modelos' : 'ig_cuentas_propias').delete().eq('id', f.id)
         await supabase.from('ig_stock_instagram').update({ estado: 'ELIMINADA' }).ilike('instagram_actual', usuario)   // en Stock Instagram la línea se conserva
