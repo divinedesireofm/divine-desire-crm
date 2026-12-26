@@ -26,6 +26,7 @@ import { estadoDeCuenta, normalizaEstado } from '../lib/cuentasIGSecciones'
 import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico } from '../lib/paisesPublico'
 import { Nombre } from '../components/NuevoEquipo'
 import { contarReelsPorMes, nombreMes } from '../lib/contadoresReels'
+import { resumenReels } from '../lib/resumenReels'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -1043,6 +1044,28 @@ export default function IGPlans() {
                   style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }}
                 />
               </div>
+              {(() => {
+                const r = resumenReels(ed.dias)
+                const dato = (k, n, etiqueta, icono = '') => (
+                  <div className="px-3 py-2 rounded-md text-center min-w-[88px]" style={{ background: 'var(--panel)', border: '1px solid var(--border)' }}>
+                    <p className="text-xl font-semibold leading-tight" data-res={k}>{n}</p>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{icono}{etiqueta}</p>
+                  </div>
+                )
+                return (
+                  <div className="mb-4 p-3 rounded-md" style={{ background: 'var(--panel-alt)' }} data-resumen-editor>
+                    <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Resumen de la planificación (se actualiza solo al añadir, quitar o cambiar reels)</p>
+                    <div className="flex flex-wrap gap-2">
+                      {dato('total', r.total, r.total === 1 ? 'reel en total' : 'reels en total')}
+                      {dato('nuevos', r.nuevos, r.nuevos === 1 ? 'nuevo' : 'nuevos')}
+                      {dato('ganadores', r.ganadores, r.ganadores === 1 ? 'ganador' : 'ganadores')}
+                      {dato('sugerentes', r.sugerentes, r.sugerentes === 1 ? 'sugerente' : 'sugerentes')}
+                      {dato('marca_personal', r.marcaPersonal, 'marca personal')}
+                      {dato('prueba', r.prueba, r.prueba === 1 ? 'de prueba' : 'de prueba', '🧪 ')}
+                    </div>
+                  </div>
+                )
+              })()}
               <label className="flex items-center gap-2 text-sm mb-4">
                 <input type="checkbox" checked={ed.mostrar_resumen} onChange={(e) => setEd({ ...ed, mostrar_resumen: e.target.checked })} />
                 Incluir el resumen (cuántos reels hay de cada tipo: nuevo / ganador × sugerente / marca personal), calculado solo con lo que has puesto
