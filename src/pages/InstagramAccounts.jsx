@@ -415,7 +415,7 @@ export default function InstagramAccounts() {
     for (const t of ['ig_cuentas_propias', 'ig_cuentas_modelos']) {
       let data = null
       if (cuentaId) ({ data } = await supabase.from(t).select('contrasena, contrasena_email').eq('cuenta_id', cuentaId).limit(1))
-      if (!data?.length && usuario) ({ data } = await supabase.from(t).select('contrasena, contrasena_email').ilike('usuario', usuario).limit(1))
+      if (!data?.length && usuario) ({ data } = await supabase.from(t).select('contrasena, contrasena_email').ilike('usuario', String(usuario).replace(/[\\%_]/g, '\\$&')).limit(1))
       const r = data?.[0]
       if (r && (r.contrasena || r.contrasena_email)) return { contrasena: r.contrasena || null, contrasena_email: r.contrasena_email || null }
     }
@@ -492,7 +492,17 @@ export default function InstagramAccounts() {
         const { error: e1 } = await insertarEliminada(ficha)
         if (e1) throw new Error('No se pudo guardar en Eliminadas: ' + e1.message)
         await supabase.from(esModelos ? 'ig_cuentas_modelos' : 'ig_cuentas_propias').delete().eq('id', f.id)
-        await supabase.from('ig_stock_instagram').update({ estado: 'ELIMINADA' }).ilike('instagram_actual', usuario)   // en Stock Instagram la línea se conserva
+        // En Stock Instagram la línea se conserva y se marca ELIMINADA. Se busca por nombre EXACTO y se actualiza por id:
+        // un ilike con el nombre a pelo trata «_» y «%» como comodines (muchos usuarios llevan «_») y marcaba otras cuentas del mismo lote.
+        {
+          const nm = (t) => String(t || '').trim().replace(/^@+/, '').toLowerCase()
+          const u = nm(usuario)
+          if (u) {
+            const { data: cand } = await supabase.from('ig_stock_instagram').select('id, instagram_actual, instagram_original').or(`instagram_actual.ilike.%${u.replace(/[,()]/g, '')}%,instagram_original.ilike.%${u.replace(/[,()]/g, '')}%`).limit(50)
+            const exactas = (cand || []).filter((r) => (nm(r.instagram_actual) ? nm(r.instagram_actual) === u : nm(r.instagram_original) === u))
+            for (const r of exactas) await supabase.from('ig_stock_instagram').update({ estado: 'ELIMINADA' }).eq('id', r.id)
+          }
+        }
       }
       setBajaFila(null); setVersionElim((v) => v + 1)
     } catch (ex) { setModalErr(ex.message) }
