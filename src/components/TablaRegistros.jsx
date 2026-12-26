@@ -1,6 +1,6 @@
 import { coincidePalabras } from '../lib/buscar'
 import { BusquedaContext, R } from './Resaltar'
-import { aplicaSincronia, HOJA_DE_TABLA, sincronizarCuenta, borrarEnGeneral } from '../lib/sincronizarCuenta'
+import { aplicaSincronia, HOJA_DE_TABLA, sincronizarCuenta, borrarEnGeneral, anotarCompradaEnStock } from '../lib/sincronizarCuenta'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
@@ -412,7 +412,10 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
     setAviso(null)
     // Cualquier dato que cambies se aplica también a la misma cuenta en los demás apartados
     if (previa && guardada && aplicaSincronia(cfg.tabla)) { try { const av = await sincronizarCuenta(supabase, HOJA_DE_TABLA[cfg.tabla], previa, guardada); if (av) setAviso(av) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo reflejar en los otros apartados: ' + ex.message }) } }
-    if (onGuardado && guardada) { try { setAviso(await onGuardado(guardada)) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar el General: ' + ex.message }) } }
+    // Cuenta comprada (con IG original): el usuario nuevo se anota en el Stock Instagram ANTES de crear/actualizar el General
+    let avStock = null
+    if (guardada && (cfg.tabla === 'ig_cuentas_propias')) { try { avStock = await anotarCompradaEnStock(supabase, guardada) } catch (ex) { avStock = { tipo: 'error', texto: 'Se guardó, pero no se pudo anotar en Stock Instagram: ' + ex.message } } if (avStock) setAviso(avStock) }
+    if (onGuardado && guardada) { try { const avG = await onGuardado(guardada); setAviso(avStock && avStock.tipo === 'error' ? { tipo: 'error', texto: avStock.texto + (avG?.texto ? ' · ' + avG.texto : '') } : (avG ? { tipo: avG.tipo, texto: (avStock?.tipo === 'ok' ? 'Stock Instagram actualizado. ' : '') + avG.texto } : avStock)) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar el General: ' + ex.message }) } }
     setGuardando(false)
     if (editId) cerrar()
     else if (otra) {

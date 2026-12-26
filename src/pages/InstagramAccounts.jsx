@@ -578,6 +578,7 @@ export default function InstagramAccounts() {
       if (f.responsable && asis) { cambios.assigned_to = asis.id; if (cuenta.responsable_modelo_id) cambios.responsable_modelo_id = null }
       else if (modResp) { cambios.assigned_to = null; cambios.responsable_modelo_id = modResp.id }
       if (!cuenta.email && f.email) cambios.email = f.email
+      if (!cuenta.original_username && String(f.instagram_original || '').trim() && !['Propia', 'De la modelo'].includes(f.instagram_original)) cambios.original_username = String(f.instagram_original).trim()
       if (!cuenta.profile_link) cambios.profile_link = urlInstagram(usuario)
       if (!cuenta.two_fa_code && f.dos_fa) cambios.two_fa_code = f.dos_fa
       if (!cuenta.assigned_at && f.fecha_creacion) cambios.assigned_at = f.fecha_creacion
@@ -586,7 +587,7 @@ export default function InstagramAccounts() {
       texto = `@${usuario} ya estaba en el General: se ha asignado a ${mod?.stage_name || 'la modelo'}.`
     } else {
       const { data: nueva, error } = await supabase.from('instagram_accounts').insert([{
-        username: usuario, model_id: f.modelo_id, status, estado_cuenta: estadoCuenta, email: f.email || null, profile_link: urlInstagram(usuario) || null, two_fa_code: f.dos_fa || null,
+        username: usuario, original_username: (['Propia', 'De la modelo'].includes(f.instagram_original) ? null : String(f.instagram_original || '').trim()) || null, model_id: f.modelo_id, status, estado_cuenta: estadoCuenta, email: f.email || null, profile_link: urlInstagram(usuario) || null, two_fa_code: f.dos_fa || null,
         assigned_at: f.fecha_creacion || null, assigned_to: asis?.id || null, ...(modResp ? { responsable_modelo_id: modResp.id } : {}), archivada: false,
       }]).select('id').single()
       if (error) throw error

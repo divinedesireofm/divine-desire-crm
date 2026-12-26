@@ -163,3 +163,20 @@ export async function borrarEnGeneral(supabase, hojaKey, fila) {
   if (error) return { tipo: 'error', texto: `Eliminada de esta hoja, pero no se pudo borrar @${c.username} del General (${error.message}). Si tiene datos asociados, usa «Dar de baja».` }
   return { tipo: 'ok', texto: `Eliminada. También se ha eliminado @${c.username} del General.` }
 }
+
+// Cuenta COMPRADA creada o editada en Cuentas propias (tiene «IG original»): su usuario nuevo se anota en «Instagram nuevo» de la fila
+// del Stock Instagram con ese mismo Instagram original (solo si hay exactamente una). Sirve al CREAR la fila y al editarla.
+export async function anotarCompradaEnStock(supabase, fila) {
+  const orig = norm(fila?.instagram_original)
+  const nuevo = limpiaNombre(fila?.usuario)
+  if (!orig || ['propia', 'de la modelo'].includes(orig) || !nuevo || norm(nuevo) === orig) return null
+  const { data, error } = await supabase.from('ig_stock_instagram').select('id, instagram_original, instagram_actual').ilike('instagram_original', `%${esc(orig)}%`).limit(50)
+  if (error) return { tipo: 'error', texto: 'Se guardó, pero no se pudo buscar en Stock Instagram: ' + error.message }
+  const filas = (data || []).filter((f) => norm(f.instagram_original) === orig)
+  if (!filas.length) return { tipo: 'error', texto: `Se guardó, pero «${fila.instagram_original}» no está en Stock Instagram: no se pudo anotar el usuario nuevo allí.` }
+  if (filas.length > 1) return { tipo: 'error', texto: `Se guardó, pero «${fila.instagram_original}» aparece en ${filas.length} filas del Stock Instagram y no se sabe cuál es: no se tocó ninguna.` }
+  if (norm(filas[0].instagram_actual) === norm(nuevo)) return null
+  const { error: e2 } = await supabase.from('ig_stock_instagram').update({ instagram_actual: nuevo }).eq('id', filas[0].id)
+  if (e2) return { tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar Stock Instagram: ' + e2.message }
+  return { tipo: 'ok', texto: `Guardado. «Instagram nuevo» del Stock Instagram ahora es @${nuevo}.` }
+}
