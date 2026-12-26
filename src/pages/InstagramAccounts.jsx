@@ -391,6 +391,7 @@ export default function InstagramAccounts() {
       restrictions: form.restrictions || null,
     }
 
+    const filaAntes = editingId ? { ...(accounts.find((x) => x.id === editingId) || {}) } : null   // cómo estaba antes de guardar
     const { error } = editingId
       ? await supabase.from('instagram_accounts').update(payload).eq('id', editingId)
       : await supabase.from('instagram_accounts').insert([payload])
@@ -401,8 +402,8 @@ export default function InstagramAccounts() {
     }
     if (editingId) {
       // lo editado en General se refleja también en Cuentas propias / Cuentas de modelos
-      const antes = accounts.find((x) => x.id === editingId)
-      if (antes) sincronizarCuenta(supabase, 'general', antes, { ...antes, ...payload }).catch(() => {})
+      const antes = filaAntes && filaAntes.id ? filaAntes : null
+      if (antes) sincronizarCuenta(supabase, 'general', { ...antes, original_username: origenDe(antes) || antes.original_username || null }, { ...antes, ...payload, original_username: origenDe(antes) || payload.original_username || antes.original_username || null }).catch(() => {})
       if (antes) reflejarEnTablas(antes, { estado: form.estado_cuenta, modelo_id: form.model_id || null, responsable: nombreResponsable(form.resp_modelo || null, form.resp_modelo ? '' : form.assigned_to) })
       cerrarEdicion()
     } else { setShowForm(false); setForm(EMPTY_FORM) }
@@ -619,7 +620,7 @@ export default function InstagramAccounts() {
 
   // Estado de la cuenta cambiado desde la tabla General, sin abrir la edición (se mantiene también el estado antiguo «status»)
   async function cambiarEstadoCuenta(a0, nuevo) {
-    const a = { ...a0 }   // copia de cómo estaba antes de cambiar
+    const a = { ...a0, original_username: origenDe(a0) || a0.original_username || null }   // copia de cómo estaba antes de cambiar
     if (!nuevo || nuevo === estadoDeCuenta(a)) return
     const status = nuevo === 'ACTIVA' ? (['activa', 'calentando'].includes(a.status) ? a.status : 'activa')
       : nuevo === 'SUSPENDIDA' ? 'suspendida' : nuevo === 'BLOQUEADA' ? 'baneada' : nuevo === 'RESTRINGIDA' ? 'en_revision' : nuevo === 'EN REPOSO' ? 'en_pausa' : a.status
@@ -633,7 +634,7 @@ export default function InstagramAccounts() {
 
   // Modelo, observaciones y restricciones cambiados desde la tabla General, sin abrir la edición
   async function cambiarModelo(a0, nuevoId) {
-    const a = { ...a0 }
+    const a = { ...a0, original_username: origenDe(a0) || a0.original_username || null }
     if ((nuevoId || '') === (a.model_id || '')) return
     const m = models.find((x) => x.id === nuevoId)
     setError(null)
@@ -644,7 +645,7 @@ export default function InstagramAccounts() {
     sincronizarCuenta(supabase, 'general', a, { ...a, model_id: nuevoId || null }).catch(() => {})
   }
   async function guardarTexto(a0, campo, texto) {
-    const a = { ...a0 }
+    const a = { ...a0, original_username: origenDe(a0) || a0.original_username || null }
     const valor = texto || null
     setError(null)
     setAccounts((prev) => prev.map((x) => (x.id === a.id ? { ...x, [campo]: valor } : x)))
@@ -698,7 +699,7 @@ export default function InstagramAccounts() {
       <div>
         <PageHeader title="Cuentas de Instagram" subtitle={SECCIONES[tab].subtitulo} />
         {pestanas}
-        <TablaRegistros cfg={SECCIONES[tab]} idSeccion={tab} canEdit={nivelIG(tab).gestion} modelos={models.map((m) => m.stage_name).filter(Boolean)} personas={creadores} modelosLista={models} onGuardado={SECCIONES[tab].sincroniza ? (f) => sincronizarPropia(f, tab === 'modelos') : undefined} version={versionElim} onDarDeBaja={(f) => { setModalErr(null); setBajaFila({ f, esModelos: tab === 'modelos' }) }} onRehabilitar={(f) => { setModalErr(null); setRehabDe(f) }} />
+        <TablaRegistros cfg={SECCIONES[tab]} idSeccion={tab} canEdit={nivelIG(tab).gestion} modelos={models.map((m) => m.stage_name).filter(Boolean)} personas={creadores} modelosLista={models} onGuardado={SECCIONES[tab].sincroniza ? (f) => sincronizarPropia(f, tab === 'modelos') : undefined} onGeneralCambiado={load} version={versionElim} onDarDeBaja={(f) => { setModalErr(null); setBajaFila({ f, esModelos: tab === 'modelos' }) }} onRehabilitar={(f) => { setModalErr(null); setRehabDe(f) }} />
         {bajaFila && (
           <ModalMotivo titulo={`Dar de baja @${usuarioIG(bajaFila.f.usuario)}`} descripcion="La cuenta pasa al apartado «Eliminadas» con el motivo y la fecha, y se quita del cuadro General. No se borra nada: se puede rehabilitar desde Eliminadas."
             tipos={[{ v: 'ELIMINADA', n: 'Eliminada' }, { v: 'SUSPENDIDA INDEFINIDAMENTE', n: 'Suspendida indefinidamente' }, { v: 'PERDIDA', n: 'Perdida' }]} etiquetaTipo="¿Eliminada, suspendida indefinidamente o perdida?" etiquetaMotivo="Motivo" etiquetaFecha="Fecha" textoBoton="Pasar a Eliminadas"

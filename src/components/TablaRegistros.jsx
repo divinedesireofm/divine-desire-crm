@@ -1,6 +1,6 @@
 import { coincidePalabras } from '../lib/buscar'
 import { BusquedaContext, R } from './Resaltar'
-import { aplicaSincronia, HOJA_DE_TABLA, sincronizarCuenta } from '../lib/sincronizarCuenta'
+import { aplicaSincronia, HOJA_DE_TABLA, sincronizarCuenta, borrarEnGeneral } from '../lib/sincronizarCuenta'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
@@ -177,7 +177,7 @@ function CeldaSecreto({ valor }) {
   )
 }
 
-export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos = [], modelosLista = [], personas = [], onRehabilitar, onDarDeBaja, onGuardado, version = 0 }) {
+export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos = [], modelosLista = [], personas = [], onRehabilitar, onDarDeBaja, onGuardado, onGeneralCambiado, version = 0 }) {
   const { puedeVer, nivelIG } = useAuth()
   const verificadas = useVerificadasIG()
   const verPass = idSeccion ? nivelIG(idSeccion).pass : puedeVer(PERMISO_IG_CONTRASENAS, ['admin', 'ig_manager'])   // nivel «ver con contraseñas» de este subapartado (Equipo → Permisos)
@@ -442,10 +442,13 @@ export default function TablaRegistros({ cfg, idSeccion, canEdit = true, modelos
 
   async function borrar(f) {
     const nombre = f[colPrincipal.k] || cfg.singular
-    if (!confirm(`¿Eliminar «${nombre}» de ${cfg.pestana.toLowerCase()}?\n\nNo se puede deshacer.`)) return
+    const enGeneral = !!cfg.sincroniza && !!onGuardado
+    if (!confirm(`¿Eliminar «${nombre}» de ${cfg.pestana.toLowerCase()}?${enGeneral ? '\n\nTambién se eliminará esa cuenta del General.' : ''}\n\nNo se puede deshacer.`)) return
     const { error: err } = await supabase.from(cfg.tabla).delete().eq('id', f.id)
     if (err) { setError('No se pudo eliminar: ' + err.message); return }
     if (editId === f.id) finCierre()
+    if (enGeneral) { try { setAviso(await borrarEnGeneral(supabase, HOJA_DE_TABLA[cfg.tabla], f)) } catch (ex) { setAviso({ tipo: 'error', texto: 'Se eliminó, pero no se pudo quitar del General: ' + ex.message }) } onGeneralCambiado && onGeneralCambiado()
+    }
     cargar()
   }
 

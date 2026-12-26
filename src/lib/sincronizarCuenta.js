@@ -10,7 +10,7 @@ const esc = (t) => String(t).replace(/[\\%_]/g, '\\$&')
 
 // Dónde vive cada dato en cada hoja
 export const HOJAS = {
-  general:     { tabla: 'instagram_accounts', etiqueta: 'General', nombres: ['username'], orig: null },
+  general:     { tabla: 'instagram_accounts', etiqueta: 'General', nombres: ['username'], orig: 'original_username' },
   propias:     { tabla: 'ig_cuentas_propias', etiqueta: 'Cuentas propias', nombres: ['usuario'], orig: 'instagram_original' },
   modelos:     { tabla: 'ig_cuentas_modelos', etiqueta: 'Cuentas de modelos', nombres: ['usuario'], orig: null },
   stock_ig:    { tabla: 'ig_stock_instagram', etiqueta: 'Stock Instagram', nombres: ['instagram_actual', 'instagram_original'], orig: 'instagram_original' },
@@ -134,4 +134,32 @@ export async function sincronizarCuenta(supabase, origen, previa, nueva, { omiti
   if (fallos.length) return { tipo: 'error', texto: 'Se guardó, pero no se pudo actualizar en otros apartados: ' + fallos.join(' · ') + (partes.length ? ' ' + partes.join(' ') : '') }
   if (!partes.length) return null
   return { tipo: dudas.length || (noEsta.length && !hechas.length) ? 'error' : 'ok', texto: 'Guardado. ' + partes.join(' ') }
+}
+
+// Borrar una cuenta en Cuentas propias / Cuentas de modelos: también se borra la misma cuenta del General
+// (se enlaza por cuenta_id; si no hay vínculo, por su usuario exacto y solo si es única). Si en el General hay más cuentas que dependen de ella, no se toca.
+export async function borrarEnGeneral(supabase, hojaKey, fila) {
+  if (!fila) return null
+  const nombre = limpiaNombre(fila.usuario)
+  let cuentas = []
+  if (fila.cuenta_id) {
+    const { data } = await supabase.from('instagram_accounts').select('id, username').eq('id', fila.cuenta_id).limit(2)
+    cuentas = (data || []).filter((c) => c.id === fila.cuenta_id)
+  }
+  if (!cuentas.length && nombre) {
+    const { data, error } = await supabase.from('instagram_accounts').select('id, username, archivada').ilike('username', `%${esc(nombre)}%`).limit(50)
+    if (error) return { tipo: 'error', texto: 'Se eliminó, pero no se pudo buscar la cuenta en General: ' + error.message }
+    cuentas = (data || []).filter((c) => norm(c.username) === norm(nombre) && c.archivada !== true)
+  }
+  if (!cuentas.length) return { tipo: 'ok', texto: 'Eliminada. No estaba en el General.' }
+  if (cuentas.length > 1) return { tipo: 'error', texto: 'Eliminada de esta hoja. No se tocó el General: hay varias cuentas con ese usuario y no se sabe cuál es.' }
+  const c = cuentas[0]
+  // si otra fila de propias/modelos sigue enlazada a esa cuenta del General, se conserva
+  for (const t of ['ig_cuentas_propias', 'ig_cuentas_modelos']) {
+    const { data } = await supabase.from(t).select('id').eq('cuenta_id', c.id).limit(2)
+    if ((data || []).some((r) => r.id !== fila.id)) return { tipo: 'ok', texto: 'Eliminada de esta hoja. Se conserva en General porque otra fila sigue vinculada a esa cuenta.' }
+  }
+  const { error } = await supabase.from('instagram_accounts').delete().eq('id', c.id)
+  if (error) return { tipo: 'error', texto: `Eliminada de esta hoja, pero no se pudo borrar @${c.username} del General (${error.message}). Si tiene datos asociados, usa «Dar de baja».` }
+  return { tipo: 'ok', texto: `Eliminada. También se ha eliminado @${c.username} del General.` }
 }
