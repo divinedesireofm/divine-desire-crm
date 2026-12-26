@@ -340,17 +340,34 @@ export default function IGPlans() {
   // Cuentas operativas SIN planificación enviada desde hace más de 2 semanas (para avisar en las tarjetas de modelo)
   const DIAS_SIN_ENVIAR = 14
   const [avisoCerrado, setAvisoCerrado] = useState({})
+  const [confirmando, setConfirmando] = useState(null)   // cuenta cuya vigencia se está guardando
+  const [errVigencia, setErrVigencia] = useState('')
+  // «Sigue vigente»: guarda en la última planificación enviada de la cuenta que se confirmó hoy. Empieza otras 2 semanas de margen.
+  async function confirmarVigencia(x) {
+    if (!x.planId) return
+    setConfirmando(x.c.id); setErrVigencia('')
+    const ahoraIso = new Date().toISOString()
+    const { error } = await supabase.from('ig_plans').update({ vigencia_confirmada_at: ahoraIso, vigencia_confirmada_por: profile?.id || null }).eq('id', x.planId)
+    setConfirmando(null)
+    if (error) { setErrVigencia(/vigencia_confirmada/.test(error.message) ? 'No se pudo guardar: falta ejecutar el SQL 398 en Supabase.' : 'No se pudo guardar: ' + error.message); return }
+    setPlanes((ps) => ps.map((p) => (p.id === x.planId ? { ...p, vigencia_confirmada_at: ahoraIso, vigencia_confirmada_por: profile?.id || null } : p)))
+  }
   // Una ficha por cuenta operativa con la fecha de su última planificación enviada
   const infoCuentas = useMemo(() => {
     if (esAsistente) return []
     const ahora = Date.now(), DIA = 86400000
-    const ultima = {}
-    planes.forEach((p) => { if (p.estado === 'borrador' || !p.enviado_at) return; const t = new Date(p.enviado_at).getTime(); if (!Number.isNaN(t) && (!ultima[p.account_id] || t > ultima[p.account_id])) ultima[p.account_id] = t })
+    const ultima = {}, ultimoPlan = {}
+    planes.forEach((p) => { if (p.estado === 'borrador' || !p.enviado_at) return; const t = new Date(p.enviado_at).getTime(); if (!Number.isNaN(t) && (!ultima[p.account_id] || t > ultima[p.account_id])) { ultima[p.account_id] = t; ultimoPlan[p.account_id] = p } })
     return cuentas.filter(esOperativa).map((c) => {
       const u = ultima[c.id] || null
       const creada = c.created_at ? new Date(c.created_at).getTime() : null
-      const desde = u || creada
-      return { c, nunca: !u, ultimaEnvio: u, desde, dias: desde ? Math.floor((ahora - desde) / DIA) : null, mid: c.model_id || 'sin' }
+      // «Sigue vigente»: el equipo confirma que la última planificación enviada todavía vale. Cuenta como un nuevo punto de partida de 2 semanas.
+      // La confirmación va guardada en esa planificación, así que al enviar una nueva se borra sola.
+      const pl = ultimoPlan[c.id] || null
+      const conf = pl?.vigencia_confirmada_at ? new Date(pl.vigencia_confirmada_at).getTime() : null
+      const confirmada = !!(u && conf && !Number.isNaN(conf) && conf >= u)
+      const desde = u ? (confirmada ? conf : u) : creada
+      return { c, nunca: !u, ultimaEnvio: u, confirmada, confirmadaEl: confirmada ? conf : null, planId: pl?.id || null, desde, dias: desde ? Math.floor((ahora - desde) / DIA) : null, mid: c.model_id || 'sin' }
     })
   }, [cuentas, planes, esAsistente]) // eslint-disable-line
   // Caja roja: cuentas que NUNCA han recibido planificación (aunque sean nuevas) + las que llevan más de 2 semanas sin recibirla
@@ -1278,6 +1295,7 @@ export default function IGPlans() {
                 <p className="text-sm font-semibold" style={{ color: '#f87171' }}>⚠ {lista.length} {lista.length === 1 ? 'cuenta necesita' : 'cuentas necesitan'} planificación · {nombreModelo}</p>
                 <button type="button" onClick={() => setAvisoCerrado((v) => ({ ...v, [filtroModelo]: true }))} aria-label="Cerrar aviso" data-atraso-cerrar className="text-sm px-1" style={{ color: 'var(--text-muted)' }}>✕</button>
               </div>
+              {errVigencia && <p className="text-xs mb-2" style={{ color: '#f87171' }} data-vigencia-error>{errVigencia}</p>}
               <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
                 {lista.map((x) => (
                   <div key={x.c.id} className="flex items-center gap-3 rounded-lg p-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-atraso-fila={x.c.username}>
@@ -1286,7 +1304,12 @@ export default function IGPlans() {
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-resp>👤 Responsable: {x.c.assigned_to ? <Nombre id={x.c.assigned_to}>{nombreDe(x.c.assigned_to)}</Nombre> : 'sin asignar'}</span>
                       <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }} data-atraso-publico>🎯 Público: {publico[x.c.id] ? <Banderas valor={publico[x.c.id]} /> : (publicoTexto(x.c.id) || 'sin indicar')}</span>
-                      <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? (x.dias == null ? 'Nunca ha recibido planificación' : x.dias <= DIAS_SIN_ENVIAR ? `🆕 Cuenta nueva: aún no ha recibido ninguna planificación (creada ${hace(x.dias)})` : `Nunca ha recibido planificación · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})`) : `Sin planificación desde el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
+                      <span className="block text-xs" style={{ color: '#f87171' }} data-atraso-desde>{x.nunca ? (x.dias == null ? 'Nunca ha recibido planificación' : x.dias <= DIAS_SIN_ENVIAR ? `🆕 Cuenta nueva: aún no ha recibido ninguna planificación (creada ${hace(x.dias)})` : `Nunca ha recibido planificación · cuenta creada el ${fmtDia(x.desde)} (${hace(x.dias)})`) : x.confirmada ? `⏰ Sin planificación: confirmaste el ${fmtDia(x.confirmadaEl)} que la anterior (enviada el ${fmtDia(x.ultimaEnvio)}) seguía vigente y ya han pasado otras 2 semanas (${hace(x.dias)})` : `Sin planificación desde el ${fmtDia(x.desde)} (${hace(x.dias)})`}</span>
+                      {!x.nunca && x.planId && (
+                        <button type="button" disabled={confirmando === x.c.id} onClick={() => confirmarVigencia(x)} data-confirmar-vigente={x.c.username} title={x.confirmada ? 'Confirma otra vez que la planificación anterior sigue valiendo: se vuelve a avisar dentro de 2 semanas' : 'Confirma que la planificación anterior de esta cuenta sigue valiendo: se vuelve a avisar dentro de 2 semanas'} className="mt-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: 'var(--accent)', color: '#fff', opacity: confirmando === x.c.id ? 0.6 : 1 }}>
+                          {confirmando === x.c.id ? 'Guardando…' : x.confirmada ? '🔁 Confirmar de nuevo que sigue vigente' : '✅ Sigue vigente la anterior'}
+                        </button>
+                      )}
                     </span>
                   </div>
                 ))}
@@ -1313,7 +1336,7 @@ export default function IGPlans() {
                       <span className="block font-medium truncate">@{sinArroba(x.c.username)}</span>
                       <span className="block text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-resp>👤 Responsable: {x.c.assigned_to ? <Nombre id={x.c.assigned_to}>{nombreDe(x.c.assigned_to)}</Nombre> : 'sin asignar'}</span>
                       <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }} data-ficha-publico>🎯 Público: {publico[x.c.id] ? <Banderas valor={publico[x.c.id]} /> : (publicoTexto(x.c.id) || 'sin indicar')}</span>
-                      <span className="block text-xs" style={{ color: color(x) }} data-ficha-envio>📤 Última enviada el {fmtDia(x.ultimaEnvio)} ({hace(x.dias)})</span>
+                      <span className="block text-xs" style={{ color: color(x) }} data-ficha-envio>{x.confirmada ? `✔ Sigue vigente (confirmado el ${fmtDia(x.confirmadaEl)}, ${hace(x.dias)}) · última enviada el ${fmtDia(x.ultimaEnvio)}` : `📤 Última enviada el ${fmtDia(x.ultimaEnvio)} (${hace(x.dias)})`}</span>
                     </span>
                   </div>
                 ))}
