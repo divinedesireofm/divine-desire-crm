@@ -758,6 +758,11 @@ function PagosAdmin({ area = 'chatting' }) {
   }
   const totalesDia = {}
   filasTabla.forEach((f) => { const t = (totalesDia[f.fecha] = totalesDia[f.fecha] || { total: 0, pagado: 0, n: 0, nPag: 0 }); const v = totalFila(f); t.total = r2(t.total + v); if (filaPagada(f)) { t.pagado = r2(t.pagado + v); t.nPag += 1 } t.n += 1 })
+  // pagos de una misma persona y fecha (varios): se marcan como grupo con una barra lateral y líneas más marcadas respecto a los demás
+  const mismoPD = (a, b) => !!a && !!b && a.tipo === 'pago' && b.tipo === 'pago' && a.fecha === b.fecha && a.p.account_id === b.p.account_id
+  const enGrupo = filasTabla.map((f, i) => f.tipo === 'pago' && (mismoPD(f, filasTabla[i - 1]) || mismoPD(f, filasTabla[i + 1])))
+  const lineaGrupo = '2px solid color-mix(in srgb, var(--accent) 55%, var(--border))'
+  const barraGrupo = 'inset 4px 0 0 var(--accent)'
   // Barra de cabecera de cada fecha: total a pagar ese día, lo ya pagado y lo que queda (primera fila de cada fecha)
   const cabeceraDia = (fila, idx) => {
     if (idx > 0 && filasTabla[idx - 1].fecha === fila.fecha) return null
@@ -1081,7 +1086,7 @@ function PagosAdmin({ area = 'chatting' }) {
                   const sigRep = !!sig && sig.tipo === 'pago' && fila.tipo === 'pago' && sig.fecha === fila.fecha && sig.p.account_id === fila.p.account_id
                   const ant0 = filasTabla[idx - 1]
                   const llevaSuma = fila.tipo === 'pago' && !!ant0 && ant0.tipo === 'pago' && ant0.fecha === fila.fecha && ant0.p.account_id === fila.p.account_id && !sigRep
-                  const bordeFila = llevaSuma ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : sigRep ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : '1px solid var(--border)'
+                  const bordeFila = llevaSuma ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : (!sigRep && enGrupo[idx + 1]) ? lineaGrupo : sigRep ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : '1px solid var(--border)'
                   const celdaMgr = (f, enPago = false) => {
                     if (!f) return <span style={lbl}>—</span>
                     return (
@@ -1151,7 +1156,7 @@ function PagosAdmin({ area = 'chatting' }) {
                   const tPend = r2((ti ? sumaT(ti.pend) : 0) + sumaT(bExtra))
                   return (
                     <tr key={p.id} style={{ borderBottom: bordeFila }}>
-                      <td className="px-3 py-2.5 whitespace-nowrap" data-pago-repetido={repetido ? '1' : undefined}>{repetido ? <span style={lbl} title="Otro pago de la misma persona y fecha">↳</span> : fmtF(p.fecha)}{textoPeriodo(p) && <span className="block text-[11px]" style={lbl} data-periodo-tabla>{textoPeriodo(p)}</span>}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap" data-pago-repetido={repetido ? '1' : undefined} data-grupo-pagos={enGrupo[idx] ? '1' : undefined} style={enGrupo[idx] ? { boxShadow: barraGrupo } : undefined}>{repetido ? <span style={lbl} title="Otro pago de la misma persona y fecha">↳</span> : fmtF(p.fecha)}{textoPeriodo(p) && <span className="block text-[11px]" style={lbl} data-periodo-tabla>{textoPeriodo(p)}</span>}</td>
                       {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap">{repetido ? <span style={lbl}>↳</span> : cuentaDe(p.account_id)?.nombre}</td>}
                       <td className="px-3 py-2.5 tabular-nums">{celda(p.fact_bruta)}</td>
                       <td className="px-3 py-2.5 tabular-nums">{celda(p.fact_neta)}</td>
@@ -1182,7 +1187,7 @@ function PagosAdmin({ area = 'chatting' }) {
                   )
                   })()
                   // varios pagos de la misma persona y fecha: tras el último, fila con la suma de todos ellos
-                  const mismo = (a, b) => !!a && !!b && a.tipo === 'pago' && b.tipo === 'pago' && a.fecha === b.fecha && a.p.account_id === b.p.account_id
+                  const mismo = mismoPD
                   let filaSuma = null
                   if (fila.tipo === 'pago' && mismo(filasTabla[idx - 1], fila) && !mismo(fila, filasTabla[idx + 1])) {
                     const grupo = [fila]
@@ -1191,8 +1196,8 @@ function PagosAdmin({ area = 'chatting' }) {
                     const nPag = grupo.filter((g) => g.p.estado === 'Pagado').length
                     const antesTotal = 11 + (sel === 'todas' ? 1 : 0)
                     filaSuma = (
-                      <tr data-suma-mismo-dia style={{ borderBottom: filasTabla[idx + 1] && filasTabla[idx + 1].fecha !== fila.fecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : '1px solid var(--border)', background: 'color-mix(in srgb, var(--accent) 6%, transparent)' }}>
-                        <td colSpan={antesTotal} className="px-3 py-2 text-xs text-right" style={lbl}>
+                      <tr data-suma-mismo-dia style={{ borderBottom: filasTabla[idx + 1] && filasTabla[idx + 1].fecha !== fila.fecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : filasTabla[idx + 1] ? lineaGrupo : '1px solid var(--border)', background: 'color-mix(in srgb, var(--accent) 6%, transparent)' }}>
+                        <td colSpan={antesTotal} className="px-3 py-2 text-xs text-right" style={{ ...lbl, boxShadow: barraGrupo }}>
                           Suma de {grupo.length} pagos{sel === 'todas' ? ` de ${cuentaDe(fila.p.account_id)?.nombre || ''}` : ''} · {fmtF(fila.fecha)}
                         </td>
                         <td className="px-3 py-2 tabular-nums font-bold gold-text whitespace-nowrap" data-suma-mismo-dia-total title="Suma del Total de todos los pagos de esta persona en esta fecha">{money(sumaG)}</td>
