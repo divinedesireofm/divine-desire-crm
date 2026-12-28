@@ -687,7 +687,12 @@ function PagosAdmin({ area = 'chatting' }) {
   // Más reciente primero; dentro de una misma fecha, el pago de mayor importe arriba (a igualdad, se respeta el orden anterior)
   const filasTabla = (() => {
     const tot = new Map(filasBase.map((f) => [f, totalFila(f)]))
-    return [...filasBase].sort((a, b) => b.fecha.localeCompare(a.fecha) || tot.get(b) - tot.get(a))
+    // los pagos de una misma persona en una misma fecha quedan juntos (el grupo con más importe arriba)
+    const claveP = (f) => (f.tipo === 'pago' ? f.p.account_id : null)
+    const sumaGrupo = new Map()
+    filasBase.forEach((f) => { const c = claveP(f); if (c) sumaGrupo.set(f.fecha + '|' + c, (sumaGrupo.get(f.fecha + '|' + c) || 0) + tot.get(f)) })
+    const pesoG = (f) => { const c = claveP(f); return c ? sumaGrupo.get(f.fecha + '|' + c) : tot.get(f) }
+    return [...filasBase].sort((a, b) => b.fecha.localeCompare(a.fecha) || pesoG(b) - pesoG(a) || String(claveP(a) || '').localeCompare(String(claveP(b) || '')) || String(a.p?.created_at || '').localeCompare(String(b.p?.created_at || '')) || tot.get(b) - tot.get(a))
   })()
   // ---------- exportar todo a Excel ----------
   const [exportando, setExportando] = useState(false)
@@ -1073,7 +1078,8 @@ function PagosAdmin({ area = 'chatting' }) {
                   // la línea es algo más gruesa cuando el siguiente pago es de otra fecha
                   const sig = filasTabla[idx + 1]
                   const cambiaFecha = !!sig && sig.fecha !== fila.fecha
-                  const bordeFila = cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : '1px solid var(--border)'
+                  const sigRep = !!sig && sig.tipo === 'pago' && fila.tipo === 'pago' && sig.fecha === fila.fecha && sig.p.account_id === fila.p.account_id
+                  const bordeFila = cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : sigRep ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : '1px solid var(--border)'
                   const celdaMgr = (f, enPago = false) => {
                     if (!f) return <span style={lbl}>—</span>
                     return (
@@ -1133,6 +1139,8 @@ function PagosAdmin({ area = 'chatting' }) {
                     )
                   }
                   const p = fila.p
+                  const ant = filasTabla[idx - 1]
+                  const repetido = !!ant && ant.tipo === 'pago' && ant.fecha === fila.fecha && ant.p.account_id === p.account_id
                   const perfilId = cuentaDe(p.account_id)?.profile_id
                   const esMgr = !!perfilId && idsManager.has(perfilId)
                   const fm = esMgr ? mgrDe(perfilId, p.fecha) : null
@@ -1141,8 +1149,8 @@ function PagosAdmin({ area = 'chatting' }) {
                   const tPend = r2((ti ? sumaT(ti.pend) : 0) + sumaT(bExtra))
                   return (
                     <tr key={p.id} style={{ borderBottom: bordeFila }}>
-                      <td className="px-3 py-2.5 whitespace-nowrap">{fmtF(p.fecha)}{textoPeriodo(p) && <span className="block text-[11px]" style={lbl} data-periodo-tabla>{textoPeriodo(p)}</span>}</td>
-                      {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap">{cuentaDe(p.account_id)?.nombre}</td>}
+                      <td className="px-3 py-2.5 whitespace-nowrap" data-pago-repetido={repetido ? '1' : undefined}>{repetido ? <span style={lbl} title="Otro pago de la misma persona y fecha">↳</span> : fmtF(p.fecha)}{textoPeriodo(p) && <span className="block text-[11px]" style={lbl} data-periodo-tabla>{textoPeriodo(p)}</span>}</td>
+                      {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap">{repetido ? <span style={lbl}>↳</span> : cuentaDe(p.account_id)?.nombre}</td>}
                       <td className="px-3 py-2.5 tabular-nums">{celda(p.fact_bruta)}</td>
                       <td className="px-3 py-2.5 tabular-nums">{celda(p.fact_neta)}</td>
                       <td className="px-3 py-2.5 tabular-nums">{p.pct != null ? Math.round(num(p.pct) * 100) + '%' : '—'}</td>
