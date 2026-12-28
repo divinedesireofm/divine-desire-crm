@@ -220,7 +220,18 @@ function Excel() {
     if (mt.error) setMsg(MSG_TABLAS); else setMetodos(mt.data || [])
     const { data: cu } = await supabase.from('instagram_accounts').select('id, username, archivada, assigned_to').order('username')
     const cuentas = (cu || []).filter((c) => !c.archivada)
-    setCuentasIG(cuentas)
+    // Cuentas dadas de baja hace menos de un mes: también se pueden asignar (la baja se lee de la ficha de «Eliminadas»)
+    const hace1Mes = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10) })()
+    let recientes = []
+    try {
+      const { data: el, error: eEl } = await supabase.from('ig_eliminadas').select('cuenta_id, fecha_eliminacion, estado').not('cuenta_id', 'is', null).gte('fecha_eliminacion', hace1Mes)
+      if (!eEl && el?.length) {
+        const bajaDe = new Map()
+        el.forEach((x) => { if (!bajaDe.has(x.cuenta_id) || String(x.fecha_eliminacion) > String(bajaDe.get(x.cuenta_id).fecha_eliminacion)) bajaDe.set(x.cuenta_id, x) })
+        recientes = (cu || []).filter((c) => c.archivada && bajaDe.has(c.id)).map((c) => ({ ...c, baja: String(bajaDe.get(c.id).fecha_eliminacion).slice(0, 10), bajaEstado: bajaDe.get(c.id).estado || '' }))
+      }
+    } catch { /* sin acceso a Eliminadas: solo las cuentas activas */ }
+    setCuentasIG([...cuentas, ...recientes].sort((a, b) => String(a.username).localeCompare(String(b.username))))
     // Las cuentas escritas en el Excel se enlazan solas con la cuenta registrada que se llame igual
     const filasData = b.data || []
     await Promise.all(filasData.map(async (f) => {
@@ -447,14 +458,17 @@ function HojaPersona({ persona, cuentasIG, perfiles, personas, metodos, setMetod
   const opcionesCuenta = (f, i, c) => {
     const usadas = new Set(normCuentas(f.cuentas).filter((_, j) => j !== i).map((x) => x.cuenta_id).filter(Boolean))
     const libres = cuentasIG.filter((x) => !usadas.has(x.id))
-    const mias = libres.filter((x) => persona.profile_id && x.assigned_to === persona.profile_id)
-    const otras = libres.filter((x) => !mias.includes(x))
+    const mias = libres.filter((x) => !x.baja && persona.profile_id && x.assigned_to === persona.profile_id)
+    const otras = libres.filter((x) => !x.baja && !mias.includes(x))
+    const bajas = libres.filter((x) => x.baja)
     return (
       <>
+        {c.cuenta_id && !cuentasIG.some((x) => x.id === c.cuenta_id) && <option value={c.cuenta_id}>@{String(c.nombre || '').replace(/^@/, '')} (cuenta de baja)</option>}
         {!c.cuenta_id && <option value="">{c.nombre ? '⚠ ' + c.nombre + ' (asignar)' : 'Elige cuenta…'}</option>}
         <option value="__manual__">✏️ Escribir a mano (cuenta borrada)…</option>
         {mias.length > 0 && <optgroup label="Asignadas a este asistente">{mias.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}</optgroup>}
         {otras.length > 0 && <optgroup label="Otras cuentas registradas">{otras.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}</optgroup>}
+        {bajas.length > 0 && <optgroup label="Dadas de baja hace menos de 1 mes">{bajas.map((x) => <option key={x.id} value={x.id}>@{x.username} · baja {x.baja.split('-').reverse().join('/')}{x.bajaEstado ? ' (' + x.bajaEstado + ')' : ''}</option>)}</optgroup>}
       </>
     )
   }
