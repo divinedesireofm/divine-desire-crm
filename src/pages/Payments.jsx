@@ -31,7 +31,9 @@ const textoPeriodo = (p) => (p && p.periodo_desde && p.periodo_hasta ? `${conHor
 const CICLO_DIAS = 14
 function esDeEstePago(p, d, pagos) {
   if (!d || !p.account_id || d > p.fecha || difDias(p.fecha, d) > CICLO_DIAS) return false
-  return !pagos.some((q) => q.account_id === p.account_id && q.id !== p.id && q.fecha >= d && q.fecha < p.fecha)
+  // Si hay varios pagos de la misma persona el mismo día (pagos fraccionados), los extras van al primero que se creó
+  const antes = (q) => q.fecha < p.fecha || (q.fecha === p.fecha && (String(q.created_at || '') < String(p.created_at || '') || (String(q.created_at || '') === String(p.created_at || '') && String(q.id) < String(p.id))))
+  return !pagos.some((q) => q.account_id === p.account_id && q.id !== p.id && q.fecha >= d && antes(q))
 }
 const COLOR_BRUTA = '#38bdf8'
 const COLOR_NETA = '#a78bfa'
@@ -345,7 +347,9 @@ function PagosAdmin({ area = 'chatting' }) {
     const c = cuentaId ? cuentaDe(cuentaId) : sel !== 'todas' ? cuentaDe(sel) : cuentas.find((x) => x.activa !== false) || cuentas[0]
     const fecha = fechaIni || hoyISO()
     setEditId(null)
-    setForm({ ...VACIO, ...periodoPorDefecto(fecha), fecha, account_id: c?.id || '', pct: c?.pct_defecto ?? 0.15, ...(c ? seleccionPorDefecto(c.id, fecha) : { selB: [], selS: [], selC: [], selT: [] }) })
+    // Si esa persona ya tiene un pago ese mismo día (pago fraccionado), el nuevo sale sin extras marcados: los lleva el primero
+    const yaHay = !!c && pagos.some((x) => x.account_id === c.id && x.fecha === fecha)
+    setForm({ ...VACIO, ...periodoPorDefecto(fecha), fecha, account_id: c?.id || '', pct: c?.pct_defecto ?? 0.15, ...(c && !yaHay ? seleccionPorDefecto(c.id, fecha) : { selB: [], selS: [], selC: [], selT: [] }) })
     setVista('pagos')
   }
   function editarPago(p) {
@@ -420,7 +424,7 @@ function PagosAdmin({ area = 'chatting' }) {
     const { data: guardado, error } = editId
       ? await supabase.from('chatter_payouts').update(payload).eq('id', editId).select().single()
       : await supabase.from('chatter_payouts').insert([payload]).select().single()
-    if (error) { setMsg(/periodo_(desde|hasta)_hora/.test(error.message || '') ? 'Falta ejecutar el SQL 413 en Supabase (hora exacta del periodo del pago).' : /periodo_(desde|hasta)/.test(error.message || '') ? 'Falta ejecutar la migración 137 en Supabase (periodo del pago).' : error.code === '23505' ? 'Ya existe un pago de esa cuenta en esa fecha. Edítalo o cambia la fecha.' : 'No se pudo guardar: ' + error.message); return }
+    if (error) { setMsg(/periodo_(desde|hasta)_hora/.test(error.message || '') ? 'Falta ejecutar el SQL 413 en Supabase (hora exacta del periodo del pago).' : /periodo_(desde|hasta)/.test(error.message || '') ? 'Falta ejecutar la migración 137 en Supabase (periodo del pago).' : error.code === '23505' ? 'La base de datos aún no permite dos pagos de la misma cuenta el mismo día: ejecuta el SQL 414 en Supabase.' : 'No se pudo guardar: ' + error.message); return }
     // enlaces: libera lo que antes estaba en este pago y ya no está marcado, y enlaza lo marcado
     const pid = guardado.id
     const prevB = bonos.filter((x) => x.aplicado_en === pid).map((x) => x.id)
@@ -1161,6 +1165,7 @@ function PagosAdmin({ area = 'chatting' }) {
                       <td className="px-3 py-2.5 whitespace-nowrap text-xs">
                         <button onClick={() => abrirVistaChatter(p)} data-ver-como-chatter className="hover:underline mr-3" style={{ color: 'var(--accent)' }} title="Ver el desglose tal como lo verá el chatter">Ver</button>
                         <button onClick={() => editarPago(p)} className="hover:underline mr-3" style={{ color: 'var(--accent)' }}>Editar</button>
+                        <button onClick={() => nuevoPago(p.fecha, p.account_id)} className="hover:underline mr-3" style={{ color: 'var(--accent)' }} data-otro-pago title="Añadir otro pago de esta persona en la misma fecha (pagos fraccionados)">+ Otro pago</button>
                         <button onClick={() => borrarPago(p)} style={{ color: 'var(--danger)' }}>✕</button>
                       </td>
                     </tr>
