@@ -761,8 +761,8 @@ function PagosAdmin({ area = 'chatting' }) {
   // pagos de una misma persona y fecha (varios): se marcan como grupo con una barra lateral y líneas más marcadas respecto a los demás
   const mismoPD = (a, b) => !!a && !!b && a.tipo === 'pago' && b.tipo === 'pago' && a.fecha === b.fecha && a.p.account_id === b.p.account_id
   const enGrupo = filasTabla.map((f, i) => f.tipo === 'pago' && (mismoPD(f, filasTabla[i - 1]) || mismoPD(f, filasTabla[i + 1])))
-  const lineaGrupo = '2px solid color-mix(in srgb, var(--accent) 55%, var(--border))'
-  const barraGrupo = 'inset 4px 0 0 var(--accent)'
+  const lineaGrupo = '1px solid color-mix(in srgb, var(--accent) 50%, var(--border))'
+  const barraGrupo = 'inset 3px 0 0 var(--accent)'
   // Barra de cabecera de cada fecha: total a pagar ese día, lo ya pagado y lo que queda (primera fila de cada fecha)
   const cabeceraDia = (fila, idx) => {
     if (idx > 0 && filasTabla[idx - 1].fecha === fila.fecha) return null
