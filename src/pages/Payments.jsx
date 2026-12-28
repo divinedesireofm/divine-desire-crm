@@ -45,7 +45,8 @@ export function calcPago(p) {
   return r2(num(p.fact_neta) * num(p.pct) + num(p.bonos) + num(p.adelanto) + num(p.penalizacion) + num(p.deuda))
 }
 
-const periodoPorDefecto = (fecha) => (fecha ? { periodo_desde: sumarDias(fecha, -14), periodo_hasta: sumarDias(fecha, -1) } : { periodo_desde: '', periodo_hasta: '' })
+// Por defecto el periodo va de las 00:00 del primer día a las 23:59 del último
+const periodoPorDefecto = (fecha) => (fecha ? { periodo_desde: sumarDias(fecha, -14), periodo_hasta: sumarDias(fecha, -1), periodo_desde_hora: '00:00', periodo_hasta_hora: '23:59' } : { periodo_desde: '', periodo_hasta: '', periodo_desde_hora: '', periodo_hasta_hora: '' })
 const VACIO = { account_id: '', fecha: hoyISO(), bruta: '', neta: '', pct: '', bonos: '', adelanto: '', penalizacion: '', deuda: '', notas: '', periodo_desde: '', periodo_hasta: '', periodo_desde_hora: '', periodo_hasta_hora: '', estado: 'Pendiente', cuotasN: 2, cuotasFilas: [], adelantoOriginal: 0, selC: [] }
 
 // ---------- calendario de cobros ----------
@@ -352,7 +353,7 @@ function PagosAdmin({ area = 'chatting' }) {
     setForm({
       account_id: p.account_id, fecha: p.fecha, bruta: p.fact_bruta != null ? fmtNum(p.fact_bruta) : '', neta: p.fact_neta != null ? fmtNum(p.fact_neta) : '', pct: p.pct ?? '',
       bonos: Math.max(0, r2(num(p.bonos) - sumTAplicadas(p.id))) ? fmtNum(Math.max(0, r2(num(p.bonos) - sumTAplicadas(p.id)))) : '', adelanto: p.adelanto ? fmtNum(p.adelanto) : '', penalizacion: Math.abs(num(p.penalizacion)) ? fmtNum(Math.abs(num(p.penalizacion))) : '', deuda: Math.abs(num(p.deuda)) ? fmtNum(Math.abs(num(p.deuda))) : '',
-      notas: p.notas || '', periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '', periodo_desde_hora: hh(p.periodo_desde_hora), periodo_hasta_hora: hh(p.periodo_hasta_hora), estado: p.estado,
+      notas: p.notas || '', periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '', periodo_desde_hora: hh(p.periodo_desde_hora) || (p.periodo_desde ? '00:00' : ''), periodo_hasta_hora: hh(p.periodo_hasta_hora) || (p.periodo_hasta ? '23:59' : ''), estado: p.estado,
       selB: bonos.filter((x) => x.aplicado_en === p.id).map((x) => x.id),
       selS: sanciones.filter((x) => x.payout_id === p.id).map((x) => x.id),
       selC: cuotas.filter((x) => x.aplicado_en === p.id).map((x) => x.id),
@@ -955,8 +956,8 @@ function PagosAdmin({ area = 'chatting' }) {
                   {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </Select></div>
               <div><label className="text-xs block mb-1" style={lbl}>Fecha del pago</label><Input type="date" value={form.fecha} onChange={(e) => alCambiarFecha(e.target.value)} required /></div>
-              <div><label className="text-xs block mb-1" style={lbl}>Periodo desde (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-desde type="date" value={form.periodo_desde || ''} onChange={(e) => setF({ periodo_desde: e.target.value })} /><Input data-periodo-desde-hora type="time" step="60" value={form.periodo_desde_hora || ''} disabled={!form.periodo_desde} onChange={(e) => setF({ periodo_desde_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de inicio (opcional)" /></div></div>
-              <div><label className="text-xs block mb-1" style={lbl}>Periodo hasta (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-hasta type="date" value={form.periodo_hasta || ''} min={form.periodo_desde || undefined} onChange={(e) => setF({ periodo_hasta: e.target.value })} /><Input data-periodo-hasta-hora type="time" step="60" value={form.periodo_hasta_hora || ''} disabled={!form.periodo_hasta} onChange={(e) => setF({ periodo_hasta_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de fin (opcional)" /></div></div>
+              <div><label className="text-xs block mb-1" style={lbl}>Periodo desde (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-desde type="date" value={form.periodo_desde || ''} onChange={(e) => setF({ periodo_desde: e.target.value, periodo_desde_hora: e.target.value ? (form.periodo_desde_hora || '00:00') : '' })} /><Input data-periodo-desde-hora type="time" step="60" value={form.periodo_desde_hora || ''} disabled={!form.periodo_desde} onChange={(e) => setF({ periodo_desde_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de inicio (opcional)" /></div></div>
+              <div><label className="text-xs block mb-1" style={lbl}>Periodo hasta (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-hasta type="date" value={form.periodo_hasta || ''} min={form.periodo_desde || undefined} onChange={(e) => setF({ periodo_hasta: e.target.value, periodo_hasta_hora: e.target.value ? (form.periodo_hasta_hora || '23:59') : '' })} /><Input data-periodo-hasta-hora type="time" step="60" value={form.periodo_hasta_hora || ''} disabled={!form.periodo_hasta} onChange={(e) => setF({ periodo_hasta_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de fin (opcional)" /></div></div>
               <div><label className="text-xs block mb-1" style={lbl}>Facturación bruta ($)</label><MoneyInput value={form.bruta} onChange={(e) => alCambiarBruta(e.target.value)} /></div>
               <div><label className="text-xs block mb-1" style={lbl}>Facturación neta ($) · bruta −20 %</label><MoneyInput value={form.neta} onChange={(e) => alCambiarNeta(e.target.value)} /></div>
               <div><label className="text-xs block mb-1" style={lbl}>% para el chatter (0.15)</label><Input type="number" step="0.01" value={form.pct} onChange={(e) => setF({ pct: e.target.value })} /></div>
