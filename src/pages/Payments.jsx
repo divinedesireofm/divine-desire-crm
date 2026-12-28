@@ -1079,7 +1079,9 @@ function PagosAdmin({ area = 'chatting' }) {
                   const sig = filasTabla[idx + 1]
                   const cambiaFecha = !!sig && sig.fecha !== fila.fecha
                   const sigRep = !!sig && sig.tipo === 'pago' && fila.tipo === 'pago' && sig.fecha === fila.fecha && sig.p.account_id === fila.p.account_id
-                  const bordeFila = cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : sigRep ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : '1px solid var(--border)'
+                  const ant0 = filasTabla[idx - 1]
+                  const llevaSuma = fila.tipo === 'pago' && !!ant0 && ant0.tipo === 'pago' && ant0.fecha === fila.fecha && ant0.p.account_id === fila.p.account_id && !sigRep
+                  const bordeFila = llevaSuma ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : sigRep ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : '1px solid var(--border)'
                   const celdaMgr = (f, enPago = false) => {
                     if (!f) return <span style={lbl}>—</span>
                     return (
@@ -1179,7 +1181,26 @@ function PagosAdmin({ area = 'chatting' }) {
                     </tr>
                   )
                   })()
-                  return <Fragment key={idx + '|' + fila.fecha}>{cabDia}{filaEl}</Fragment>
+                  // varios pagos de la misma persona y fecha: tras el último, fila con la suma de todos ellos
+                  const mismo = (a, b) => !!a && !!b && a.tipo === 'pago' && b.tipo === 'pago' && a.fecha === b.fecha && a.p.account_id === b.p.account_id
+                  let filaSuma = null
+                  if (fila.tipo === 'pago' && mismo(filasTabla[idx - 1], fila) && !mismo(fila, filasTabla[idx + 1])) {
+                    const grupo = [fila]
+                    for (let j = idx - 1; j >= 0 && mismo(filasTabla[j], fila); j--) grupo.unshift(filasTabla[j])
+                    const sumaG = r2(grupo.reduce((t, g) => t + totalFila(g), 0))
+                    const nPag = grupo.filter((g) => g.p.estado === 'Pagado').length
+                    const antesTotal = 11 + (sel === 'todas' ? 1 : 0)
+                    filaSuma = (
+                      <tr data-suma-mismo-dia style={{ borderBottom: filasTabla[idx + 1] && filasTabla[idx + 1].fecha !== fila.fecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : '1px solid var(--border)', background: 'color-mix(in srgb, var(--accent) 6%, transparent)' }}>
+                        <td colSpan={antesTotal} className="px-3 py-2 text-xs text-right" style={lbl}>
+                          Suma de {grupo.length} pagos{sel === 'todas' ? ` de ${cuentaDe(fila.p.account_id)?.nombre || ''}` : ''} · {fmtF(fila.fecha)}
+                        </td>
+                        <td className="px-3 py-2 tabular-nums font-bold gold-text whitespace-nowrap" data-suma-mismo-dia-total title="Suma del Total de todos los pagos de esta persona en esta fecha">{money(sumaG)}</td>
+                        <td colSpan={3} className="px-3 py-2 text-xs whitespace-nowrap" style={lbl}>{nPag === grupo.length ? '✓ todos pagados' : `${nPag}/${grupo.length} pagados`}</td>
+                      </tr>
+                    )
+                  }
+                  return <Fragment key={idx + '|' + fila.fecha}>{cabDia}{filaEl}{filaSuma}</Fragment>
                 })}
               </tbody>
             </table>
