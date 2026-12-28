@@ -24,7 +24,9 @@ import ScrollSuperior from '../components/ScrollSuperior'
 const r2 = (n) => Math.round(n * 100) / 100
 // colores propios para facturación bruta y neta (que no se confundan con los pagos)
 // «Periodo: 26/10/26 → 08/11/26» (vacío si el pago no lo tiene)
-const textoPeriodo = (p) => (p && p.periodo_desde && p.periodo_hasta ? `${fmtF(p.periodo_desde)} → ${fmtF(p.periodo_hasta)}` : p && (p.periodo_desde || p.periodo_hasta) ? fmtF(p.periodo_desde || p.periodo_hasta) : '')
+const hh = (t) => (t ? String(t).slice(0, 5) : '')
+const conHora = (f, h) => (f ? fmtF(f) + (hh(h) ? ' ' + hh(h) : '') : '')
+const textoPeriodo = (p) => (p && p.periodo_desde && p.periodo_hasta ? `${conHora(p.periodo_desde, p.periodo_desde_hora)} → ${conHora(p.periodo_hasta, p.periodo_hasta_hora)}` : p && (p.periodo_desde || p.periodo_hasta) ? (p.periodo_desde ? conHora(p.periodo_desde, p.periodo_desde_hora) : conHora(p.periodo_hasta, p.periodo_hasta_hora)) : '')
 // Un extra (tarea, bono…) con fecha d entra en el primer pago de esa persona que sea del mismo día o posterior, si está a no más de 14 días (un ciclo)
 const CICLO_DIAS = 14
 function esDeEstePago(p, d, pagos) {
@@ -44,7 +46,7 @@ export function calcPago(p) {
 }
 
 const periodoPorDefecto = (fecha) => (fecha ? { periodo_desde: sumarDias(fecha, -14), periodo_hasta: sumarDias(fecha, -1) } : { periodo_desde: '', periodo_hasta: '' })
-const VACIO = { account_id: '', fecha: hoyISO(), bruta: '', neta: '', pct: '', bonos: '', adelanto: '', penalizacion: '', deuda: '', notas: '', periodo_desde: '', periodo_hasta: '', estado: 'Pendiente', cuotasN: 2, cuotasFilas: [], adelantoOriginal: 0, selC: [] }
+const VACIO = { account_id: '', fecha: hoyISO(), bruta: '', neta: '', pct: '', bonos: '', adelanto: '', penalizacion: '', deuda: '', notas: '', periodo_desde: '', periodo_hasta: '', periodo_desde_hora: '', periodo_hasta_hora: '', estado: 'Pendiente', cuotasN: 2, cuotasFilas: [], adelantoOriginal: 0, selC: [] }
 
 // ---------- calendario de cobros ----------
 // Pago de nómina: un lunes sí y otro no (cada 14 días a partir del último lunes de pago registrado).
@@ -350,7 +352,7 @@ function PagosAdmin({ area = 'chatting' }) {
     setForm({
       account_id: p.account_id, fecha: p.fecha, bruta: p.fact_bruta != null ? fmtNum(p.fact_bruta) : '', neta: p.fact_neta != null ? fmtNum(p.fact_neta) : '', pct: p.pct ?? '',
       bonos: Math.max(0, r2(num(p.bonos) - sumTAplicadas(p.id))) ? fmtNum(Math.max(0, r2(num(p.bonos) - sumTAplicadas(p.id)))) : '', adelanto: p.adelanto ? fmtNum(p.adelanto) : '', penalizacion: Math.abs(num(p.penalizacion)) ? fmtNum(Math.abs(num(p.penalizacion))) : '', deuda: Math.abs(num(p.deuda)) ? fmtNum(Math.abs(num(p.deuda))) : '',
-      notas: p.notas || '', periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '', estado: p.estado,
+      notas: p.notas || '', periodo_desde: p.periodo_desde || '', periodo_hasta: p.periodo_hasta || '', periodo_desde_hora: hh(p.periodo_desde_hora), periodo_hasta_hora: hh(p.periodo_hasta_hora), estado: p.estado,
       selB: bonos.filter((x) => x.aplicado_en === p.id).map((x) => x.id),
       selS: sanciones.filter((x) => x.payout_id === p.id).map((x) => x.id),
       selC: cuotas.filter((x) => x.aplicado_en === p.id).map((x) => x.id),
@@ -403,6 +405,7 @@ function PagosAdmin({ area = 'chatting' }) {
     if (cambiaAdelanto && num(form.adelanto) > 0 && form.cuotasFilas.length && Math.abs(sumaCuotas(form.cuotasFilas) - r2(num(form.adelanto))) > 0.011) {
       setMsg('Las cuotas del adelanto no suman lo mismo que el adelanto. Ajusta los importes.'); return
     }
+    if (form.periodo_desde && form.periodo_hasta && form.periodo_desde === form.periodo_hasta && form.periodo_desde_hora && form.periodo_hasta_hora && form.periodo_hasta_hora < form.periodo_desde_hora) { setMsg('En un periodo de un solo día, la hora final no puede ser anterior a la inicial.'); return }
     const payload = {
       account_id: form.account_id, fecha: form.fecha,
       fact_bruta: form.bruta === '' ? null : num(form.bruta), fact_neta: form.neta === '' ? null : num(form.neta),
@@ -410,11 +413,13 @@ function PagosAdmin({ area = 'chatting' }) {
       penalizacion: -Math.abs(num(form.penalizacion)), deuda: -Math.abs(num(form.deuda)),
       notas: form.notas.trim() || null, estado: form.estado,
       ...((form.periodo_desde || form.periodo_hasta || (editId && pagos.find((x) => x.id === editId)?.periodo_desde !== undefined)) ? { periodo_desde: form.periodo_desde || null, periodo_hasta: form.periodo_hasta || null } : {}),
+      // Hora exacta del periodo (opcional). Solo se envía si se ha puesto alguna, o si esa fila ya tenía la columna (así no falla si falta el SQL 413)
+      ...((form.periodo_desde_hora || form.periodo_hasta_hora || (editId && pagos.find((x) => x.id === editId)?.periodo_desde_hora !== undefined)) ? { periodo_desde_hora: form.periodo_desde ? (form.periodo_desde_hora || null) : null, periodo_hasta_hora: form.periodo_hasta ? (form.periodo_hasta_hora || null) : null } : {}),
     }
     const { data: guardado, error } = editId
       ? await supabase.from('chatter_payouts').update(payload).eq('id', editId).select().single()
       : await supabase.from('chatter_payouts').insert([payload]).select().single()
-    if (error) { setMsg(/periodo_(desde|hasta)/.test(error.message || '') ? 'Falta ejecutar la migración 137 en Supabase (periodo del pago).' : error.code === '23505' ? 'Ya existe un pago de esa cuenta en esa fecha. Edítalo o cambia la fecha.' : 'No se pudo guardar: ' + error.message); return }
+    if (error) { setMsg(/periodo_(desde|hasta)_hora/.test(error.message || '') ? 'Falta ejecutar el SQL 413 en Supabase (hora exacta del periodo del pago).' : /periodo_(desde|hasta)/.test(error.message || '') ? 'Falta ejecutar la migración 137 en Supabase (periodo del pago).' : error.code === '23505' ? 'Ya existe un pago de esa cuenta en esa fecha. Edítalo o cambia la fecha.' : 'No se pudo guardar: ' + error.message); return }
     // enlaces: libera lo que antes estaba en este pago y ya no está marcado, y enlaza lo marcado
     const pid = guardado.id
     const prevB = bonos.filter((x) => x.aplicado_en === pid).map((x) => x.id)
@@ -695,7 +700,7 @@ function PagosAdmin({ area = 'chatting' }) {
         if (f.tipo === 'pago') {
           const p = f.p
           const base = p.pct != null && p.fact_neta != null ? r2(num(p.fact_neta) * num(p.pct)) : null
-          return [f.fecha, persona(f), p.periodo_desde || '', p.periodo_hasta || '', p.fact_bruta == null ? '' : num(p.fact_bruta), p.fact_neta == null ? '' : num(p.fact_neta), p.pct == null ? '' : num(p.pct), base === null ? '' : base,
+          return [f.fecha, persona(f), p.periodo_desde ? p.periodo_desde + (hh(p.periodo_desde_hora) ? ' ' + hh(p.periodo_desde_hora) : '') : '', p.periodo_hasta ? p.periodo_hasta + (hh(p.periodo_hasta_hora) ? ' ' + hh(p.periodo_hasta_hora) : '') : '', p.fact_bruta == null ? '' : num(p.fact_bruta), p.fact_neta == null ? '' : num(p.fact_neta), p.pct == null ? '' : num(p.pct), base === null ? '' : base,
             Math.max(0, r2(num(p.bonos) - sumTAplicadas(p.id))), num(p.adelanto), num(p.penalizacion), num(p.deuda), pt.manager, pt.extras, totalFila(f), estadoDe(f), notasDe(p)]
         }
         const nota = f.tipo === 'tar' ? 'Solo tareas: ' + f.lista.map((t) => `${t.titulo} (${money(t.monto)})`).join('; ') : 'Solo pago de manager'
@@ -950,8 +955,8 @@ function PagosAdmin({ area = 'chatting' }) {
                   {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </Select></div>
               <div><label className="text-xs block mb-1" style={lbl}>Fecha del pago</label><Input type="date" value={form.fecha} onChange={(e) => alCambiarFecha(e.target.value)} required /></div>
-              <div><label className="text-xs block mb-1" style={lbl}>Periodo desde</label><Input data-periodo-desde type="date" value={form.periodo_desde || ''} onChange={(e) => setF({ periodo_desde: e.target.value })} /></div>
-              <div><label className="text-xs block mb-1" style={lbl}>Periodo hasta</label><Input data-periodo-hasta type="date" value={form.periodo_hasta || ''} min={form.periodo_desde || undefined} onChange={(e) => setF({ periodo_hasta: e.target.value })} /></div>
+              <div><label className="text-xs block mb-1" style={lbl}>Periodo desde (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-desde type="date" value={form.periodo_desde || ''} onChange={(e) => setF({ periodo_desde: e.target.value })} /><Input data-periodo-desde-hora type="time" step="60" value={form.periodo_desde_hora || ''} disabled={!form.periodo_desde} onChange={(e) => setF({ periodo_desde_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de inicio (opcional)" /></div></div>
+              <div><label className="text-xs block mb-1" style={lbl}>Periodo hasta (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-hasta type="date" value={form.periodo_hasta || ''} min={form.periodo_desde || undefined} onChange={(e) => setF({ periodo_hasta: e.target.value })} /><Input data-periodo-hasta-hora type="time" step="60" value={form.periodo_hasta_hora || ''} disabled={!form.periodo_hasta} onChange={(e) => setF({ periodo_hasta_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de fin (opcional)" /></div></div>
               <div><label className="text-xs block mb-1" style={lbl}>Facturación bruta ($)</label><MoneyInput value={form.bruta} onChange={(e) => alCambiarBruta(e.target.value)} /></div>
               <div><label className="text-xs block mb-1" style={lbl}>Facturación neta ($) · bruta −20 %</label><MoneyInput value={form.neta} onChange={(e) => alCambiarNeta(e.target.value)} /></div>
               <div><label className="text-xs block mb-1" style={lbl}>% para el chatter (0.15)</label><Input type="number" step="0.01" value={form.pct} onChange={(e) => setF({ pct: e.target.value })} /></div>
