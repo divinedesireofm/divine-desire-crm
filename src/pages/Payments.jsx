@@ -220,9 +220,16 @@ function PagosAdmin({ area = 'chatting' }) {
       setVerComoChatter({ p: vacio, mgr: resumenMgr(fmSolo), tareasPend: [], sintetico: true, nombre: fmSolo.mg.full_name })
     } else {
       const perfilId = cuentaDe(p.account_id)?.profile_id
-      const fm = perfilId && idsManager.has(perfilId) ? mgrDe(perfilId, p.fecha) : null
+      const fm = perfilId && idsManager.has(perfilId) ? mgrDeP(perfilId, p) : null
       setVerComoChatter({ p, mgr: resumenMgr(fm), tareasPend: extrasDe(p), sintetico: false, nombre: cuentaDe(p.account_id)?.nombre })
     }
+    const { data } = await supabase.from('pay_task_items').select('id, titulo, monto, aplicado_en, aplicado_tipo').not('aplicado_en', 'is', null)
+    setTareasPrev(data || [])
+  }
+  // Resumen conjunto de varios pagos de una misma persona y fecha (mismos datos que verá la persona)
+  async function abrirJunto(account_id, fecha) {
+    setTareasPrev(null)
+    setJunto({ account_id, fecha })
     const { data } = await supabase.from('pay_task_items').select('id, titulo, monto, aplicado_en, aplicado_tipo').not('aplicado_en', 'is', null)
     setTareasPrev(data || [])
   }
@@ -247,6 +254,7 @@ function PagosAdmin({ area = 'chatting' }) {
   const [qrPagando, setQrPagando] = useState(false) // marcando como pagado desde el recuadro del QR
   const [resumenAbierto, setResumenAbierto] = useState(false) // ventana «Resumen de pagos pendientes»
   const [qrResumen, setQrResumen] = useState(null) // QR ampliado desde el resumen
+  const [junto, setJunto] = useState(null) // { account_id, fecha }: resumen conjunto de los pagos de una persona en una misma fecha
   const [copiadoRes, setCopiadoRes] = useState('')
   const [qrInfo, setQrInfo] = useState(null)   // { ok, texto } resultado de leer un QR
   const [qrPend, setQrPend] = useState(null)   // { dato, direccion } dirección EVM sin red: hay que elegir
@@ -487,7 +495,7 @@ function PagosAdmin({ area = 'chatting' }) {
   async function pagarElResto(p) {
     try {
       const perfilId = cuentaDe(p.account_id)?.profile_id
-      const fm = perfilId ? mgrDe(perfilId, p.fecha) : null
+      const fm = perfilId ? mgrDeP(perfilId, p) : null
       if (fm && !fm.p?.pagado) { const r = await registrarPagoManager(fm); if (r.error) setMsg('El pago se marcó, pero no el de manager: ' + r.error.message); else if (r.aviso) setMsg(r.aviso) }
       const pend = tareasInfo.porPago[p.id]?.pend || []
       if (pend.length) await supabase.from('pay_task_items').update({ pagado_at: new Date().toISOString() }).in('id', pend.map((t) => t.id))
@@ -599,6 +607,9 @@ function PagosAdmin({ area = 'chatting' }) {
     const ids = cuentas.filter((c) => c.profile_id === profileId).map((c) => c.id)
     return filasMgr.filter((f) => f.mg.id === profileId && f.pr.pago < fecha && difDias(fecha, f.pr.pago) <= CICLO_DIAS && !pagos.some((q) => ids.includes(q.account_id) && q.fecha >= f.pr.pago && q.fecha < fecha)).sort((a, b) => b.pr.pago.localeCompare(a.pr.pago))[0] || null
   }
+  // Si hay varios pagos de la misma persona el mismo día, el pago de manager se cuenta solo en el primero que se creó (no se duplica)
+  const primeroDelDia = (p) => !pagos.some((q) => q.account_id === p.account_id && q.id !== p.id && q.fecha === p.fecha && (String(q.created_at || '') < String(p.created_at || '') || (String(q.created_at || '') === String(p.created_at || '') && String(q.id) < String(p.id))))
+  const mgrDeP = (perfilId, p) => (primeroDelDia(p) ? mgrDe(perfilId, p.fecha) : null)
   // ---------- columna «Tareas» ----------
   // Cobros de tareas por persona y día. Los de quien es manager van en su columna Manager (no se cuentan dos veces).
   const hoyS = hoyISO()
@@ -663,7 +674,7 @@ function PagosAdmin({ area = 'chatting' }) {
     if (fila.tipo === 'mgr') return num(fila.f.total)
     const p = fila.p
     const perfilId = cuentaDe(p.account_id)?.profile_id
-    const fm = perfilId && idsManager.has(perfilId) ? mgrDe(perfilId, p.fecha) : null
+    const fm = perfilId && idsManager.has(perfilId) ? mgrDeP(perfilId, p) : null
     return r2(calcPago(p) + (fm ? fm.total : 0) + sumaT(tareasInfo.porPago[p.id]?.pend || []) + sumaT(bonosExtraDe(p)))
   }
   // Desglose del total de una fila: pago · manager · tareas y bonos del día (la suma es igual a totalFila)
@@ -672,7 +683,7 @@ function PagosAdmin({ area = 'chatting' }) {
     if (fila.tipo === 'mgr') return { pago: 0, manager: num(fila.f.total), extras: 0 }
     const p = fila.p
     const perfilId = cuentaDe(p.account_id)?.profile_id
-    const fm = perfilId && idsManager.has(perfilId) ? mgrDe(perfilId, p.fecha) : null
+    const fm = perfilId && idsManager.has(perfilId) ? mgrDeP(perfilId, p) : null
     return { pago: calcPago(p), manager: fm ? fm.total : 0, extras: r2(sumaT(tareasInfo.porPago[p.id]?.pend || []) + sumaT(bonosExtraDe(p))) }
   }
   // ¿esta fila ya está cobrada? (pago marcado como Pagado, pago de manager registrado o tareas ya cobradas)
@@ -1150,7 +1161,7 @@ function PagosAdmin({ area = 'chatting' }) {
                   const repetido = !!ant && ant.tipo === 'pago' && ant.fecha === fila.fecha && ant.p.account_id === p.account_id
                   const perfilId = cuentaDe(p.account_id)?.profile_id
                   const esMgr = !!perfilId && idsManager.has(perfilId)
-                  const fm = esMgr ? mgrDe(perfilId, p.fecha) : null
+                  const fm = esMgr ? mgrDeP(perfilId, p) : null
                   const ti = tareasInfo.porPago[p.id]
                   const bExtra = bonosExtraDe(p)
                   const tPend = r2((ti ? sumaT(ti.pend) : 0) + sumaT(bExtra))
@@ -1201,7 +1212,7 @@ function PagosAdmin({ area = 'chatting' }) {
                           Suma de {grupo.length} pagos{sel === 'todas' ? ` de ${cuentaDe(fila.p.account_id)?.nombre || ''}` : ''} · {fmtF(fila.fecha)}
                         </td>
                         <td className="px-3 py-2 tabular-nums font-bold gold-text whitespace-nowrap" data-suma-mismo-dia-total title="Suma del Total de todos los pagos de esta persona en esta fecha">{money(sumaG)}</td>
-                        <td colSpan={3} className="px-3 py-2 text-xs whitespace-nowrap" style={lbl}>{nPag === grupo.length ? '✓ todos pagados' : `${nPag}/${grupo.length} pagados`}</td>
+                        <td colSpan={3} className="px-3 py-2 text-xs whitespace-nowrap" style={lbl}>{nPag === grupo.length ? '✓ todos pagados' : `${nPag}/${grupo.length} pagados`}<button type="button" data-resumen-junto onClick={() => abrirJunto(fila.p.account_id, fila.fecha)} className="ml-3 hover:underline" style={{ color: 'var(--accent)' }}>Ver resumen completo</button></td>
                       </tr>
                     )
                   }
@@ -1236,7 +1247,7 @@ function PagosAdmin({ area = 'chatting' }) {
           if (f.tipo === 'tar') return { p: { id: 'tar-' + f.pid + f.fecha, account_id: null, fecha: f.fecha, fact_neta: 0, pct: 0, bonos: 0, adelanto: 0, penalizacion: 0, deuda: 0, estado: 'Pendiente' }, mgr: null, tareasPend: f.lista, sintetico: true }
           if (f.tipo === 'mgr') return { p: { id: 'mgr-' + f.f.mg.id + f.f.pr.pago, account_id: null, fecha: f.f.pr.pago, fact_neta: 0, pct: 0, bonos: 0, adelanto: 0, penalizacion: 0, deuda: 0, estado: 'Pendiente' }, mgr: resumenMgr(f.f), tareasPend: [], sintetico: true }
           const perfilId = cuentaDe(f.p.account_id)?.profile_id
-          const fm = perfilId && idsManager.has(perfilId) ? mgrDe(perfilId, f.p.fecha) : null
+          const fm = perfilId && idsManager.has(perfilId) ? mgrDeP(perfilId, f.p) : null
           return { p: f.p, mgr: resumenMgr(fm), tareasPend: extrasDe(f.p), sintetico: false }
         }
         const copiar = (clave, texto) => { if (navigator.clipboard) navigator.clipboard.writeText(texto); setCopiadoRes(clave); setTimeout(() => setCopiadoRes((c) => (c === clave ? '' : c)), 1500) }
@@ -1270,6 +1281,14 @@ function PagosAdmin({ area = 'chatting' }) {
                       </div>
                       <div className="p-3 grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
                         <div>
+                          {(() => {
+                            const cnt = new Map()
+                            g.filas.forEach((f) => { if (f.tipo === 'pago') { const k = f.p.account_id + '|' + f.fecha; cnt.set(k, (cnt.get(k) || 0) + 1) } })
+                            return [...cnt.entries()].filter(([, n]) => n > 1).map(([k]) => {
+                              const [acc, fec] = k.split('|'); const total = pagos.filter((q) => q.account_id === acc && q.fecha === fec).length
+                              return <button key={k} type="button" data-resumen-junto-persona onClick={() => abrirJunto(acc, fec)} className="mb-2 mr-2 rounded px-2.5 py-1 text-xs font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>📋 Ver resumen completo de los {total} pagos del {fmtF(fec)}</button>
+                            })
+                          })()}
                           {g.filas.map((f, i) => (
                             <div key={i} data-resumen-fila>
                               <TarjetaPagoChatter {...propsTarjeta(f)} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareasPrev || tareas} pagos={pagos} abiertoInicial />
@@ -1288,7 +1307,7 @@ function PagosAdmin({ area = 'chatting' }) {
                           <div className="space-y-2">
                             {wallets.map((w) => (
                               <div key={w.id} data-resumen-wallet className="rounded-md p-2 flex gap-2" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>
-                                {w.qr && <button type="button" onClick={() => setQrResumen({ src: w.qr, titulo: `${g.nombre} · ${w.etiqueta}`, direccion: w.direccion })} title="Ampliar QR" className="rounded shrink-0" style={{ background: '#fff', padding: 2, height: 'fit-content' }}><img src={w.qr} alt={`QR ${w.etiqueta}`} style={{ width: 72, height: 72, objectFit: 'contain', display: 'block' }} /></button>}
+                                {w.qr && <button type="button" onClick={() => setQrResumen({ src: w.qr, titulo: `${g.nombre} · ${w.etiqueta}`, direccion: w.direccion, clave: g.clave, nombre: g.nombre })} title="Ampliar QR" className="rounded shrink-0" style={{ background: '#fff', padding: 2, height: 'fit-content' }}><img src={w.qr} alt={`QR ${w.etiqueta}`} style={{ width: 72, height: 72, objectFit: 'contain', display: 'block' }} /></button>}
                                 <div className="min-w-0 flex-1">
                                   <p className="text-xs font-semibold">{w.etiqueta}</p>
                                   {w.direccion ? <p className="text-xs break-all" style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>{w.direccion}</p> : <p className="text-xs" style={lbl}>Solo QR (sin dirección escrita)</p>}
@@ -1306,11 +1325,58 @@ function PagosAdmin({ area = 'chatting' }) {
             </div>
             {qrResumen && (
               <div onClick={(e) => { e.stopPropagation(); setQrResumen(null) }} className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.8)' }}>
-                <div className="rounded-lg p-4 text-center" style={{ background: 'var(--panel)', border: '1px solid var(--border)', maxHeight: '94vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
-                  <p className="text-sm mb-1">{qrResumen.titulo}</p>
-                  {qrResumen.direccion && <p className="text-xs mb-3 break-all" style={{ color: 'var(--text-muted)', maxWidth: 440, fontFamily: 'monospace' }}>{qrResumen.direccion}</p>}
-                  <img src={qrResumen.src} alt="QR" style={{ width: 'min(88vw, 440px)', background: '#fff', padding: 8, borderRadius: 6 }} />
-                  <div className="mt-3"><Button variant="ghost" onClick={() => setQrResumen(null)}>Cerrar</Button></div>
+                <div className="rounded-lg p-4" style={{ background: 'var(--panel)', border: '1px solid var(--border)', maxHeight: '94vh', overflowY: 'auto', maxWidth: '96vw' }} onClick={(e) => e.stopPropagation()}>
+                  <p className="text-sm mb-1 text-center">{qrResumen.titulo}</p>
+                  {qrResumen.direccion && <p className="text-xs mb-3 break-all text-center mx-auto" style={{ color: 'var(--text-muted)', maxWidth: 440, fontFamily: 'monospace' }}>{qrResumen.direccion}</p>}
+                  <div className="flex flex-wrap gap-4 justify-center items-start">
+                    <img src={qrResumen.src} alt="QR" style={{ width: 'min(88vw, 440px)', background: '#fff', padding: 8, borderRadius: 6 }} />
+                    {(() => {
+                      // Lo que queda por pagar a esta persona, fecha a fecha, con el botón para confirmar el pago
+                      const gq = lista.find((x) => x.clave === qrResumen.clave)
+                      const porF = {}
+                      ;(gq ? gq.filas : []).forEach((f) => {
+                        const x = (porF[f.fecha] = porF[f.fecha] || { pago: 0, manager: 0, extras: 0, total: 0, filas: [], accs: new Set() }); const pt = partesFila(f); x.filas.push(f)
+                        x.pago = r2(x.pago + pt.pago); x.manager = r2(x.manager + pt.manager); x.extras = r2(x.extras + pt.extras); x.total = r2(x.total + totalFila(f)); if (f.tipo === 'pago') x.accs.add(f.p.account_id)
+                      })
+                      const fs = Object.keys(porF).sort()
+                      const suma = r2(fs.reduce((t, d) => t + porF[d].total, 0))
+                      return (
+                        <div className="text-left rounded-lg p-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)', minWidth: 250, maxWidth: 340, flex: '1 1 250px' }} data-resumen-qr-pendientes>
+                          <p className="text-sm font-medium mb-2">💸 Lo que tienes que pagar</p>
+                          {fs.length === 0 ? <p className="text-sm" style={{ color: 'var(--success)' }}>✓ No queda nada pendiente.</p> : (
+                            <>
+                              {fs.map((d) => {
+                                const x = porF[d]; const nPag = x.filas.filter((f) => f.tipo === 'pago').length
+                                const det = [x.pago > 0 && `pago ${money(x.pago)}`, x.manager > 0 && `manager ${money(x.manager)}`, x.extras > 0 && `tareas/bonos ${money(x.extras)}`].filter(Boolean)
+                                return (
+                                  <div key={d} className="py-1.5" style={{ borderTop: '1px solid var(--border)' }} data-resumen-qr-fecha={d}>
+                                    <div className="flex items-baseline justify-between gap-3">
+                                      <span className="text-sm">{fmtF(d)}{nPag > 1 && <span className="text-[11px] ml-1.5" style={lbl}>{nPag} pagos</span>}</span>
+                                      <strong className="tabular-nums gold-text">{money(x.total)}</strong>
+                                    </div>
+                                    {det.length > 1 && <p className="text-[11px]" style={lbl}>{det.join(' · ')}</p>}
+                                    <div className="flex gap-2 flex-wrap mt-1">
+                                      <button type="button" data-resumen-qr-pagar-fecha={d} disabled={qrPagando} onClick={() => pagarFilasQr(x.filas, `¿Marcar como pagado ${money(x.total)} a ${qrResumen.nombre} (${fmtF(d)})?`)}
+                                        className="text-xs px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', opacity: qrPagando ? 0.6 : 1 }}>{qrPagando ? 'Guardando…' : '✓ Marcar como pagado'}</button>
+                                      {nPag > 1 && [...x.accs][0] && <button type="button" data-resumen-qr-junto onClick={() => abrirJunto([...x.accs][0], d)} className="text-xs px-2.5 py-1 rounded-full whitespace-nowrap" style={{ color: 'var(--accent)', border: '1px solid var(--accent)' }}>📋 Resumen completo</button>}
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                              <div className="flex items-baseline justify-between pt-2 mt-1" style={{ borderTop: '2px solid var(--border)' }}>
+                                <span className="text-sm font-medium">Total pendiente</span><strong className="tabular-nums text-base gold-text" data-resumen-qr-total>{money(suma)}</strong>
+                              </div>
+                              {fs.length > 1 && (
+                                <button type="button" data-resumen-qr-pagar-todo disabled={qrPagando} onClick={() => pagarFilasQr(fs.flatMap((d) => porF[d].filas), `¿Marcar como pagado TODO lo pendiente (${money(suma)}, ${fs.length} fechas) a ${qrResumen.nombre}?`)}
+                                  className="mt-2 w-full text-sm px-3 py-1.5 rounded-md font-medium" style={{ background: 'var(--accent)', color: '#fff', opacity: qrPagando ? 0.6 : 1 }}>{qrPagando ? 'Guardando…' : `✓ Marcar todo como pagado (${money(suma)})`}</button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )
+                    })()}
+                  </div>
+                  <div className="mt-3 text-center"><Button variant="ghost" onClick={() => setQrResumen(null)}>Cerrar</Button></div>
                 </div>
               </div>
             )}
@@ -1328,6 +1394,21 @@ function PagosAdmin({ area = 'chatting' }) {
           </div>
         </div>
       )}
+      {junto && (() => {
+        const delDia = pagos.filter((q) => q.account_id === junto.account_id && q.fecha === junto.fecha).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)))
+        const cu = cuentaDe(junto.account_id)
+        const items = delDia.map((q) => { const pf = cu?.profile_id; const fm = pf && idsManager.has(pf) ? mgrDeP(pf, q) : null; return { p: q, mgr: resumenMgr(fm), tareasPend: extrasDe(q) } })
+        return (
+          <div onClick={() => setJunto(null)} className="fixed inset-0 z-[70] flex items-start justify-center p-4 overflow-y-auto" style={{ background: 'rgba(0,0,0,0.75)' }} data-junto-modal>
+            <div className="w-full max-w-xl my-6" onClick={(e) => e.stopPropagation()}>
+              <p className="text-sm mb-3 text-center" style={{ color: '#fff' }}>👁 Así lo verá <strong>{cu?.nombre || 'la persona'}</strong></p>
+              {tareasPrev === null ? <p className="text-sm text-center" style={{ color: '#fff' }}>Cargando…</p>
+                : <ResumenPagosJuntos items={items} fecha={junto.fecha} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareasPrev} pagos={pagos} abiertoInicial />}
+              <div className="text-center"><Button variant="ghost" onClick={() => setJunto(null)} style={{ background: 'var(--panel)' }}>Cerrar</Button></div>
+            </div>
+          </div>
+        )
+      })()}
       {verComoChatter && (
         <div onClick={() => setVerComoChatter(null)} className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: 'rgba(0,0,0,0.75)' }} data-vista-chatter>
           <div className="w-full max-w-xl my-6" onClick={(e) => e.stopPropagation()}>
@@ -1889,6 +1970,73 @@ function BannerChatterDelMes({ bonos, p, grande = true }) {
     </div>
   )
 }
+// Resumen conjunto de varios pagos de una misma persona y fecha: suma de cada concepto y total, con el detalle de cada pago aparte
+function ResumenPagosJuntos({ items, fecha, bonos, sanciones, cuotas, tareas, pagos, abiertoInicial = false }) {
+  const lbl = { color: 'var(--text-muted)' }
+  const c = items.map(({ p, mgr, tareasPend }) => {
+    const sumT = r2(tareas.filter((x) => x.aplicado_en === p.id && x.aplicado_tipo !== 'manager').reduce((t, x) => t + num(x.monto), 0))
+    const pend = r2((tareasPend || []).reduce((t, x) => t + num(x.monto), 0))
+    return { p, sumT, soloBonos: Math.max(0, r2(num(p.bonos) - sumT)), pend, base: num(p.fact_neta) * num(p.pct), mgr: num(mgr?.total), total: r2(calcPago(p) + num(mgr?.total) + pend) }
+  })
+  const S = (f) => r2(c.reduce((t, x) => t + f(x), 0))
+  const total = S((x) => x.total)
+  const nPag = items.filter((i) => i.p.estado === 'Pagado').length
+  const filas = [
+    ['Facturación bruta', money(S((x) => num(x.p.fact_bruta))), S((x) => num(x.p.fact_bruta)) > 0, COLOR_BRUTA],
+    ['Facturación neta', money(S((x) => num(x.p.fact_neta))), true, COLOR_NETA],
+    ['Pago base (neta × % de cada pago)', money(S((x) => x.base)), true],
+    ['+ Bonos', money(S((x) => x.soloBonos))],
+    ['+ Pago por tareas', money(S((x) => x.sumT))],
+    ['+ Pagos extra (tareas/bonos del día)', money(S((x) => x.pend))],
+    ['+ Adelanto', money(S((x) => num(x.p.adelanto)))],
+    ['− Sanciones', money(S((x) => num(x.p.penalizacion)))],
+    ['− Deuda / cuota de adelanto', money(S((x) => num(x.p.deuda)))],
+    ['+ Pago de manager', money(S((x) => x.mgr)), S((x) => x.mgr) > 0],
+  ]
+  return (
+    <div data-resumen-junto-tarjeta>
+      <Panel className="p-5 mb-3">
+        <div className="flex justify-between items-center mb-1">
+          <strong>Resumen completo del {fmtF(fecha)} · {items.length} pagos</strong>
+          <span>{nPag === items.length ? 'Todo pagado' : `${nPag}/${items.length} pagados`} · <strong className="gold-text">{money(total)}</strong></span>
+        </div>
+        <p className="text-xs mb-3" style={lbl}>Los {items.length} pagos de esta fecha sumados.</p>
+        <div className="space-y-1.5 text-sm">
+          {filas.filter(([, v, fijo]) => fijo === true || (fijo === undefined && v !== '$0.00')).map(([k, v, , color]) => (
+            <div key={k} className="flex justify-between"><span style={{ color: color || 'var(--text-muted)' }}>{k}</span><strong style={color ? { color } : undefined}>{v}</strong></div>
+          ))}
+          <div className="flex justify-between pt-2 mt-1 text-base" style={{ borderTop: '1px solid var(--border)' }} data-junto-total><span className="font-medium">Total final de los {items.length} pagos</span><strong className="gold-text tabular-nums">{money(total)}</strong></div>
+        </div>
+        <div className="mt-3 pt-2 text-xs space-y-1" style={{ borderTop: '1px solid var(--border)' }}>
+          {c.map((x, i) => (
+            <div key={x.p.id} className="flex justify-between gap-3">
+              <span style={lbl}>Pago {i + 1}{textoPeriodo(x.p) ? ` · ${textoPeriodo(x.p)}` : ''} · {x.p.estado === 'Pagado' ? 'pagado' : 'pendiente'}</span>
+              <strong className="tabular-nums">{money(x.total)}</strong>
+            </div>
+          ))}
+        </div>
+      </Panel>
+      <details className="mb-3" open={abiertoInicial ? undefined : false}>
+        <summary className="text-sm cursor-pointer mb-2" style={{ color: 'var(--accent)' }}>Ver el desglose de cada pago por separado</summary>
+        {items.map((i) => <TarjetaPagoChatter key={i.p.id} p={i.p} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareas} pagos={pagos} mgr={i.mgr} tareasPend={i.tareasPend} />)}
+      </details>
+    </div>
+  )
+}
+
+// Botón + resumen conjunto desplegable (para la vista de la propia persona)
+function ResumenJuntoToggle({ items, fecha, bonos, sanciones, cuotas, tareas, pagos }) {
+  const [abierto, setAbierto] = useState(false)
+  return (
+    <div className="mb-3">
+      <button type="button" data-mis-pagos-junto onClick={() => setAbierto(!abierto)} className="rounded px-3 py-1.5 text-sm font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+        📋 {abierto ? 'Ocultar' : 'Ver'} el resumen completo de los {items.length} pagos del {fmtF(fecha)}
+      </button>
+      {abierto && <div className="mt-3"><ResumenPagosJuntos items={items} fecha={fecha} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareas} pagos={pagos} /></div>}
+    </div>
+  )
+}
+
 function TarjetaPagoChatter({ p, bonos, sanciones, cuotas, tareas, pagos, abiertoInicial = false, mgr = null, tareasPend = [], sintetico = false, destacado = false }) {
   const sumT = r2(tareas.filter((x) => x.aplicado_en === p.id && x.aplicado_tipo !== 'manager').reduce((t, x) => t + num(x.monto), 0))
   const soloBonos = Math.max(0, r2(num(p.bonos) - sumT))
@@ -2051,7 +2199,8 @@ function MisPagos() {
   // pago de manager que le toca a un pago: el del mismo día o, si no, el de los 14 días anteriores que no sea de otro pago
   const mgrDelPago = (p) => mios.find((y) => fechaMgr(y) === p.fecha) || mios.filter((y) => fechaMgr(y) < p.fecha && difDias(p.fecha, fechaMgr(y)) <= CICLO_DIAS && !(filas || []).some((q) => q.id !== p.id && q.fecha >= fechaMgr(y) && q.fecha < p.fecha)).sort((a, b) => String(fechaMgr(b)).localeCompare(String(fechaMgr(a))))[0]
   const soloMgr = mios.filter((x) => !(filas || []).some((p) => mgrDelPago(p) === x))
-  const lista = [...(filas || []).map((p) => ({ k: p.id, fecha: p.fecha, p, mgr: (() => { const x = mgrDelPago(p); return x ? mgrDeFila(x) : null })() })),
+  const primeroDia = (p) => !(filas || []).some((q) => q.id !== p.id && q.fecha === p.fecha && (String(q.created_at || '') < String(p.created_at || '') || (String(q.created_at || '') === String(p.created_at || '') && String(q.id) < String(p.id))))
+  const lista = [...(filas || []).map((p) => ({ k: p.id, fecha: p.fecha, p, mgr: (() => { const x = primeroDia(p) ? mgrDelPago(p) : null; return x ? mgrDeFila(x) : null })() })),
     ...soloMgr.map((x) => ({ k: 'm' + x.id, fecha: fechaMgr(x), mgr: mgrDeFila(x), p: { id: 'mgr-' + x.id, fecha: fechaMgr(x), fact_neta: 0, pct: 0, bonos: 0, adelanto: 0, penalizacion: 0, deuda: 0, estado: 'Pagado' }, sintetico: true }))]
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
   // bonos creados después del pago con cobro ese mismo día: ya cuentan dentro del total
@@ -2068,7 +2217,16 @@ function MisPagos() {
               <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Total cobrado</p>
               <p className="text-xl font-display font-semibold gold-text tabular-nums">{money(total)}</p>
             </Panel>
-            {lista.map((it) => <TarjetaPagoChatter key={it.k} destacado={!!pagoAbrir && String(it.p.id) === String(pagoAbrir)} abiertoInicial={!!pagoAbrir && String(it.p.id) === String(pagoAbrir)} p={it.p} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareas} pagos={filas} mgr={it.mgr} tareasPend={it.sintetico ? [] : extrasBonos(it.p)} sintetico={!!it.sintetico} />)}
+            {lista.map((it, ix) => {
+              const delDia = it.sintetico ? [] : lista.filter((x) => !x.sintetico && x.fecha === it.fecha).sort((a, b) => String(a.p.created_at || '').localeCompare(String(b.p.created_at || '')) || String(a.p.id).localeCompare(String(b.p.id)))
+              const primeroGrupo = delDia.length > 1 && lista.findIndex((x) => !x.sintetico && x.fecha === it.fecha) === ix
+              return (
+                <Fragment key={it.k}>
+                  {primeroGrupo && <ResumenJuntoToggle fecha={it.fecha} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareas} pagos={filas} items={delDia.map((x) => ({ p: x.p, mgr: x.mgr, tareasPend: extrasBonos(x.p) }))} />}
+                  <TarjetaPagoChatter destacado={!!pagoAbrir && String(it.p.id) === String(pagoAbrir)} abiertoInicial={!!pagoAbrir && String(it.p.id) === String(pagoAbrir)} p={it.p} bonos={bonos} sanciones={sanciones} cuotas={cuotas} tareas={tareas} pagos={filas} mgr={it.mgr} tareasPend={it.sintetico ? [] : extrasBonos(it.p)} sintetico={!!it.sintetico} />
+                </Fragment>
+              )
+            })}
           </>
         )}
     </div>
