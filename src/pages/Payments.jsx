@@ -19,6 +19,8 @@ import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
 import { cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
 import { Nombre } from '../components/NuevoEquipo'
 import ScrollSuperior from '../components/ScrollSuperior'
+import InflowwPanel from '../components/InflowwPanel'
+import { inflowwVentas, inflowwHoras } from '../lib/infloww'
 
 // ---------- utilidades ----------
 const r2 = (n) => Math.round(n * 100) / 100
@@ -254,6 +256,23 @@ function PagosAdmin({ area = 'chatting' }) {
   const [qrPagando, setQrPagando] = useState(false) // marcando como pagado desde el recuadro del QR
   const [resumenAbierto, setResumenAbierto] = useState(false) // ventana «Resumen de pagos pendientes»
   const [qrResumen, setQrResumen] = useState(null) // QR ampliado desde el resumen
+  const [inflowwAbierto, setInflowwAbierto] = useState(false) // ventana «Conexión con Infloww»
+  const [inflowwRes, setInflowwRes] = useState(null)           // ventas y horas traídas de Infloww para el pago que se está rellenando
+  useEffect(() => { if (!form) setInflowwRes(null) }, [form])
+  async function traerDeInfloww() {
+    const c = cuentas.find((x) => x.id === form.account_id)
+    if (!c?.infloww_employee_id) return
+    if (!form.periodo_desde || !form.periodo_hasta) { setInflowwRes({ error: 'Pon primero el periodo (desde y hasta) para saber qué días pedir a Infloww.' }); return }
+    const clave = [form.account_id, form.periodo_desde, form.periodo_hasta, form.periodo_desde_hora, form.periodo_hasta_hora].join('|')
+    setInflowwRes({ cargando: true, clave })
+    try {
+      const [v, h] = await Promise.all([
+        inflowwVentas([Number(c.infloww_employee_id)], form.periodo_desde, form.periodo_hasta),
+        inflowwHoras(Number(c.infloww_employee_id), form.periodo_desde, form.periodo_hasta, form.periodo_desde_hora || '00:00', form.periodo_hasta_hora || '23:59'),
+      ])
+      setInflowwRes({ clave, ventas: v.empleados[0], horas: h, desde: form.periodo_desde, hasta: form.periodo_hasta })
+    } catch (e) { setInflowwRes({ error: e.message, clave }) }
+  }
   const [junto, setJunto] = useState(null) // { account_id, fecha }: resumen conjunto de los pagos de una persona en una misma fecha
   const [copiadoRes, setCopiadoRes] = useState('')
   const [qrInfo, setQrInfo] = useState(null)   // { ok, texto } resultado de leer un QR
@@ -811,7 +830,7 @@ function PagosAdmin({ area = 'chatting' }) {
       <PageHeader
         title={IG ? 'Pagos de Instagram' : 'Pagos a chatters'}
         subtitle={IG ? 'Registro de lo pagado al personal de Instagram (asistentes y managers). Mismo sistema que en chatting: pagos, calendario, bonos, adelantos, managers y tareas.' : 'Registro de lo pagado a cada chatter. Introduces la facturación de Infloww y el pago se calcula solo con la misma fórmula del Excel.'}
-        action={<div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={abrirResumen} disabled={cargando} data-resumen-abrir style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>💰 Resumen de pagos pendientes</Button><Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button><Button onClick={() => nuevoPago()} disabled={!cuentas.length}>+ Registrar pago</Button></div>}
+        action={<div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={abrirResumen} disabled={cargando} data-resumen-abrir style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>💰 Resumen de pagos pendientes</Button>{!IG && <Button variant="ghost" onClick={() => setInflowwAbierto(true)} data-infloww-abrir style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>🔗 Infloww</Button>}<Button variant="ghost" onClick={exportarExcel} disabled={cargando || exportando} data-exportar-pagos style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }}>{exportando ? '⏳ Preparando Excel…' : '⬇ Exportar todo a Excel'}</Button><Button onClick={() => nuevoPago()} disabled={!cuentas.length}>+ Registrar pago</Button></div>}
       />
 
       {msg && <p className="text-sm mb-3" style={{ color: 'var(--danger)' }}>{msg}</p>}
@@ -983,6 +1002,44 @@ function PagosAdmin({ area = 'chatting' }) {
               <div><label className="text-xs block mb-1" style={lbl}>Fecha del pago</label><Input type="date" value={form.fecha} onChange={(e) => alCambiarFecha(e.target.value)} required /></div>
               <div><label className="text-xs block mb-1" style={lbl}>Periodo desde (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-desde type="date" value={form.periodo_desde || ''} onChange={(e) => setF({ periodo_desde: e.target.value, periodo_desde_hora: e.target.value ? (form.periodo_desde_hora || '00:00') : '' })} /><Input data-periodo-desde-hora type="time" step="60" value={form.periodo_desde_hora || ''} disabled={!form.periodo_desde} onChange={(e) => setF({ periodo_desde_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de inicio (opcional)" /></div></div>
               <div><label className="text-xs block mb-1" style={lbl}>Periodo hasta (fecha y hora)</label><div className="flex gap-2"><Input data-periodo-hasta type="date" value={form.periodo_hasta || ''} min={form.periodo_desde || undefined} onChange={(e) => setF({ periodo_hasta: e.target.value, periodo_hasta_hora: e.target.value ? (form.periodo_hasta_hora || '23:59') : '' })} /><Input data-periodo-hasta-hora type="time" step="60" value={form.periodo_hasta_hora || ''} disabled={!form.periodo_hasta} onChange={(e) => setF({ periodo_hasta_hora: e.target.value })} style={{ maxWidth: 120 }} title="Hora exacta de fin (opcional)" /></div></div>
+              {!IG && (() => {
+                const c = cuentas.find((x) => x.id === form.account_id)
+                const claveAhora = [form.account_id, form.periodo_desde, form.periodo_hasta, form.periodo_desde_hora, form.periodo_hasta_hora].join('|')
+                const R = inflowwRes
+                const v = R?.ventas, hr = R?.horas
+                const dinero = (n) => '$' + fmtNum(n)
+                return (
+                  <div className="col-span-2 lg:col-span-4 rounded-lg p-3" style={{ background: 'var(--panel-alt)', border: '1px dashed var(--border)' }} data-infloww-bloque>
+                    {!c?.infloww_employee_id ? (
+                      <p className="text-xs" style={lbl}>🔗 Este chatter no está enlazado con Infloww. Pulsa «🔗 Infloww» arriba para enlazarlo y poder traer sus ventas y horas del periodo.</p>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Button type="button" variant="ghost" onClick={traerDeInfloww} disabled={R?.cargando} data-infloww-traer style={{ border: '1px solid var(--accent)', color: 'var(--accent)' }}>{R?.cargando ? 'Leyendo Infloww…' : '⬇ Traer ventas y horas de Infloww'}</Button>
+                          <span className="text-xs" style={lbl}>Rellena la facturación del periodo con los datos de Infloww. No se guarda nada hasta que pulses «Guardar».</span>
+                        </div>
+                        {R?.error && <p className="text-sm mt-2" style={{ color: 'var(--danger)' }} data-infloww-error>{R.error}</p>}
+                        {v && hr && (
+                          <div className="mt-3 text-sm space-y-2" data-infloww-resultado>
+                            {R.clave !== claveAhora && <p className="text-xs" style={{ color: 'var(--gold)' }}>⚠ El periodo o el chatter han cambiado desde esta consulta: vuelve a pulsar «Traer» para actualizar.</p>}
+                            <p><strong>Ventas Infloww</strong> {fmtF(R.desde)} → {fmtF(R.hasta)} (días completos): <strong className="gold-text" data-infloww-total>{dinero(v.total)}</strong>{v.moneda && v.moneda !== 'USD' ? <span style={{ color: 'var(--danger)' }}> · moneda {v.moneda}, no dólares</span> : ''}</p>
+                            <p className="text-xs" style={lbl}>PPV {dinero(v.ppv)} · Propinas {dinero(v.propinas)} · Masivos {dinero(v.masivos + v.masivos_prioritarios)} · Directos {dinero(v.directos)}</p>
+                            <p><strong>Horas fichadas</strong> (periodo exacto, hora de Madrid): <strong data-infloww-horas>{fmtNum(hr.horas)} h</strong>{hr.abiertos > 0 ? <span className="text-xs" style={{ color: 'var(--gold)' }}> · incluye {hr.abiertos} turno sin cerrar (cuenta hasta ahora)</span> : ''}</p>
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" data-infloww-usar-bruta onClick={() => alCambiarBruta(fmtNum(v.total))} className="text-xs px-2.5 py-1 rounded-full" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Usar {dinero(v.total)} como facturación bruta</button>
+                              <button type="button" data-infloww-usar-neta onClick={() => alCambiarNeta(fmtNum(v.total))} className="text-xs px-2.5 py-1 rounded-full" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Usar {dinero(v.total)} como facturación neta</button>
+                              <button type="button" data-infloww-notas onClick={() => setF({ notas: ((form.notas ? form.notas + ' · ' : '') + `Infloww: ${fmtNum(hr.horas)} h fichadas`) })} className="text-xs px-2.5 py-1 rounded-full" style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }}>Anotar las horas en las notas</button>
+                            </div>
+                            <p className="text-[11px]" style={lbl}>Infloww no indica si su cifra es bruta o neta (depende de tu configuración de ventas): compárala con un día que conozcas antes de fiarte. Las ventas se piden por días completos; las horas usan las horas exactas del periodo.</p>
+                            <details className="text-xs" style={lbl}><summary className="cursor-pointer">Ver las ventas día a día</summary>
+                              <div className="mt-1 grid grid-cols-2 sm:grid-cols-4 gap-x-4">{v.dias.map((d) => <span key={d.fecha}>{fmtF(d.fecha)}: {dinero(d.total)}</span>)}</div></details>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
               <div><label className="text-xs block mb-1" style={lbl}>Facturación bruta ($)</label><MoneyInput value={form.bruta} onChange={(e) => alCambiarBruta(e.target.value)} /></div>
               <div><label className="text-xs block mb-1" style={lbl}>Facturación neta ($) · bruta −20 %</label><MoneyInput value={form.neta} onChange={(e) => alCambiarNeta(e.target.value)} /></div>
               <div><label className="text-xs block mb-1" style={lbl}>% para el chatter (0.15)</label><Input type="number" step="0.01" value={form.pct} onChange={(e) => setF({ pct: e.target.value })} /></div>
@@ -1224,6 +1281,7 @@ function PagosAdmin({ area = 'chatting' }) {
         )}
       </Panel>
       </>)}
+      {inflowwAbierto && <InflowwPanel cuentas={cuentas} onCerrar={() => setInflowwAbierto(false)} onCambio={cargar} />}
       {resumenAbierto && (() => {
         // Todo lo que queda por pagar, de todas las personas (sin depender de la cuenta seleccionada), agrupado por persona
         // Solo fechas pasadas o de hoy: lo que vence en el futuro no se muestra aquí
