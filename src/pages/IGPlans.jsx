@@ -27,6 +27,7 @@ import { nombrePais, COMBOS, totalPedido, compararPedido, analizarPublico } from
 import { Nombre } from '../components/NuevoEquipo'
 import { contarReelsPorMes, nombreMes } from '../lib/contadoresReels'
 import ResumenReelsCaja from '../components/ResumenReelsCaja'
+import ControlEnvios from '../components/ControlEnvios'
 
 const ORIGENES = [{ id: 'nuevo', n: 'Nuevo' }, { id: 'ganador', n: 'Ganador' }]
 const TIPOS = [{ id: 'sugerente', n: 'Sugerente' }, { id: 'marca_personal', n: 'Marca personal' }]
@@ -172,6 +173,7 @@ export default function IGPlans() {
   const [err, setErr] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [vista, setVista] = useState('proceso') // proceso | planes (completas) | borradores
+  const [controlAbierto, setControlAbierto] = useState(false) // «Control de envíos» (cuántas planificaciones y reels se mandan por hora/día/semana)
   const [equipo, setEquipo] = useState([])
   const [todosNombres, setTodosNombres] = useState({})
   const [toast, setToast] = useState('')
@@ -1229,15 +1231,17 @@ export default function IGPlans() {
         </Panel>
       )}
 
+      {controlAbierto && !esAsistente && <ControlEnvios nombreDe={nombreDe} usuarioDe={usuarioDe} onCerrar={() => setControlAbierto(false)} />}
       <Panel className="p-5">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             {[['proceso', `En proceso (${enProceso.length})`], ['planes', `Completas (${completas.length})`], ...(esAsistente ? [] : [['borradores', `Borradores (${borradores.length})`]])].map(([id, label]) => (
               <button
                 key={id} onClick={() => { tocoPestana.current = true; setVista(id) }} className="px-3 py-1.5 rounded-full text-sm"
                 style={{ background: vista === id ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `1px solid ${vista === id ? 'var(--accent)' : 'var(--border)'}`, color: vista === id ? 'var(--accent)' : 'var(--text)' }}
               >{label}</button>
             ))}
+            {!esAsistente && <button type="button" data-control-abrir onClick={() => setControlAbierto((v) => !v)} className="px-3 py-1.5 rounded-full text-sm" style={{ background: controlAbierto ? 'var(--accent-soft)' : 'var(--panel-alt)', border: `1px solid ${controlAbierto ? 'var(--accent)' : 'var(--border)'}`, color: controlAbierto ? 'var(--accent)' : 'var(--text)' }}>📊 Control de envíos</button>}
           </div>
           <div className="min-w-[220px]">
             <Select value={filtro} onChange={(e) => setFiltro(e.target.value)} data-filtro-cuenta>
