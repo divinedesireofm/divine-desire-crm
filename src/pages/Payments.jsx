@@ -642,14 +642,22 @@ function PagosAdmin({ area = 'chatting' }) {
     const usadosMgr = new Set(filasMgr.flatMap((f) => f.tk.map((t) => t.id)))
     // Filas «Solo manager» (sin pago de chatter ese día): las tareas del manager se ven en su misma fila, en la columna Tareas, y se pagan aparte de su importe
     const tope = sumarDias(hoyS, 20)
-    const soloMgr = filasMgr.filter((f) => (f.total > 0 || f.p) && f.pr.pago <= tope && !pagos.some((x) => cuentas.some((c) => c.profile_id === f.mg.id && c.id === x.account_id) && mgrDe(f.mg.id, x.fecha) === f))
-    const porMgr = tareasSeparadas(soloMgr, tareas)
-    Object.values(porMgr).forEach((l) => l.forEach((t) => usadosMgr.add(t.id)))
+    const visiblesMgr = filasMgr.filter((f) => (f.total > 0 || f.p) && f.pr.pago <= tope)
+    // Pago de manager que ese día va dentro de un pago de chatter suyo (su fila es la del chatter)
+    const conPago = new Map()
+    visiblesMgr.forEach((f) => { const pp = pagos.find((x) => cuentas.some((c) => c.profile_id === f.mg.id && c.id === x.account_id) && primeroDelDia(x) && mgrDe(f.mg.id, x.fecha) === f); if (pp) conPago.set(claveFila(f), pp) })
+    const porMgr = {}, redirigidas = []
+    const sepAll = tareasSeparadas(visiblesMgr, tareas)
+    Object.entries(sepAll).forEach(([k, l]) => {
+      if (!conPago.has(k)) { porMgr[k] = l; l.forEach((t) => usadosMgr.add(t.id)); return } // fila propia del manager
+      l.filter((t) => !t.pagado_at).forEach((t) => { redirigidas.push({ pp: conPago.get(k), t }); usadosMgr.add(t.id) }) // van en la columna Tareas de SU pago de chatter de ese día
+    })
     const items = tareas.filter((t) => !usadosMgr.has(t.id) && !(t.aplicado_tipo === 'manager' && t.aplicado_en))
     const cuentasDe = (pid) => cuentas.filter((c) => c.profile_id === pid).map((c) => c.id)
     const porPago = {}   // payout id -> { incl: [], pend: [] }
     const sueltas = []   // sin pago de chatter al que colgarse
     const cae = (id) => (porPago[id] = porPago[id] || { incl: [], pend: [] })
+    redirigidas.forEach(({ pp, t }) => cae(pp.id).pend.push(t))
     items.forEach((t) => {
       if (t.aplicado_en && t.aplicado_tipo !== 'manager') { cae(t.aplicado_en).incl.push(t); return }
       if (t.aplicado_en) return
