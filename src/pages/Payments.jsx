@@ -1179,15 +1179,13 @@ function PagosAdmin({ area = 'chatting' }) {
                   const ant0 = filasTabla[idx - 1]
                   const llevaSuma = fila.tipo === 'pago' && !!ant0 && ant0.tipo === 'pago' && ant0.fecha === fila.fecha && ant0.p.account_id === fila.p.account_id && !sigRep
                   const bordeFila = llevaSuma ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : (!sigRep && enGrupo[idx + 1]) ? lineaGrupo : sigRep ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : '1px solid var(--border)'
-                  const celdaMgr = (f, enPago = false, conBoton = false) => {
+                  const celdaMgr = (f, enPago = false) => {
                     if (!f) return <span style={lbl}>—</span>
                     return (
                       <div className="leading-tight min-w-[150px]" title={`Periodo ${fmtF(f.pr.desde)} → ${fmtF(f.pr.hasta)}`}>
                         <span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>{money(f.total)}</span>
                         <span className="block text-[11px]" style={lbl}>{fmtF(f.pr.desde)} → {fmtF(f.pr.hasta)}{f.sumaT ? ` · +${money(f.sumaT)} tareas` : ''}</span>
-                        {conBoton && !f.p
-                          ? <button type="button" onClick={() => marcarManagerPagado(f)} data-marcar-manager-pagado-celda className="mt-1 text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>✓ Marcar como pagado</button>
-                          : <span className="block text-[11px]" style={{ color: f.p || enPago ? 'var(--success)' : 'var(--gold)' }}>{f.p ? '✓ pagado' : enPago ? '✓ incluido en el Total' : 'pendiente'}</span>}
+                        <span className="block text-[11px]" style={{ color: f.p || enPago ? 'var(--success)' : 'var(--gold)' }}>{f.p ? '✓ pagado' : enPago ? '✓ incluido en el Total' : 'pendiente'}</span>
                       </div>
                     )
                   }
@@ -1229,7 +1227,7 @@ function PagosAdmin({ area = 'chatting' }) {
                         <td className="px-3 py-2.5 whitespace-nowrap">{fmtF(f.pr.pago)}</td>
                         {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap"><Nombre id={f.mg.id} n={f.mg.full_name} /></td>}
                         {Array.from({ length: 8 }, (_, i) => <td key={i} className="px-3 py-2.5" style={lbl}>—</td>)}
-                        <td className="px-3 py-2.5">{celdaMgr(f, true, true)}</td>
+                        <td className="px-3 py-2.5">{celdaMgr(f, true)}</td>
                         <td className="px-3 py-2.5" data-mgr-tareas>{tarMgr(f).length === 0 ? <span style={lbl}>—</span> : (
                           <div className="leading-tight min-w-[150px]">{tarMgr(f).map((t) => <span key={t.id} className="block text-[11px]"><span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>{money(t.monto)}</span> {t.titulo} <span style={{ color: t.pagado_at ? 'var(--success)' : 'var(--success)' }}>· {t.pagado_at ? '✓ pagada' : '✓ incluida en el Total'}</span></span>)}</div>)}</td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap">{money(totalFila(fila))}{tarMgr(f).length > 0 && <span className="block text-[11px] font-normal" style={lbl}>manager {money(f.total)} + tareas {money(sumaT(tarMgr(f)))}</span>}</td>
