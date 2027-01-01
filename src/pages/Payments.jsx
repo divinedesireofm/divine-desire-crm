@@ -16,7 +16,7 @@ import BonosCalculados from '../components/BonosCalculados'
 import { sumarBonoAPago, restarBonoDePago } from '../lib/bonosCalculo'
 import { leerQr, analizarQr, NOMBRE_SLOT } from '../lib/walletQr'
 import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
-import { cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
+import { cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager, tareasSeparadas, claveFila } from '../lib/managerPagos'
 import { Nombre } from '../components/NuevoEquipo'
 import ScrollSuperior from '../components/ScrollSuperior'
 import InflowwPanel from '../components/InflowwPanel'
@@ -534,7 +534,7 @@ function PagosAdmin({ area = 'chatting' }) {
           if (r.error) { setMsg('No se pudo marcar el pago como pagado: ' + r.error.message); break }
           await pagarElResto(f.p)
         } else if (f.tipo === 'mgr') {
-          const r = await registrarPagoManager(f.f)
+          const r = await registrarPagoManager(f.f, tarMgr(f.f))
           if (r.error) { setMsg('No se pudo registrar el pago de manager: ' + r.error.message); break }
           if (r.aviso) setMsg(r.aviso)
         } else if (f.tipo === 'tar') {
@@ -634,6 +634,11 @@ function PagosAdmin({ area = 'chatting' }) {
   const hoyS = hoyISO()
   const tareasInfo = useMemo(() => {
     const usadosMgr = new Set(filasMgr.flatMap((f) => f.tk.map((t) => t.id)))
+    // Filas «Solo manager» (sin pago de chatter ese día): las tareas del manager se ven en su misma fila, en la columna Tareas, y se pagan aparte de su importe
+    const tope = sumarDias(hoyS, 20)
+    const soloMgr = filasMgr.filter((f) => (f.total > 0 || f.p) && f.pr.pago <= tope && !pagos.some((x) => cuentas.some((c) => c.profile_id === f.mg.id && c.id === x.account_id) && mgrDe(f.mg.id, x.fecha) === f))
+    const porMgr = tareasSeparadas(soloMgr, tareas)
+    Object.values(porMgr).forEach((l) => l.forEach((t) => usadosMgr.add(t.id)))
     const items = tareas.filter((t) => !usadosMgr.has(t.id) && !(t.aplicado_tipo === 'manager' && t.aplicado_en))
     const cuentasDe = (pid) => cuentas.filter((c) => c.profile_id === pid).map((c) => c.id)
     const porPago = {}   // payout id -> { incl: [], pend: [] }
@@ -655,8 +660,9 @@ function PagosAdmin({ area = 'chatting' }) {
       if (destino) cae(destino.id).pend.push(t)
       else if (t.fecha_pago <= sumarDias(hoyS, 20)) sueltas.push(t)
     })
-    return { porPago, sueltas }
+    return { porPago, sueltas, porMgr }
   }, [tareas, filasMgr, cuentas, pagos, hoyS])
+  const tarMgr = (f) => tareasInfo.porMgr[claveFila(f)] || []
   const sumaT = (l) => r2(l.reduce((a, t) => a + num(t.monto), 0))
   // Bonos creados después de registrar el pago pero con cobro ese mismo día: cuentan ya dentro del Total
   const bonosExtraDe = (p) => (p.account_id ? bonos.filter((x) => x.account_id === p.account_id && !x.aplicado_en && esDeEstePago(p, x.fecha_cobro, pagos)) : [])
@@ -690,7 +696,7 @@ function PagosAdmin({ area = 'chatting' }) {
   // Total que entra en cada fila de la tabla (pago + manager + extras incluidos)
   const totalFila = (fila) => {
     if (fila.tipo === 'tar') return sumaT(fila.lista)
-    if (fila.tipo === 'mgr') return num(fila.f.total)
+    if (fila.tipo === 'mgr') return r2(num(fila.f.total) + sumaT(tarMgr(fila.f)))
     const p = fila.p
     const perfilId = cuentaDe(p.account_id)?.profile_id
     const fm = perfilId && idsManager.has(perfilId) ? mgrDeP(perfilId, p) : null
@@ -699,7 +705,7 @@ function PagosAdmin({ area = 'chatting' }) {
   // Desglose del total de una fila: pago · manager · tareas y bonos del día (la suma es igual a totalFila)
   const partesFila = (fila) => {
     if (fila.tipo === 'tar') return { pago: 0, manager: 0, extras: sumaT(fila.lista) }
-    if (fila.tipo === 'mgr') return { pago: 0, manager: num(fila.f.total), extras: 0 }
+    if (fila.tipo === 'mgr') return { pago: 0, manager: num(fila.f.total), extras: sumaT(tarMgr(fila.f)) }
     const p = fila.p
     const perfilId = cuentaDe(p.account_id)?.profile_id
     const fm = perfilId && idsManager.has(perfilId) ? mgrDeP(perfilId, p) : null
@@ -1205,8 +1211,9 @@ function PagosAdmin({ area = 'chatting' }) {
                         {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap"><Nombre id={f.mg.id} n={f.mg.full_name} /></td>}
                         {Array.from({ length: 8 }, (_, i) => <td key={i} className="px-3 py-2.5" style={lbl}>—</td>)}
                         <td className="px-3 py-2.5">{celdaMgr(f, true)}</td>
-                        <td className="px-3 py-2.5" style={lbl}>—</td>
-                        <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap">{money(f.total)}</td>
+                        <td className="px-3 py-2.5" data-mgr-tareas>{tarMgr(f).length === 0 ? <span style={lbl}>—</span> : (
+                          <div className="leading-tight min-w-[150px]">{tarMgr(f).map((t) => <span key={t.id} className="block text-[11px]"><span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>{money(t.monto)}</span> {t.titulo} <span style={{ color: t.pagado_at ? 'var(--success)' : 'var(--success)' }}>· {t.pagado_at ? '✓ pagada' : '✓ incluida en el Total'}</span></span>)}</div>)}</td>
+                        <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap">{money(totalFila(fila))}{tarMgr(f).length > 0 && <span className="block text-[11px] font-normal" style={lbl}>manager {money(f.total)} + tareas {money(sumaT(tarMgr(f)))}</span>}</td>
                         <td className="px-3 py-2.5 text-xs" style={lbl}>Solo manager</td>
                         <td className="px-3 py-2.5 text-xs" style={lbl}>—</td>
                         <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => setEdModal({ tipo: 'mgr', mgId: f.mg.id, orig: f.orig })} data-editar-solo-manager className="hover:underline mr-3" style={{ color: 'var(--accent)' }}>Editar</button><button onClick={() => abrirVistaChatter(null, f)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>

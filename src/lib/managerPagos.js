@@ -135,8 +135,27 @@ export function unicasTareas(filas) {
   })
 }
 
+// Tareas de un manager que se muestran JUNTO a su pago de manager pero se pagan aparte (no entran en su importe).
+// Pendientes: cuelgan del primer pago de manager sin pagar cuya fecha es igual o posterior al día de cobro de la tarea.
+// Ya pagadas junto a un pago de manager: se reconocen porque comparten su marca de pago (pagado_at).
+export const claveFila = (f) => f.mg.id + '|' + f.orig
+export function tareasSeparadas(filas, tareas) {
+  const orden = [...filas].sort((a, b) => a.pr.pago.localeCompare(b.pr.pago))
+  const ms = (s) => new Date(s).getTime()
+  const out = {}
+  for (const t of tareas || []) {
+    if (t.aplicado_en || !orden.some((x) => x.mg.id === t.responsable_id)) continue
+    const f = !t.pagado_at
+      ? orden.find((x) => x.mg.id === t.responsable_id && !x.p && x.pr.pago >= t.fecha_pago)
+      : orden.find((x) => x.mg.id === t.responsable_id && x.p?.pagado_at && Math.abs(ms(x.p.pagado_at) - ms(t.pagado_at)) < 2000)
+    if (f) (out[claveFila(f)] = out[claveFila(f)] || []).push(t)
+  }
+  return out
+}
+
 // Marca como pagado un pago de manager (guarda el importe exacto y enlaza sus tareas). Lo usan «Pago de managers» y la tabla general de Pagos.
-export async function registrarPagoManager(f) {
+// tareasAparte: las tareas que se ven junto a este pago y se marcan como pagadas a la vez (sin sumarse a su importe).
+export async function registrarPagoManager(f, tareasAparte = []) {
   const { data, error } = await supabase.from('manager_pay_periods').upsert({
     manager_id: f.mg.id, fecha_pago: f.orig, fecha_pago_real: f.pr.pago !== f.orig ? f.pr.pago : null, periodo_desde: f.pr.desde, periodo_hasta: f.pr.hasta, nota: f.aj?.nota || null,
     importe_base: f.c.base, descuento: f.c.descuento, dias_descontados: f.c.libres, importe_tareas: f.sumaT, ajuste: f.ajuste, importe_pagado: f.total,
@@ -146,6 +165,11 @@ export async function registrarPagoManager(f) {
   if (f.tk.length) {
     const r = await supabase.from('pay_task_items').update({ aplicado_en: data.id, aplicado_tipo: 'manager', pagado_at: new Date().toISOString() }).in('id', f.tk.map((t) => t.id))
     if (r.error) return { data, aviso: 'El pago se guardó, pero no se pudieron enlazar las tareas: ' + r.error.message }
+  }
+  const aparte = (tareasAparte || []).filter((t) => !t.pagado_at)
+  if (aparte.length) {
+    const r = await supabase.from('pay_task_items').update({ pagado_at: data.pagado_at }).in('id', aparte.map((t) => t.id)) // misma marca que el pago: así se ve que se pagaron juntos
+    if (r.error) return { data, aviso: 'El pago se guardó, pero no se pudieron marcar las tareas como pagadas: ' + r.error.message }
   }
   return { data }
 }

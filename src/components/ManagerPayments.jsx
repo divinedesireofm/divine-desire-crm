@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { Panel, Button, Input } from './ui'
 import MoneyInput from './MoneyInput'
 import { hoyISO } from '../lib/payTasks'
-import { r2, num, aDate, aISO, sumarDias, difDias, periodosPago, calcularPeriodo, rangosTrabajados, cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager } from '../lib/managerPagos'
+import { r2, num, aDate, aISO, sumarDias, difDias, periodosPago, calcularPeriodo, rangosTrabajados, cargarDatosManagers, calcularFilasManagers, unicasTareas, tareasSeparadas, claveFila, registrarPagoManager } from '../lib/managerPagos'
 import { Nombre } from './NuevoEquipo'
 import ScrollSuperior from './ScrollSuperior'
 
@@ -77,6 +77,8 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
 
   const filas = useMemo(() => calcularFilasManagers({ managers, cfg, libresRows, pagos, tareas, ajustes, cuentasPago, pagosChatter, eliminados }, hoy), [managers, cfg, libresRows, pagos, tareas, ajustes, cuentasPago, pagosChatter, eliminados]) // eslint-disable-line
   const filasUnicas = useMemo(() => unicasTareas(filas), [filas])
+  const sep = useMemo(() => tareasSeparadas(filas, tareas), [filas, tareas]) // tareas del manager que se ven junto a su pago pero se pagan aparte
+  const tarDe = (f) => sep[claveFila(f)] || []
 
   const listaVista = vistaM === 'pendientes' ? filasUnicas.filter((f) => !f.p?.pagado && f.total > 0) : vistaM === 'pagados' ? filasUnicas.filter((f) => f.p?.pagado).reverse() : null
   const delMes = filasUnicas.filter((f) => f.pr.pago.startsWith(`${y}-${String(m).padStart(2, '0')}`))
@@ -86,7 +88,7 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
   const proximos = filasUnicas.filter((f) => !f.p?.pagado && f.pr.pago > hoy && f.total > 0).slice(0, 4)
 
   async function marcarPagado(f) {
-    const r = await registrarPagoManager(f)
+    const r = await registrarPagoManager(f, tarDe(f))
     if (r.error) return setMsg(r.error.message)
     if (r.aviso) setMsg(r.aviso)
     cargar()
@@ -172,6 +174,7 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
   }
   async function deshacerPago(p) {
     await supabase.from('pay_task_items').update({ aplicado_en: null, aplicado_tipo: null, pagado_at: null }).eq('aplicado_en', p.id)
+    if (p.pagado_at) await supabase.from('pay_task_items').update({ pagado_at: null }).eq('responsable_id', p.manager_id).eq('pagado_at', p.pagado_at).is('aplicado_en', null) // tareas que se pagaron junto a este pago
     const { error } = await supabase.from('manager_pay_periods').delete().eq('id', p.id)
     if (error) return setMsg(error.message)
     cargar()
@@ -186,6 +189,7 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
     if (r.error) return setMsg(/manager_pay_eliminados/.test(r.error.message) ? 'Falta ejecutar la migración 82 en Supabase (pagos eliminados). No se ha eliminado nada.' : r.error.message)
     if (f.p) {
       await supabase.from('pay_task_items').update({ aplicado_en: null, aplicado_tipo: null, pagado_at: null }).eq('aplicado_en', f.p.id)
+      if (f.p.pagado_at) await supabase.from('pay_task_items').update({ pagado_at: null }).eq('responsable_id', f.mg.id).eq('pagado_at', f.p.pagado_at).is('aplicado_en', null)
       const d = await supabase.from('manager_pay_periods').delete().eq('id', f.p.id)
       if (d.error) return setMsg(d.error.message)
     }
@@ -230,7 +234,9 @@ export default function ManagerPayments({ roles = ['manager'], area = 'chatting'
         <td className="px-3 py-3 whitespace-nowrap">{fmtC(f.pr.desde)} → {fmtC(f.pr.hasta)}<span className="block text-xs" style={lbl}>{f.c.dias} días{(f.aj && !pagado) || f.p?.editado ? ' · editado' : ''}</span></td>
         <td className="px-3 py-3 tabular-nums"><span className="whitespace-nowrap">{f.c.trabajados} de {f.c.dias}</span><span className="block text-xs" style={lbl}>{f.manualDias ? 'Días fijados a mano' : <>Trabajó: {textoRangos(f.trabajado)}</>}</span></td>
         <td className="px-3 py-3 tabular-nums" style={{ color: f.c.descuento > 0 ? 'var(--danger)' : undefined }}>{f.c.descuento > 0 ? '−' + money(f.c.descuento) : '—'}</td>
-        <td className="px-3 py-3 tabular-nums" title={f.tk.map((t) => `${t.titulo}: ${money(t.monto)}`).join('\n')}>{f.sumaT > 0 ? '+' + money(f.sumaT) : '—'}{f.tk.length > 0 && <span className="block text-xs" style={lbl}>{f.tk.length} {f.tk.length === 1 ? 'tarea' : 'tareas'}</span>}</td>
+        <td className="px-3 py-3 tabular-nums" title={f.tk.map((t) => `${t.titulo}: ${money(t.monto)}`).join('\n')}>{f.sumaT > 0 ? '+' + money(f.sumaT) : tarDe(f).length === 0 ? '—' : null}{f.tk.length > 0 && <span className="block text-xs" style={lbl}>{f.tk.length} {f.tk.length === 1 ? 'tarea' : 'tareas'}</span>}
+          {tarDe(f).map((t) => <span key={t.id} className="block text-xs" style={lbl} data-tarea-aparte><span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{money(t.monto)}</span> {t.titulo} · <span style={{ color: t.pagado_at ? 'var(--success)' : 'var(--gold)' }}>{t.pagado_at ? '✓ pagada' : 'pendiente'}</span></span>)}
+          {tarDe(f).length > 0 && <span className="block text-[11px]" style={lbl}>Aparte: no suma al importe exacto</span>}</td>
         <td className="px-3 py-3 tabular-nums font-semibold whitespace-nowrap">
           {money(f.total)}
           {f.ajuste !== 0 && <span className="block text-xs font-normal" style={lbl}>incluye ajuste {f.ajuste > 0 ? '+' : '−'}{money(f.ajuste)}</span>}
