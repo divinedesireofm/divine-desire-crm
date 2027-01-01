@@ -19,6 +19,7 @@ import { descargarLibro, hoyArchivo } from '../lib/exportarPagosExcel'
 import { cargarDatosManagers, calcularFilasManagers, unicasTareas, registrarPagoManager, tareasSeparadas, claveFila } from '../lib/managerPagos'
 import { Nombre } from '../components/NuevoEquipo'
 import ScrollSuperior from '../components/ScrollSuperior'
+import BarraHorizontalArriba from '../components/BarraHorizontalArriba'
 import InflowwPanel from '../components/InflowwPanel'
 import { inflowwVentas, inflowwHoras } from '../lib/infloww'
 
@@ -638,6 +639,7 @@ function PagosAdmin({ area = 'chatting' }) {
   // ---------- columna «Tareas» ----------
   // Cobros de tareas por persona y día. Los de un manager salen igual que los de cualquier compañero (los que ya quedaron dentro de un pago de manager registrado no se repiten).
   const hoyS = hoyISO()
+  const tablaPagosRef = useRef(null) // tabla de pagos con scroll propio (su barra horizontal también se repite arriba)
   const tareasInfo = useMemo(() => {
     const usadosMgr = new Set(filasMgr.flatMap((f) => f.tk.map((t) => t.id)))
     // Filas «Solo manager» (sin pago de chatter ese día): las tareas del manager se ven en su misma fila, en la columna Tareas, y se pagan aparte de su importe
@@ -1154,7 +1156,9 @@ function PagosAdmin({ area = 'chatting' }) {
         {cargando ? <p className="p-6 text-sm" style={lbl}>Cargando…</p> : filasTabla.length === 0 ? (
           <p className="p-6 text-sm text-center" style={lbl}>No hay pagos registrados{cuentaSel ? ' para esta cuenta' : ''}.</p>
         ) : (
-          <div className="tabla-pagos-scroll" data-tabla-pagos style={{ overflow: 'scroll', maxHeight: '60vh', minHeight: 320 }}>
+          <>
+          <BarraHorizontalArriba destino={tablaPagosRef} revision={filasTabla.length + '|' + sel} />
+          <div ref={tablaPagosRef} className="tabla-pagos-scroll" data-tabla-pagos style={{ overflow: 'scroll', maxHeight: '60vh', minHeight: 320 }}>
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10" style={{ background: 'var(--panel)' }}>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -1304,6 +1308,7 @@ function PagosAdmin({ area = 'chatting' }) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
       </>)}
