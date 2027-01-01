@@ -510,6 +510,12 @@ function PagosAdmin({ area = 'chatting' }) {
     if (r.error) { setMsg('No se pudieron marcar las tareas como pagadas: ' + r.error.message); return }
     setMsg(''); cargar(); refrescarMgr()
   }
+  // Pago de manager sin pago de chatter ese día: lo marca como pagado junto con las tareas que se ven en su fila
+  async function marcarManagerPagado(f) {
+    const r = await registrarPagoManager(f, tarMgr(f))
+    if (r.error) { setMsg('No se pudo registrar el pago de manager: ' + r.error.message); return }
+    setMsg(r.aviso || ''); cargar(); refrescarMgr()
+  }
   // Si pagas el Total, también queda pagado lo que lo compone ese día: el pago de manager y las tareas pendientes que colgaban de esta fila
   async function pagarElResto(p) {
     try {
@@ -1161,13 +1167,15 @@ function PagosAdmin({ area = 'chatting' }) {
                   const ant0 = filasTabla[idx - 1]
                   const llevaSuma = fila.tipo === 'pago' && !!ant0 && ant0.tipo === 'pago' && ant0.fecha === fila.fecha && ant0.p.account_id === fila.p.account_id && !sigRep
                   const bordeFila = llevaSuma ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : cambiaFecha ? '3px solid color-mix(in srgb, var(--text-muted) 55%, var(--border))' : (!sigRep && enGrupo[idx + 1]) ? lineaGrupo : sigRep ? '1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent)' : '1px solid var(--border)'
-                  const celdaMgr = (f, enPago = false) => {
+                  const celdaMgr = (f, enPago = false, conBoton = false) => {
                     if (!f) return <span style={lbl}>—</span>
                     return (
                       <div className="leading-tight min-w-[150px]" title={`Periodo ${fmtF(f.pr.desde)} → ${fmtF(f.pr.hasta)}`}>
                         <span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>{money(f.total)}</span>
                         <span className="block text-[11px]" style={lbl}>{fmtF(f.pr.desde)} → {fmtF(f.pr.hasta)}{f.sumaT ? ` · +${money(f.sumaT)} tareas` : ''}</span>
-                        <span className="block text-[11px]" style={{ color: f.p || enPago ? 'var(--success)' : 'var(--gold)' }}>{f.p ? '✓ pagado' : enPago ? '✓ incluido en el Total' : 'pendiente'}</span>
+                        {conBoton && !f.p
+                          ? <button type="button" onClick={() => marcarManagerPagado(f)} data-marcar-manager-pagado-celda className="mt-1 text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>✓ Marcar como pagado</button>
+                          : <span className="block text-[11px]" style={{ color: f.p || enPago ? 'var(--success)' : 'var(--gold)' }}>{f.p ? '✓ pagado' : enPago ? '✓ incluido en el Total' : 'pendiente'}</span>}
                       </div>
                     )
                   }
@@ -1196,7 +1204,6 @@ function PagosAdmin({ area = 'chatting' }) {
                           {pagadas
                             ? <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--success) 15%, transparent)', color: 'var(--success)' }}>Pagado</span>
                             : <button onClick={() => marcarTareasPagadas(fila)} title="Marcar como pagado" data-marcar-tareas-pagadas className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Pendiente ✓</button>}
-                          <span className="block text-[11px] mt-0.5" style={lbl}>Solo tareas</span>
                         </td>
                         <td className="px-3 py-2.5 text-xs" style={lbl}>—</td>
                         <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => setEdModal({ tipo: 'tar', ids: fila.lista.map((t) => t.id) })} data-editar-solo-tareas className="hover:underline mr-3" style={{ color: 'var(--accent)' }}>Editar</button><button onClick={() => abrirVistaChatter(null, null, fila)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>
@@ -1210,11 +1217,15 @@ function PagosAdmin({ area = 'chatting' }) {
                         <td className="px-3 py-2.5 whitespace-nowrap">{fmtF(f.pr.pago)}</td>
                         {sel === 'todas' && <td className="px-3 py-2.5 whitespace-nowrap"><Nombre id={f.mg.id} n={f.mg.full_name} /></td>}
                         {Array.from({ length: 8 }, (_, i) => <td key={i} className="px-3 py-2.5" style={lbl}>—</td>)}
-                        <td className="px-3 py-2.5">{celdaMgr(f, true)}</td>
+                        <td className="px-3 py-2.5">{celdaMgr(f, true, true)}</td>
                         <td className="px-3 py-2.5" data-mgr-tareas>{tarMgr(f).length === 0 ? <span style={lbl}>—</span> : (
                           <div className="leading-tight min-w-[150px]">{tarMgr(f).map((t) => <span key={t.id} className="block text-[11px]"><span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>{money(t.monto)}</span> {t.titulo} <span style={{ color: t.pagado_at ? 'var(--success)' : 'var(--success)' }}>· {t.pagado_at ? '✓ pagada' : '✓ incluida en el Total'}</span></span>)}</div>)}</td>
                         <td className="px-3 py-2.5 tabular-nums font-semibold gold-text whitespace-nowrap">{money(totalFila(fila))}{tarMgr(f).length > 0 && <span className="block text-[11px] font-normal" style={lbl}>manager {money(f.total)} + tareas {money(sumaT(tarMgr(f)))}</span>}</td>
-                        <td className="px-3 py-2.5 text-xs" style={lbl}>Solo manager</td>
+                        <td className="px-3 py-2.5" data-estado-manager={f.p ? 'pagado' : 'pendiente'}>
+                          {f.p
+                            ? <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--success) 15%, transparent)', color: 'var(--success)' }}>Pagado</span>
+                            : <button onClick={() => marcarManagerPagado(f)} title="Marcar como pagado (pago de manager y sus tareas)" data-marcar-manager-pagado className="text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Pendiente ✓</button>}
+                        </td>
                         <td className="px-3 py-2.5 text-xs" style={lbl}>—</td>
                         <td className="px-3 py-2.5 whitespace-nowrap text-xs"><button onClick={() => setEdModal({ tipo: 'mgr', mgId: f.mg.id, orig: f.orig })} data-editar-solo-manager className="hover:underline mr-3" style={{ color: 'var(--accent)' }}>Editar</button><button onClick={() => abrirVistaChatter(null, f)} data-ver-como-chatter className="hover:underline" style={{ color: 'var(--accent)' }}>Ver</button></td>
                       </tr>
