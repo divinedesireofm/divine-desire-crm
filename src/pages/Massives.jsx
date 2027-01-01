@@ -9,6 +9,7 @@ import ModelName from '../components/ModelAvatar'
 import { TURNOS, turnoDe, colorFormato, setColoresFormato, PALETA, horaPorDefecto, calcularEnviarEn, horaDoble, subirImagenMasivo, urlImagenMasivo, borrarImagenMasivo } from '../lib/masivos'
 import { horarioTurno, fechaHoraDoble } from '../lib/horasTurno'
 import ScrollSuperior from '../components/ScrollSuperior'
+import ContadorMasivosPeriodo from '../components/ContadorMasivosPeriodo'
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
@@ -212,6 +213,7 @@ function MasivosCal() {
             </ScrollSuperior>
           )}
         </div>
+        <ContadorMasivosPeriodo />
         <ScrollSuperior>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(140px, 1fr))', gap: 4, minWidth: 7 * 140 }}>
             {DIAS.map((d) => <div key={d} className="text-xs text-center py-1" style={{ color: 'var(--text-muted)' }}>{d.slice(0, 3)}</div>)}
