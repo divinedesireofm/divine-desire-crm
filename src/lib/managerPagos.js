@@ -108,8 +108,9 @@ export function calcularFilasManagers({ managers, cfg, libresRows, pagos, tareas
         per = { pago: aj?.fecha_pago_nueva || pr.pago, desde: aj?.periodo_desde || pr.desde, hasta: aj?.periodo_hasta || pr.hasta }
         c = calcularPeriodo({ mensual: g.sueldo, desde: per.desde, hasta: per.hasta, ...ctx, baseOv: aj?.base_manual, trabajadosOv: aj?.dias_trabajados_manual, descuentoOv: aj?.descuento_manual })
         ajuste = r2(num(aj?.ajuste))
-        // tareas pendientes (sin aplicar) con día de cobro ≤ fecha de este pago
-        tk = tareas.filter((t) => t.responsable_id === mg.id && !t.aplicado_en && !t.pagado_at && t.fecha_pago <= per.pago)
+        // Las tareas de un manager ya NO se suman a su pago de manager: salen en la columna «Tareas» como las de cualquier compañero
+        // (solo se mantienen en los pagos de manager ya registrados antes, que guardaron sus tareas dentro)
+        tk = []
         sumaT = r2(tk.reduce((a, t) => a + num(t.monto), 0)); total = r2(c.aPagar + sumaT + ajuste)
       }
       const manualDias = !p && aj?.dias_trabajados_manual !== null && aj?.dias_trabajados_manual !== undefined
