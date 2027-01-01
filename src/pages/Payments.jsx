@@ -630,7 +630,7 @@ function PagosAdmin({ area = 'chatting' }) {
   const primeroDelDia = (p) => !pagos.some((q) => q.account_id === p.account_id && q.id !== p.id && q.fecha === p.fecha && (String(q.created_at || '') < String(p.created_at || '') || (String(q.created_at || '') === String(p.created_at || '') && String(q.id) < String(p.id))))
   const mgrDeP = (perfilId, p) => (primeroDelDia(p) ? mgrDe(perfilId, p.fecha) : null)
   // ---------- columna «Tareas» ----------
-  // Cobros de tareas por persona y día. Los de quien es manager van en su columna Manager (no se cuentan dos veces).
+  // Cobros de tareas por persona y día. Los de un manager salen igual que los de cualquier compañero (los que ya quedaron dentro de un pago de manager registrado no se repiten).
   const hoyS = hoyISO()
   const tareasInfo = useMemo(() => {
     const usadosMgr = new Set(filasMgr.flatMap((f) => f.tk.map((t) => t.id)))
@@ -1499,12 +1499,12 @@ function PagosAdmin({ area = 'chatting' }) {
                     {fechas.length === 0 ? <p className="text-sm" style={{ color: 'var(--success)' }}>✓ No tiene nada pendiente.</p> : (
                       <>
                         {fechas.map((d) => {
-                          const x = porFecha[d]; const vencido = d < hoyISO()
+                          const x = porFecha[d]
                           const det = [x.pago > 0 && `pago ${money(x.pago)}`, x.manager > 0 && `manager ${money(x.manager)}`, x.extras > 0 && `tareas/bonos ${money(x.extras)}`].filter(Boolean)
                           return (
                             <div key={d} className="py-1.5" style={{ borderTop: '1px solid var(--border)' }} data-qr-fecha={d}>
                               <div className="flex items-baseline justify-between gap-3">
-                                <span className="text-sm">{fmtF(d)}{vencido && <span className="text-[11px] ml-1.5 px-1.5 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--danger) 15%, transparent)', color: 'var(--danger)' }}>vencido</span>}</span>
+                                <span className="text-sm">{fmtF(d)}</span>
                                 <strong className="tabular-nums gold-text">{money(x.total)}</strong>
                               </div>
                               {det.length > 1 && <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{det.join(' · ')}</p>}

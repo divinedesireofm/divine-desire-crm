@@ -282,7 +282,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
       {msg && <p className="text-sm" style={{ color: 'var(--danger)' }}>{msg}</p>}
       {!modalIds && (<>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {[['Pendiente de cobrar (todas las fechas)', money(totalPend)], ['Ya vencido (toca pagar ya)', money(vencidas)], ['Tareas activas', String(tasks.filter((t) => t.activa).length)]].map(([t, v]) => (
+        {[['Pendiente de cobrar (todas las fechas)', money(totalPend)], ['Pendiente con fecha ya llegada', money(vencidas)], ['Tareas activas', String(tasks.filter((t) => t.activa).length)]].map(([t, v]) => (
           <Panel key={t} className="p-4"><p className="text-xs mb-1" style={lbl}>{t}</p><p className="font-display text-lg font-semibold tabular-nums">{v}</p></Panel>
         ))}
       </div>
@@ -486,7 +486,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
               }
               return (
                 <tr key={i.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td className="px-3 py-3 whitespace-nowrap">{fmtF(i.fecha_pago)}{i.editado && <span className="block text-[11px]" style={lbl}>editada</span>}{est === 'pendiente' && i.fecha_pago <= hoyISO() && <span className="block text-xs" style={{ color: 'var(--danger)' }}>vencido</span>}</td>
+                  <td className="px-3 py-3 whitespace-nowrap">{fmtF(i.fecha_pago)}{i.editado && <span className="block text-[11px]" style={lbl}>editada</span>}</td>
                   <td className="px-3 py-3">{i.titulo}{tareaDe(i.task_id)?.tipo === 'mensual' && <span className="text-xs" style={lbl}> · mensual</span>}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{nombre(i.responsable_id)}</td>
                   <td className="px-3 py-3 text-xs">{i.periodo_desde ? (() => { const tk = tareaDe(i.task_id); const c = calcularItem({ base: i.monto_base ?? i.monto, desde: i.periodo_desde, hasta: i.periodo_hasta, libres: i.dias_libres || [], inicio: tk && esRecurrente(tk) ? tk.desde : null }); return <><strong>{c.trabajados} de {c.dias}</strong><span className="block" style={lbl}>{fmtC(i.periodo_desde)} → {fmtC(i.periodo_hasta)}</span><span className="block" style={lbl}>Trabajó: {textoRangos(rangosTarea(i.periodo_desde, i.periodo_hasta, i.dias_libres || [], tk && esRecurrente(tk) ? tk.desde : null))}</span></> })() : <span style={lbl}>—</span>}</td>
