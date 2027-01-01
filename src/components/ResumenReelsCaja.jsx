@@ -27,7 +27,6 @@ export default function ResumenReelsCaja({ dias, titulo = 'Resumen de la planifi
       <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }} data-resumen-combos>
         {r.combos.map((f) => {
           const color = f.origen === 'ganador' ? 'var(--gold, #d4af37)' : f.origen === 'nuevo' ? 'var(--accent)' : 'var(--text-muted)'
-          const pct = f.total ? Math.round((f.prueba / f.total) * 100) : 0
           return (
             <div key={f.clave} className="rounded-lg p-3" style={{ background: 'var(--panel)', border: '1px solid var(--border)', borderLeft: `4px solid ${color}`, opacity: f.total ? 1 : 0.4 }} data-combo={f.clave}>
               <div className="flex items-center justify-between gap-2">
@@ -37,12 +36,9 @@ export default function ResumenReelsCaja({ dias, titulo = 'Resumen de la planifi
                 </div>
                 <p className="text-3xl font-semibold leading-none tabular-nums" data-combo-total>{f.total}</p>
               </div>
-              <div className="mt-3 h-1.5 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--text-muted) 22%, transparent)' }} title={`${f.prueba} de prueba · ${f.normales} sin prueba`}>
-                <div style={{ width: `${pct}%`, height: '100%', background: color }} />
-              </div>
-              <div className="flex justify-between mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                <span>🧪 <strong style={{ color: 'var(--text)' }} data-combo-prueba>{f.prueba}</strong> de prueba</span>
-                <span><strong style={{ color: 'var(--text)' }} data-combo-normales>{f.normales}</strong> sin prueba</span>
+              <div className="flex gap-2 mt-3 text-xs">
+                <span className="flex-1 rounded-md px-2 py-1.5 text-center" style={{ background: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--text-muted)' }}>🧪 <strong className="text-sm" style={{ color: 'var(--text)' }} data-combo-prueba>{f.prueba}</strong> de prueba</span>
+                <span className="flex-1 rounded-md px-2 py-1.5 text-center" style={{ background: 'color-mix(in srgb, var(--text-muted) 10%, transparent)', color: 'var(--text-muted)' }}><strong className="text-sm" style={{ color: 'var(--text)' }} data-combo-normales>{f.normales}</strong> sin prueba</span>
               </div>
             </div>
           )
