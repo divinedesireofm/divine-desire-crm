@@ -23,18 +23,30 @@ export default function ResumenReelsCaja({ dias, titulo = 'Resumen de la planifi
         {dato('prueba', r.prueba, '🧪 de prueba')}
       </div>
       {/* Todas las combinaciones: nuevo/ganador × sugerente/marca personal, y de cada una cuántos son de prueba */}
-      <div className="mt-3 rounded-md overflow-hidden text-sm" style={{ border: '1px solid var(--border)', background: 'var(--panel)' }} data-resumen-combos>
-        <div className="grid px-3 py-1.5 text-xs" style={{ gridTemplateColumns: 'minmax(150px,2fr) 1fr 1fr 1fr', color: 'var(--text-muted)', background: 'var(--panel-alt)' }}>
-          <span>Por combinación</span><span className="text-center">Total</span><span className="text-center">🧪 De prueba</span><span className="text-center">Sin prueba</span>
-        </div>
-        {r.combos.map((f) => (
-          <div key={f.clave} className="grid px-3 py-1.5 items-center" style={{ gridTemplateColumns: 'minmax(150px,2fr) 1fr 1fr 1fr', borderTop: '1px solid var(--border)', opacity: f.total ? 1 : 0.45 }} data-combo={f.clave}>
-            <span>{f.etiqueta}</span>
-            <strong className="text-center" data-combo-total>{f.total}</strong>
-            <span className="text-center" data-combo-prueba>{f.prueba}</span>
-            <span className="text-center" data-combo-normales>{f.normales}</span>
-          </div>
-        ))}
+      <p className="text-xs mt-4 mb-2" style={{ color: 'var(--text-muted)' }}>Por combinación</p>
+      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }} data-resumen-combos>
+        {r.combos.map((f) => {
+          const color = f.origen === 'ganador' ? 'var(--gold, #d4af37)' : f.origen === 'nuevo' ? 'var(--accent)' : 'var(--text-muted)'
+          const pct = f.total ? Math.round((f.prueba / f.total) * 100) : 0
+          return (
+            <div key={f.clave} className="rounded-lg p-3" style={{ background: 'var(--panel)', border: '1px solid var(--border)', borderLeft: `4px solid ${color}`, opacity: f.total ? 1 : 0.4 }} data-combo={f.clave}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  {f.origen && <span className="text-[10px] font-semibold tracking-wide uppercase px-1.5 py-0.5 rounded" style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}>{f.origen === 'nuevo' ? 'Nuevo' : 'Ganador'}</span>}
+                  <p className="text-sm mt-1 truncate">{f.tipo === 'sugerente' ? 'Sugerente' : f.tipo === 'marca_personal' ? 'Marca personal' : f.etiqueta}</p>
+                </div>
+                <p className="text-3xl font-semibold leading-none tabular-nums" data-combo-total>{f.total}</p>
+              </div>
+              <div className="mt-3 h-1.5 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--text-muted) 22%, transparent)' }} title={`${f.prueba} de prueba · ${f.normales} sin prueba`}>
+                <div style={{ width: `${pct}%`, height: '100%', background: color }} />
+              </div>
+              <div className="flex justify-between mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                <span>🧪 <strong style={{ color: 'var(--text)' }} data-combo-prueba>{f.prueba}</strong> de prueba</span>
+                <span><strong style={{ color: 'var(--text)' }} data-combo-normales>{f.normales}</strong> sin prueba</span>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
