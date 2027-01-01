@@ -22,6 +22,20 @@ export default function ResumenReelsCaja({ dias, titulo = 'Resumen de la planifi
         {dato('marca_personal', r.marcaPersonal, 'marca personal')}
         {dato('prueba', r.prueba, '🧪 de prueba')}
       </div>
+      {/* Todas las combinaciones: nuevo/ganador × sugerente/marca personal, y de cada una cuántos son de prueba */}
+      <div className="mt-3 rounded-md overflow-hidden text-sm" style={{ border: '1px solid var(--border)', background: 'var(--panel)' }} data-resumen-combos>
+        <div className="grid px-3 py-1.5 text-xs" style={{ gridTemplateColumns: 'minmax(150px,2fr) 1fr 1fr 1fr', color: 'var(--text-muted)', background: 'var(--panel-alt)' }}>
+          <span>Por combinación</span><span className="text-center">Total</span><span className="text-center">🧪 De prueba</span><span className="text-center">Sin prueba</span>
+        </div>
+        {r.combos.map((f) => (
+          <div key={f.clave} className="grid px-3 py-1.5 items-center" style={{ gridTemplateColumns: 'minmax(150px,2fr) 1fr 1fr 1fr', borderTop: '1px solid var(--border)', opacity: f.total ? 1 : 0.45 }} data-combo={f.clave}>
+            <span>{f.etiqueta}</span>
+            <strong className="text-center" data-combo-total>{f.total}</strong>
+            <span className="text-center" data-combo-prueba>{f.prueba}</span>
+            <span className="text-center" data-combo-normales>{f.normales}</span>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
