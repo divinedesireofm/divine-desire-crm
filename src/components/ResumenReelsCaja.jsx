@@ -23,23 +23,18 @@ export default function ResumenReelsCaja({ dias, titulo = 'Resumen de la planifi
         {dato('prueba', r.prueba, '🧪 de prueba')}
       </div>
       {/* Todas las combinaciones: nuevo/ganador × sugerente/marca personal, y de cada una cuántos son de prueba */}
-      <p className="text-xs mt-4 mb-2" style={{ color: 'var(--text-muted)' }}>Por combinación</p>
-      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }} data-resumen-combos>
+      <p className="text-xs mt-3 mb-1.5" style={{ color: 'var(--text-muted)' }}>Por combinación</p>
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }} data-resumen-combos>
         {r.combos.map((f) => {
           const color = f.origen === 'ganador' ? 'var(--gold, #d4af37)' : f.origen === 'nuevo' ? 'var(--accent)' : 'var(--text-muted)'
+          const nombre = f.origen ? `${f.origen === 'nuevo' ? 'Nuevo' : 'Ganador'} · ${f.tipo === 'sugerente' ? 'Sugerente' : 'Marca personal'}` : f.etiqueta
           return (
-            <div key={f.clave} className="rounded-lg p-3" style={{ background: 'var(--panel)', border: '1px solid var(--border)', borderLeft: `4px solid ${color}`, opacity: f.total ? 1 : 0.4 }} data-combo={f.clave}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  {f.origen && <span className="text-[10px] font-semibold tracking-wide uppercase px-1.5 py-0.5 rounded" style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}>{f.origen === 'nuevo' ? 'Nuevo' : 'Ganador'}</span>}
-                  <p className="text-sm mt-1 truncate">{f.tipo === 'sugerente' ? 'Sugerente' : f.tipo === 'marca_personal' ? 'Marca personal' : f.etiqueta}</p>
-                </div>
-                <p className="text-3xl font-semibold leading-none tabular-nums" data-combo-total>{f.total}</p>
+            <div key={f.clave} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5" style={{ background: 'var(--panel)', border: '1px solid var(--border)', borderLeft: `3px solid ${color}`, opacity: f.total ? 1 : 0.4 }} data-combo={f.clave} title={`${f.total} en total · ${f.prueba} de prueba · ${f.normales} sin prueba`}>
+              <div className="min-w-0 leading-tight">
+                <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{nombre}</p>
+                <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>🧪 <strong style={{ color: 'var(--text)' }} data-combo-prueba>{f.prueba}</strong> de prueba · <strong style={{ color: 'var(--text)' }} data-combo-normales>{f.normales}</strong> sin</p>
               </div>
-              <div className="flex gap-2 mt-3 text-xs">
-                <span className="flex-1 rounded-md px-2 py-1.5 text-center" style={{ background: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--text-muted)' }}>🧪 <strong className="text-sm" style={{ color: 'var(--text)' }} data-combo-prueba>{f.prueba}</strong> de prueba</span>
-                <span className="flex-1 rounded-md px-2 py-1.5 text-center" style={{ background: 'color-mix(in srgb, var(--text-muted) 10%, transparent)', color: 'var(--text-muted)' }}><strong className="text-sm" style={{ color: 'var(--text)' }} data-combo-normales>{f.normales}</strong> sin prueba</span>
-              </div>
+              <p className="text-xl font-semibold leading-none tabular-nums" style={{ color }} data-combo-total>{f.total}</p>
             </div>
           )
         })}
