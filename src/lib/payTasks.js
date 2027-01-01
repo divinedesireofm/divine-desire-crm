@@ -11,6 +11,13 @@ const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); re
 const aDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)) }
 const sumarDias = (s, n) => { const d = aDate(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const difDias = (a, b) => Math.round((aDate(a) - aDate(b)) / 86400000)
+// Reparte un importe entre n personas a partes iguales sin perder céntimos (los céntimos sobrantes van a las primeras)
+export function repartirIgual(total, n) {
+  const c = Math.round(num(total) * 100)
+  if (!(n > 0)) return []
+  const base = Math.floor(c / n), resto = c - base * n
+  return Array.from({ length: n }, (_, i) => (base + (i < resto ? 1 : 0)) / 100)
+}
 export const TIPOS_TAREA = { puntual: 'Puntual', mensual: 'Mensual', quincenal: 'Quincenal', dias: 'Días concretos' }
 export const esRecurrente = (t) => t.tipo !== 'puntual'
 // Días del mes en los que se paga una tarea recurrente

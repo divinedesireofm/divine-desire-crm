@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Panel, Button, Input, Select } from './ui'
 import MoneyInput from './MoneyInput'
-import { cargarTareas, hoyISO, calcularItem, rangosTarea, esRecurrente, diasPagoDe } from '../lib/payTasks'
+import { cargarTareas, hoyISO, calcularItem, rangosTarea, esRecurrente, diasPagoDe, repartirIgual } from '../lib/payTasks'
 
 import { num } from '../lib/numeros'
 import ScrollSuperior from './ScrollSuperior'
@@ -11,7 +11,7 @@ const money = (n) => '$' + Math.abs(num(n)).toLocaleString('en-US', { minimumFra
 const fmtF = (s) => { if (!s) return ''; const [y, m, d] = s.slice(0, 10).split('-'); return `${d}/${m}/${y.slice(2)}` }
 const lbl = { color: 'var(--text-muted)' }
 const inp = { background: 'var(--panel-alt)', border: '1px solid var(--border)', color: 'var(--text)' }
-const VACIA = { id: null, titulo: '', descripcion: '', responsable_id: '', monto: '', tipo: 'puntual', fecha_pago: hoyISO(), dia_pago: '5', desde: hoyISO(), q1: '1', q2: '16', lista: '5, 12, 20' }
+const VACIA = { id: null, titulo: '', descripcion: '', resps: [], reparto: 'igual', montos: {}, grupo: null, miembros: [], monto: '', tipo: 'puntual', fecha_pago: hoyISO(), dia_pago: '5', desde: hoyISO(), q1: '1', q2: '16', lista: '5, 12, 20' }
 const DIAS_SEMANA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const aDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)) }
 const sumarDias = (s, n) => { const d = aDate(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -51,18 +51,31 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
   }
   useEffect(() => { cargar() }, [])
   // En chatting, el responsable solo puede ser un chatter (se mantiene el actual al editar una tarea antigua)
-  const elegibles = personas.filter((p) => !idsChatter || idsChatter.has(p.id) || p.id === form?.responsable_id)
+  const elegibles = personas.filter((p) => !idsChatter || idsChatter.has(p.id) || (form?.resps || []).includes(p.id))
   const nombre = (id) => personas.find((p) => p.id === id)?.full_name || 'Sin responsable'
   const tareaDe = (id) => tasks.find((t) => t.id === id)
   const estadoItem = (i) => (i.aplicado_en ? 'incluido' : i.pagado_at ? 'pagado' : 'pendiente')
   const cambio = async () => { await cargar(); onCambio?.() }
 
+  // Cuánto cobra cada responsable por pago (lo que se guarda en cada tarea). Quincenal: el importe del formulario es mensual y cada quincena paga la mitad.
+  function calcReparto(f) {
+    const ids = f.resps || []
+    const q = f.tipo === 'quincenal'
+    if (ids.length <= 1) return ids.map((id) => ({ id, monto: q ? r2(num(f.monto) / 2) : r2(num(f.monto)) }))
+    if (f.reparto === 'manual') return ids.map((id) => ({ id, monto: q ? r2(num((f.montos || {})[id]) / 2) : r2(num((f.montos || {})[id])) }))
+    const porPago = q ? r2(num(f.monto) / 2) : r2(num(f.monto))
+    const partes = repartirIgual(porPago, ids.length)
+    return ids.map((id, i) => ({ id, monto: partes[i] }))
+  }
   async function guardar(e) {
     e.preventDefault()
     const f = form
     if (!f.titulo.trim()) return setMsg('Pon un nombre a la tarea.')
-    if (!f.responsable_id) return setMsg('Elige al responsable.')
-    if (!(num(f.monto) > 0)) return setMsg(f.tipo === 'quincenal' ? 'Pon el coste mensual.' : 'Pon el importe a pagar.')
+    const ids = f.resps || []
+    if (!ids.length) return setMsg('Elige al menos un responsable.')
+    const manual = ids.length > 1 && f.reparto === 'manual'
+    if (manual) { const sin = ids.filter((id) => !(num((f.montos || {})[id]) > 0)); if (sin.length) return setMsg('Pon la cantidad de ' + sin.map(nombre).join(', ') + '.') }
+    else if (!(num(f.monto) > 0)) return setMsg(f.tipo === 'quincenal' ? 'Pon el coste mensual.' : 'Pon el importe a pagar.')
     if (f.tipo === 'puntual' && !f.fecha_pago) return setMsg('Pon el día del pago.')
     const dia = Math.round(num(f.dia_pago))
     if (f.tipo === 'mensual' && (dia < 1 || dia > 28)) return setMsg('El día del mes debe estar entre 1 y 28.')
@@ -75,22 +88,61 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
       dp = [...new Set(String(f.lista).split(/[^0-9]+/).filter(Boolean).map(Number))].sort((a, b) => a - b)
       if (!dp.length || dp.some((d) => d < 1 || d > 28)) return setMsg('Escribe los días del mes separados por comas (entre el 1 y el 28). Ej.: 5, 12, 20')
     }
-    const payload = {
-      area, titulo: f.titulo.trim(), descripcion: f.descripcion.trim() || null, responsable_id: f.responsable_id, monto: f.tipo === 'quincenal' ? r2(num(f.monto) / 2) : r2(num(f.monto)), tipo: f.tipo, // quincenal: el coste mensual se reparte a partes iguales entre los dos días
+    const reparto = calcReparto(f)
+    if (reparto.some((x) => !(x.monto > 0))) return setMsg('Con ese importe a alguien le tocaría 0: sube el importe o quita a alguien del reparto.')
+    const multi = ids.length > 1
+    const grupo = multi ? (f.grupo || (window.crypto?.randomUUID ? window.crypto.randomUUID() : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> c / 4).toString(16)))) : null
+    const comun = {
+      area, titulo: f.titulo.trim(), descripcion: f.descripcion.trim() || null, tipo: f.tipo,
       fecha_pago: f.tipo === 'puntual' ? f.fecha_pago : null, dia_pago: f.tipo === 'mensual' ? dia : null, dias_pago: dp, desde: f.tipo !== 'puntual' ? (f.desde || hoyISO()) : null,
     }
+    if (multi) Object.assign(comun, { grupo_id: grupo, reparto: f.reparto === 'manual' ? 'manual' : 'igual' })
+    else if (f.grupo) Object.assign(comun, { grupo_id: null, reparto: null }) // la tarea dejó de ser compartida
+    const avisoSql = (m) => /grupo_id|reparto/.test(m) ? 'Falta ejecutar la migración 421 en Supabase (tareas con varios responsables).' : /dias_pago|pay_tasks_tipo_chk/.test(m) ? 'Falta ejecutar la migración 80 en Supabase.' : m.includes('pay_tasks') ? 'Falta ejecutar la migración 74 en Supabase.' : m
+    const limpiarPendientes = (id) => supabase.from('pay_task_items').delete().eq('task_id', id).is('aplicado_en', null).is('pagado_at', null).neq('editado', true) // las filas editadas a mano se respetan
     if (f.id) {
       // al editar, lo pendiente se recalcula con los datos nuevos; lo ya incluido en un pago o pagado no se toca
-      const r = await supabase.from('pay_tasks').update(payload).eq('id', f.id)
-      if (r.error) return setMsg(/dias_pago|pay_tasks_tipo_chk/.test(r.error.message) ? 'Falta ejecutar la migración 80 en Supabase.' : r.error.message)
-      await supabase.from('pay_task_items').delete().eq('task_id', f.id).is('aplicado_en', null).is('pagado_at', null).neq('editado', true) // las filas editadas a mano se respetan
+      const miembros = (f.miembros && f.miembros.length ? f.miembros : [{ id: f.id, resp: f.resps[0] }]).map((m) => ({ ...m }))
+      const pendientesNuevos = reparto.filter((x) => !miembros.some((m) => m.resp === x.id))
+      const sobran = miembros.filter((m) => !reparto.some((x) => x.id === m.resp))
+      const usados = []
+      if (!f.grupo && miembros.length === 1 && pendientesNuevos.length === 1 && sobran.length === 1) { // tarea de una sola persona que cambia de responsable: se mantiene la misma tarea (como siempre)
+        sobran[0].resp = pendientesNuevos[0].id; usados.push(sobran.pop()); pendientesNuevos.pop()
+      }
+      for (const m of [...miembros.filter((x) => reparto.some((r) => r.id === x.resp))]) {
+        const x = reparto.find((r) => r.id === m.resp)
+        const r = await supabase.from('pay_tasks').update({ ...comun, responsable_id: x.id, monto: x.monto }).eq('id', m.id)
+        if (r.error) return setMsg(avisoSql(r.error.message))
+        await limpiarPendientes(m.id)
+      }
+      for (const m of sobran) { // alguien se quitó del reparto: si ya tenía cobros pagados se conserva pausada, si no se borra
+        const tiene = items.some((i) => i.task_id === m.id && (i.aplicado_en || i.pagado_at))
+        await limpiarPendientes(m.id)
+        if (tiene) await supabase.from('pay_tasks').update({ activa: false, ...(f.grupo ? { grupo_id: null, reparto: null } : {}) }).eq('id', m.id)
+        else { const d = await supabase.from('pay_tasks').delete().eq('id', m.id); if (d.error) await supabase.from('pay_tasks').update({ activa: false }).eq('id', m.id) }
+      }
+      if (pendientesNuevos.length) {
+        const r = await supabase.from('pay_tasks').insert(pendientesNuevos.map((x) => ({ ...comun, responsable_id: x.id, monto: x.monto })))
+        if (r.error) return setMsg(avisoSql(r.error.message))
+      }
     } else {
-      const r = await supabase.from('pay_tasks').insert([payload])
-      if (r.error) return setMsg(/dias_pago|pay_tasks_tipo_chk/.test(r.error.message) ? 'Falta ejecutar la migración 80 en Supabase.' : r.error.message.includes('pay_tasks') ? 'Falta ejecutar la migración 74 en Supabase.' : r.error.message)
+      const r = await supabase.from('pay_tasks').insert(reparto.map((x) => ({ ...comun, responsable_id: x.id, monto: x.monto })))
+      if (r.error) return setMsg(avisoSql(r.error.message))
     }
     setForm(null); setMsg(''); cambio()
   }
-  async function alternarActiva(t) { await supabase.from('pay_tasks').update({ activa: !t.activa }).eq('id', t.id); cambio() }
+  // Abre el formulario con toda la tarea (si está repartida, con todas las personas y su parte)
+  function abrirEdicion(t) {
+    const miembros = t.grupo_id ? tasks.filter((x) => x.grupo_id === t.grupo_id) : [t]
+    const q = t.tipo === 'quincenal'
+    const mens = (m) => String(q ? r2(num(m.monto) * 2) : m.monto)
+    const total = r2(miembros.reduce((a, m) => a + num(m.monto), 0) * (q ? 2 : 1))
+    setForm({ id: t.id, grupo: t.grupo_id || null, miembros: miembros.map((m) => ({ id: m.id, resp: m.responsable_id })), resps: miembros.map((m) => m.responsable_id),
+      reparto: miembros.length > 1 ? (t.reparto === 'manual' ? 'manual' : 'igual') : 'igual', montos: Object.fromEntries(miembros.map((m) => [m.responsable_id, mens(m)])),
+      titulo: t.titulo, descripcion: t.descripcion || '', monto: String(total), tipo: t.tipo, fecha_pago: t.fecha_pago || hoyISO(), dia_pago: String(t.dia_pago || 5), desde: t.desde || hoyISO(),
+      q1: String(q ? diasPagoDe(t)[0] : 1), q2: String(q ? diasPagoDe(t)[1] : 16), lista: t.tipo === 'dias' ? diasPagoDe(t).join(', ') : '5, 12, 20' })
+  }
+  async function alternarActiva(t) { const q = supabase.from('pay_tasks').update({ activa: !t.activa }); await (t.grupo_id ? q.eq('grupo_id', t.grupo_id) : q.eq('id', t.id)); cambio() } // si está repartida, se pausa/reactiva para todos
   // Si el cobro ya estaba sumado a un pago (de chatter o de manager), se resta de ese pago antes de borrarlo
   async function revertirItem(i) {
     if (!i.aplicado_en) return
@@ -112,7 +164,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
   async function borrar(t) {
     const suyos = items.filter((i) => i.task_id === t.id)
     const ya = suyos.filter((i) => i.aplicado_en || i.pagado_at)
-    if (!window.confirm(`¿Eliminar la tarea «${t.titulo}»?\n\nSe borra la tarea y todos sus cobros (${suyos.length}) y desaparece de los pagos.${ya.length ? `\n\n${ya.length} cobro(s) ya estaban pagados o incluidos en un pago: los incluidos se restan de ese pago (Bonos o pago de manager).` : ''}\n\nSi te equivocas, puedes restaurarla desde la Papelera.`)) return
+    if (!window.confirm(`¿Eliminar la tarea «${t.titulo}»${t.grupo_id ? ` de ${nombre(t.responsable_id)} (solo su parte: las demás personas del reparto siguen igual)` : ''}?\n\nSe borra la tarea y todos sus cobros (${suyos.length}) y desaparece de los pagos.${ya.length ? `\n\n${ya.length} cobro(s) ya estaban pagados o incluidos en un pago: los incluidos se restan de ese pago (Bonos o pago de manager).` : ''}\n\nSi te equivocas, puedes restaurarla desde la Papelera.`)) return
     if (!(await aPapelera('tarea', t.titulo, { task: t, items: suyos }))) return
     for (const i of suyos) await revertirItem(i)
     await supabase.from('pay_task_items').delete().eq('task_id', t.id)
@@ -222,6 +274,7 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
   const totalPend = r2(pendientes.reduce((a, i) => a + num(i.monto), 0))
   const vencidas = r2(pendientes.filter((i) => i.fecha_pago <= hoyISO()).reduce((a, i) => a + num(i.monto), 0))
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
+  const tasksOrd = useMemo(() => { const vistos = new Set(), out = []; for (const t of tasks) { if (t.grupo_id) { if (vistos.has(t.grupo_id)) continue; vistos.add(t.grupo_id); out.push(...tasks.filter((x) => x.grupo_id === t.grupo_id)) } else out.push(t) } return out }, [tasks])
 
   if (cargando) return <p className="text-sm" style={lbl}>Cargando…</p>
   const cuerpo = (
@@ -241,10 +294,32 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
             <p className="font-medium">{form.id ? 'Editar tarea' : 'Nueva tarea'}</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div><label className="text-xs block mb-1" style={lbl}>Tarea</label><Input value={form.titulo} onChange={(e) => set({ titulo: e.target.value })} placeholder="Ej.: Edición de reels de la semana" /></div>
-              <div><label className="text-xs block mb-1" style={lbl}>Responsable</label>
-                <Select value={form.responsable_id} onChange={(e) => set({ responsable_id: e.target.value })}><option value="">— elige —</option>{elegibles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</Select>{area === 'chatting' && <p className="text-[11px] mt-1" style={lbl}>Solo aparecen los chatters.</p>}</div>
-              <div><label className="text-xs block mb-1" style={lbl}>{form.tipo === 'puntual' ? 'Importe a pagar ($)' : form.tipo === 'quincenal' ? 'Coste mensual ($, se reparte entre los dos días de pago)' : 'Importe de cada pago ($, con todos los días trabajados)'}</label><MoneyInput value={form.monto} onChange={(e) => set({ monto: e.target.value })} />
-                {form.tipo === 'quincenal' && num(form.monto) > 0 && <p className="text-xs mt-1" style={{ color: 'var(--accent)' }} data-desglose-quincenal>Se pagará {money(r2(num(form.monto) / 2))} el día {form.q1 || '?'} y {money(r2(num(form.monto) / 2))} el día {form.q2 || '?'} de cada mes.</p>}</div>
+              <div className="md:col-span-2" data-resps>
+                <label className="text-xs block mb-1" style={lbl}>Responsable(s) · puedes elegir varios</label>
+                <div className="flex gap-1.5 flex-wrap">{elegibles.map((p) => { const on = form.resps.includes(p.id); return (
+                  <button key={p.id} type="button" data-resp-opcion={p.id} aria-pressed={on} onClick={() => set({ resps: on ? form.resps.filter((x) => x !== p.id) : [...form.resps, p.id] })} className="px-2.5 py-1 rounded-full text-xs" style={{ background: on ? 'var(--accent)' : 'var(--panel-alt)', color: on ? '#000' : 'var(--text)', border: '1px solid ' + (on ? 'var(--accent)' : 'var(--border)') }}>{on ? '✓ ' : ''}{p.full_name}</button>) })}</div>
+                {area === 'chatting' && <p className="text-[11px] mt-1" style={lbl}>Solo aparecen los chatters.</p>}
+              </div>
+              {form.resps.length > 1 && (
+                <div className="md:col-span-2 rounded-lg p-3" style={{ background: 'var(--panel-alt)', border: '1px solid var(--border)' }} data-reparto>
+                  <p className="text-xs mb-2" style={lbl}>Cómo se paga entre {form.resps.length} personas</p>
+                  <div className="flex gap-2 flex-wrap mb-3">{[['igual', 'Repartir a partes iguales'], ['manual', 'Cantidad distinta para cada uno']].map(([k, t]) => (
+                    <button key={k} type="button" data-reparto-modo={k} onClick={() => set({ reparto: k })} className="px-3 py-1.5 rounded-md text-sm" style={{ background: form.reparto === k ? 'var(--accent)' : 'var(--panel)', color: form.reparto === k ? '#000' : 'var(--text)', border: '1px solid ' + (form.reparto === k ? 'var(--accent)' : 'var(--border)') }}>{t}</button>))}</div>
+                  {form.reparto === 'manual' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{form.resps.map((id) => (
+                      <div key={id}><label className="text-xs block mb-1" style={lbl}>{nombre(id)} · {form.tipo === 'quincenal' ? 'coste mensual ($)' : 'importe de cada pago ($)'}</label>
+                        <MoneyInput value={(form.montos || {})[id] || ''} onChange={(e) => set({ montos: { ...form.montos, [id]: e.target.value } })} /></div>))}</div>
+                  ) : null}
+                  {(form.reparto === 'manual' ? form.resps.every((id) => num((form.montos || {})[id]) > 0) : num(form.monto) > 0) && (
+                    <p className="text-xs mt-2" style={{ color: 'var(--accent)' }} data-reparto-resumen>
+                      {calcReparto(form).map((x) => `${nombre(x.id)}: ${money(x.monto)}${form.tipo === 'quincenal' ? ' por quincena' : ''}`).join(' · ')}
+                      {' · '}Total: {money(r2(calcReparto(form).reduce((a, x) => a + x.monto, 0) * (form.tipo === 'quincenal' ? 2 : 1)))}{form.tipo === 'quincenal' ? ' al mes' : form.tipo === 'puntual' ? '' : ' cada pago'}
+                    </p>)}
+                </div>
+              )}
+              {!(form.resps.length > 1 && form.reparto === 'manual') && (
+              <div><label className="text-xs block mb-1" style={lbl}>{form.resps.length > 1 ? (form.tipo === 'quincenal' ? 'Coste mensual TOTAL ($, se reparte entre las personas y entre los dos días de pago)' : 'Importe TOTAL a repartir ($)') : form.tipo === 'puntual' ? 'Importe a pagar ($)' : form.tipo === 'quincenal' ? 'Coste mensual ($, se reparte entre los dos días de pago)' : 'Importe de cada pago ($, con todos los días trabajados)'}</label><MoneyInput value={form.monto} onChange={(e) => set({ monto: e.target.value })} />
+                {form.tipo === 'quincenal' && form.resps.length <= 1 && num(form.monto) > 0 && <p className="text-xs mt-1" style={{ color: 'var(--accent)' }} data-desglose-quincenal>Se pagará {money(r2(num(form.monto) / 2))} el día {form.q1 || '?'} y {money(r2(num(form.monto) / 2))} el día {form.q2 || '?'} de cada mes.</p>}</div>)}
               <div><label className="text-xs block mb-1" style={lbl}>Tipo</label>
                 <div className="flex gap-2 flex-wrap">{[['puntual', 'Puntual (una vez)'], ['mensual', 'Mensual'], ['quincenal', 'Quincenal'], ['dias', 'Días concretos del mes']].map(([k, t]) => (
                   <button key={k} type="button" onClick={() => set({ tipo: k })} className="px-3 py-1.5 rounded-md text-sm" style={{ background: form.tipo === k ? 'var(--accent)' : 'var(--panel-alt)', color: form.tipo === k ? '#000' : 'var(--text)', border: '1px solid ' + (form.tipo === k ? 'var(--accent)' : 'var(--border)') }}>{t}</button>))}</div></div>
@@ -297,15 +372,15 @@ export default function TareasPagos({ onCambio, area = 'chatting', modal = null,
         {tasks.length === 0 ? <p className="p-6 text-sm text-center" style={lbl}>Todavía no hay tareas. Crea la primera con «+ Nueva tarea».</p> : (
           <ScrollSuperior><table className="w-full text-sm">
             <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>{['Tarea', 'Responsable', 'Importe', 'Cuándo se paga', 'Estado', ''].map((c) => <th key={c} className="text-left px-3 py-3 font-medium whitespace-nowrap" style={lbl}>{c}</th>)}</tr></thead>
-            <tbody>{tasks.map((t) => (
+            <tbody>{tasksOrd.map((t) => (
               <tr key={t.id} style={{ borderBottom: '1px solid var(--border)', opacity: t.activa ? 1 : 0.55 }}>
-                <td className="px-3 py-3"><strong>{t.titulo}</strong>{t.descripcion && <span className="block text-xs" style={lbl}>{t.descripcion}</span>}</td>
+                <td className="px-3 py-3"><strong>{t.titulo}</strong>{t.grupo_id && <span className="block text-[11px]" style={{ color: 'var(--accent)' }} data-tarea-compartida>👥 Repartida entre {tasks.filter((x) => x.grupo_id === t.grupo_id).length} · {t.reparto === 'manual' ? 'cantidades distintas' : 'partes iguales'} · total {money(r2(tasks.filter((x) => x.grupo_id === t.grupo_id).reduce((a, x) => a + num(x.monto), 0) * (t.tipo === 'quincenal' ? 2 : 1)))}{t.tipo === 'quincenal' ? ' al mes' : ''}</span>}{t.descripcion && <span className="block text-xs" style={lbl}>{t.descripcion}</span>}</td>
                 <td className="px-3 py-3 whitespace-nowrap">{nombre(t.responsable_id)}</td>
                 <td className="px-3 py-3 tabular-nums font-semibold">{money(t.monto)}{t.tipo === 'quincenal' && <span className="block text-[11px] font-normal" style={lbl}>cada quincena · {money(r2(num(t.monto) * 2))} al mes</span>}</td>
                 <td className="px-3 py-3 whitespace-nowrap">{cuando(t)}</td>
                 <td className="px-3 py-3 whitespace-nowrap">{t.activa ? <span style={{ color: 'var(--success)' }}>Activa</span> : <span style={lbl}>Pausada</span>}</td>
                 <td className="px-3 py-3 whitespace-nowrap space-x-3">
-                  <button className="text-xs underline" style={{ color: 'var(--accent)' }} onClick={() => setForm({ id: t.id, titulo: t.titulo, descripcion: t.descripcion || '', responsable_id: t.responsable_id, monto: String(t.tipo === 'quincenal' ? r2(num(t.monto) * 2) : t.monto), tipo: t.tipo, fecha_pago: t.fecha_pago || hoyISO(), dia_pago: String(t.dia_pago || 5), desde: t.desde || hoyISO(), q1: String(t.tipo === 'quincenal' ? diasPagoDe(t)[0] : 1), q2: String(t.tipo === 'quincenal' ? diasPagoDe(t)[1] : 16), lista: t.tipo === 'dias' ? diasPagoDe(t).join(', ') : '5, 12, 20' })}>Editar</button>
+                  <button className="text-xs underline" style={{ color: 'var(--accent)' }} onClick={() => abrirEdicion(t)}>Editar</button>
                   {esRecurrente(t) && <button className="text-xs underline" style={{ color: 'var(--accent)' }} onClick={() => setFaltas({ id: t.id, d1: '', d2: '' })}>Faltas{(t.faltas || []).length ? ` (${t.faltas.length})` : ''}</button>}
                   <button className="text-xs underline" style={lbl} onClick={() => alternarActiva(t)}>{t.activa ? 'Pausar' : 'Reactivar'}</button>
                   <button className="text-xs underline" style={{ color: 'var(--danger)' }} onClick={() => borrar(t)}>Eliminar</button>
